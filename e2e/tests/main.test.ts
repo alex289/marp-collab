@@ -208,13 +208,20 @@ test.describe("Dashboard", () => {
 		await page.getByRole("button", { name: "New folder", exact: true }).click();
 		await page.getByLabel("Folder name").fill(folder);
 		await page.getByRole("button", { name: "Create folder", exact: true }).click();
-		await expect(page.getByRole("link", { name: folder, exact: true })).toBeVisible();
+		const originalFolderLink = page.getByRole("link", { name: folder, exact: true });
+		await expect(originalFolderLink).toBeVisible();
 
-		await page.getByRole("button", { name: `Move ${presentation}`, exact: true }).click();
-		await page.getByRole("combobox", { name: "Destination folder" }).click();
-		await page.getByRole("option", { name: folder, exact: true }).click();
-		await page.getByRole("button", { name: "Move", exact: true }).click();
+		await page.route(
+			"**/api/v1/projects/*/folder",
+			(route) => route.fulfill({ status: 404, json: { error: "Folder not found" } }),
+			{ times: 1 },
+		);
+		await projectLink.dragTo(originalFolderLink);
+		await expect(page.getByText("Could not move presentation")).toBeVisible();
+		await expect(projectLink).toBeVisible();
+		await projectLink.dragTo(originalFolderLink);
 		await expect(projectLink).toHaveCount(0);
+		await expect(page.getByText("Could not move presentation")).toBeHidden();
 
 		await page.getByRole("button", { name: `Rename folder ${folder}`, exact: true }).click();
 		await page.getByLabel("Folder name").fill(renamedFolder);
@@ -256,6 +263,15 @@ test.describe("Dashboard", () => {
 		await page.getByRole("button", { name: "Move", exact: true }).click();
 		await expect(table.getByRole("link", { name: presentation, exact: true })).toHaveCount(0);
 
+		await folderNavigation.getByRole("link", { name: "All presentations" }).click();
+		const tableProjectLink = table.getByRole("link", { name: presentation, exact: true });
+		await tableProjectLink.dragTo(folderLink);
+		await expect(tableProjectLink).toHaveCount(0);
+		await folderLink.click();
+		await tableProjectLink.dragTo(
+			folderNavigation.getByRole("link", { name: "All presentations" }),
+		);
+		await expect(tableProjectLink).toHaveCount(0);
 		await folderNavigation.getByRole("link", { name: "All presentations" }).click();
 		await page.getByRole("button", { name: "Grid view", exact: true }).click();
 		await expect(folderLink).toBeVisible();

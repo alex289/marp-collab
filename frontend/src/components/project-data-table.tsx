@@ -1,5 +1,6 @@
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
 import { ProjectOverviewActions } from "@/components/project-overview-actions";
+import type { ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import type { OwnedProject, ProjectFolder, SharedProject } from "@/lib/types";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef, OnChangeFn, SortingState } from "@tanstack/react-table";
@@ -11,6 +12,7 @@ type ProjectTableRow = {
 	updatedAt: Date;
 	ownerName?: string;
 	folderName?: string;
+	dragProps?: ProjectDragSourceProps;
 	owned?: { project: OwnedProject; folders: ProjectFolder[] };
 };
 
@@ -19,6 +21,7 @@ type ProjectDataTableProps = (
 			type: "owned";
 			projects: (OwnedProject & { folderName?: string })[];
 			folders: ProjectFolder[];
+			getDragSourceProps: (project: OwnedProject) => ProjectDragSourceProps;
 	  }
 	| { type: "shared"; projects: SharedProject[] }
 ) & {
@@ -40,7 +43,8 @@ const nameColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 			<Link
 				to="/presentations/$id"
 				params={{ id: row.original.id }}
-				className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+				{...row.original.dragProps}
+				className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm [&[draggable=true]:active]:cursor-grabbing"
 			>
 				{row.original.name}
 			</Link>
@@ -92,6 +96,7 @@ export function ProjectDataTable(props: ProjectDataTableProps) {
 			createdAt: project.createdAt,
 			updatedAt: project.updatedAt,
 			folderName: project.folderName,
+			dragProps: props.getDragSourceProps(project),
 			owned: { project, folders: props.folders },
 		}));
 

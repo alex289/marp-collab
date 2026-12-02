@@ -1,4 +1,5 @@
 import { ProjectFolderDialog } from "@/components/dialog/project-folder";
+import type { ProjectDropTargetProps } from "@/hooks/use-project-folder-drag";
 import type { ProjectFolder } from "@/lib/types";
 import { Link } from "@tanstack/react-router";
 import { FolderIcon } from "lucide-react";
@@ -6,9 +7,11 @@ import { FolderIcon } from "lucide-react";
 export function ProjectFolderList({
 	folders,
 	presentationCounts,
+	getDropTargetProps,
 }: {
 	folders: ProjectFolder[];
 	presentationCounts: ReadonlyMap<string, number>;
+	getDropTargetProps: (folderId: string) => ProjectDropTargetProps;
 }) {
 	return (
 		<section aria-labelledby="project-folders-heading" className="space-y-2">
@@ -21,7 +24,8 @@ export function ProjectFolderList({
 					return (
 						<li
 							key={folder.id}
-							className="relative flex min-w-0 items-center gap-2 rounded-lg border bg-card p-3 transition-colors hover:border-foreground/25"
+							{...getDropTargetProps(folder.id)}
+							className="relative flex min-w-0 items-center gap-2 rounded-lg border bg-card p-3 transition-colors hover:border-foreground/25 data-[drop-active=true]:border-primary data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary/30"
 						>
 							<Link
 								to="/"

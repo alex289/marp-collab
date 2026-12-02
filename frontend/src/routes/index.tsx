@@ -1,3 +1,4 @@
+import ErrorAlert from "@/components/alerts/error-alert";
 import { AiBadgeIcon, ConnectAiAssistantDialog } from "@/components/dialog/connect-ai-assistant";
 import { CreatePresentationDialog } from "@/components/dialog/create-presentation";
 import { ProjectFolderDialog } from "@/components/dialog/project-folder";
@@ -18,6 +19,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useProjectFolderDrag, type ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import { fetcher } from "@/lib/fetcher";
 import { PROJECT_LIST_URL } from "@/lib/project-folders";
 import { filterAndSortProjects, type ProjectSortOption } from "@/lib/project-list";
@@ -91,6 +93,12 @@ function RootComponent() {
 	const visibleFolders = folder
 		? []
 		: folders.filter((entry) => entry.name.toLocaleLowerCase().includes(normalizedQuery));
+	const {
+		getDragSourceProps,
+		getDropTargetProps,
+		error: moveError,
+		clearError: clearMoveError,
+	} = useProjectFolderDrag(projects, folder ? [null] : visibleFolders.map(({ id }) => id));
 
 	const presentationCounts = new Map<string, number>();
 	for (const { folderId } of projects) {
@@ -176,7 +184,11 @@ function RootComponent() {
 						aria-label="Presentation folders"
 						className="flex items-center gap-2 text-sm text-muted-foreground"
 					>
-						<Link to="/" className="shrink-0 hover:text-foreground hover:underline">
+						<Link
+							to="/"
+							{...getDropTargetProps(null)}
+							className="shrink-0 rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
+						>
 							All presentations
 						</Link>
 						<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -186,6 +198,13 @@ function RootComponent() {
 					</nav>
 				) : aiCalloutDismissed ? null : (
 					<AiAssistantCallout onDismiss={dismissAiCallout} />
+				)}
+				{moveError && (
+					<ErrorAlert
+						title="Could not move presentation"
+						description={moveError}
+						onDismiss={clearMoveError}
+					/>
 				)}
 				{hasContent ? (
 					<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -245,7 +264,11 @@ function RootComponent() {
 					</div>
 				) : null}
 				{visibleFolders.length > 0 && (
-					<ProjectFolderList folders={visibleFolders} presentationCounts={presentationCounts} />
+					<ProjectFolderList
+						folders={visibleFolders}
+						presentationCounts={presentationCounts}
+						getDropTargetProps={getDropTargetProps}
+					/>
 				)}
 				{visibleProjects.length === 0 ? (
 					emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
@@ -254,6 +277,7 @@ function RootComponent() {
 						type="owned"
 						projects={visibleProjects}
 						folders={folders}
+						getDragSourceProps={getDragSourceProps}
 						onSortingChange={handleTableSortingChange}
 						sorting={tableSorting}
 					/>
@@ -264,6 +288,7 @@ function RootComponent() {
 								key={project.id}
 								project={project}
 								folders={folders}
+								dragProps={getDragSourceProps(project)}
 								sortOption={sortOption}
 							/>
 						))}
@@ -380,20 +405,26 @@ function AiAssistantCallout({ onDismiss }: { onDismiss: () => void }) {
 function ProjectCard({
 	project,
 	folders,
+	dragProps,
 	sortOption,
 }: {
 	project: OwnedProject & { folderName?: string };
 	folders: ProjectFolder[];
+	dragProps: ProjectDragSourceProps;
 	sortOption: ProjectSortOption;
 }) {
 	return (
-		<Card className="relative h-full transition-shadow hover:ring-foreground/25">
+		<Card
+			data-project-drag-preview
+			className="relative h-full transition-shadow hover:ring-foreground/25"
+		>
 			<Link
 				key={project.id}
 				to="/presentations/$id"
 				params={{ id: project.id }}
 				aria-label={`Open ${project.name}`}
-				className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				{...dragProps}
+				className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&[draggable=true]:active]:cursor-grabbing"
 			/>
 			<CardHeader>
 				<CardTitle className="truncate text-sm font-medium">{project.name}</CardTitle>
