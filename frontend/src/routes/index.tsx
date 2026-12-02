@@ -93,9 +93,22 @@ function RootComponent() {
 	const query = search.folderId === folder?.id ? search.query : "";
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	const hasQuery = normalizedQuery.length > 0;
+	const foldersInScope = new Set(
+		folder && hasQuery
+			? folders
+					.filter(({ id }) =>
+						getFolderPath(id, foldersById).some((entry) => entry.id === folder.id),
+					)
+					.map(({ id }) => id)
+			: folder
+				? [folder.id]
+				: [],
+	);
 	const visibleFolders = folders.filter(
 		(entry) =>
-			((!folder && hasQuery) || (entry.parentId ?? null) === folderId) &&
+			(hasQuery
+				? !folder || (entry.id !== folderId && foldersInScope.has(entry.id))
+				: (entry.parentId ?? null) === folderId) &&
 			entry.name.toLocaleLowerCase().includes(normalizedQuery),
 	);
 	const {
@@ -116,7 +129,9 @@ function RootComponent() {
 	}
 
 	const projectsInView = folder
-		? projects.filter((project) => project.folderId === folder.id)
+		? projects.filter(
+				(project) => project.folderId !== null && foldersInScope.has(project.folderId),
+			)
 		: hasQuery
 			? projects
 			: projects.filter((project) => !project.folderId);
@@ -128,7 +143,7 @@ function RootComponent() {
 	).map((project) => ({
 		...project,
 		folderName:
-			hasQuery && !folder && project.folderId
+			hasQuery && project.folderId
 				? getFolderPath(project.folderId, foldersById)
 						.map(({ name }) => name)
 						.join(" / ")
@@ -288,7 +303,7 @@ function RootComponent() {
 					<ProjectFolderList
 						folders={visibleFolders}
 						allFolders={foldersById}
-						showLocation={hasQuery && !folder}
+						showLocation={hasQuery}
 						presentationCounts={presentationCounts}
 						getDropTargetProps={getDropTargetProps}
 					/>

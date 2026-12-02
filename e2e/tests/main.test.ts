@@ -215,6 +215,15 @@ test.describe("Dashboard", () => {
 		const childLink = page.getByRole("link", { name: child, exact: true });
 		await projectLink.dragTo(childLink);
 		await expect(projectLink).toHaveCount(0);
+		const search = page.getByRole("searchbox", { name: "Search presentations" });
+		await search.fill(project);
+		await expect(projectLink).toBeVisible();
+		await expect(page.getByText(`${parent} / ${child}`, { exact: true })).toBeVisible();
+		await search.fill(child);
+		await expect(
+			page.getByRole("link", { name: `${parent} / ${child}`, exact: true }),
+		).toBeVisible();
+		await search.clear();
 		await childLink.click();
 		await expect(navigation.getByText(child, { exact: true })).toBeVisible();
 		await page.reload();
@@ -229,6 +238,13 @@ test.describe("Dashboard", () => {
 		await expect(projectLink).toHaveCount(0);
 		await parentBreadcrumb.click();
 		await expect(projectLink).toBeVisible();
+		await page.getByRole("button", { name: `Move ${project}`, exact: true }).click();
+		await page.getByRole("combobox", { name: "Destination folder" }).click();
+		await expect(page.getByRole("option")).toHaveText([
+			"Presentations (top level)",
+			parent,
+			`${parent} / ${child}`,
+		]);
 	});
 
 	test("organizes presentations with folders", async ({ page }) => {

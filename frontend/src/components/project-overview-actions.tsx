@@ -48,12 +48,14 @@ function MoveProjectDialog({ project, folders }: ProjectOverviewActionsProps) {
 	const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
 	const items = [
 		{ value: TOP_LEVEL, label: "Presentations (top level)" },
-		...folders.map((folder) => ({
-			value: folder.id,
-			label: getFolderPath(folder.id, foldersById)
-				.map(({ name }) => name)
-				.join(" / "),
-		})),
+		...folders
+			.map((folder) => ({
+				value: folder.id,
+				label: getFolderPath(folder.id, foldersById)
+					.map(({ name }) => name)
+					.join(" / "),
+			}))
+			.sort((left, right) => left.label.localeCompare(right.label)),
 	];
 	const canSubmit =
 		!isSubmitting &&
