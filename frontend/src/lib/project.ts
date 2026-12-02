@@ -7,6 +7,7 @@ export type ProjectResponse = {
 	project: Project;
 	isOwner: boolean;
 	readOnly: boolean;
+	folderId: string | null;
 };
 
 function projectUrl(id: string): string {

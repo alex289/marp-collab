@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { ProjectTemplateId } from "../../../shared/project-templates.ts";
-import { createProject, type Project } from "../db/models/project.ts";
+import { createProject, type NewProject } from "../db/models/project.ts";
 import { logger } from "../helpers/logger.ts";
 import { importProjectFromZip } from "./project-import.ts";
 import { seedProjectFromTemplate } from "./project-templates.ts";
 import { commitStagedProjectDirectory, deleteProjectDirectory } from "./storage.ts";
 
-type NewProject = Pick<Project, "name" | "ownerId">;
+type ProjectToProvision = Omit<NewProject, "id">;
 
 async function provisionProject(
-	project: NewProject,
+	project: ProjectToProvision,
 	initializeContent: (stagingId: string) => Promise<unknown>,
 ): Promise<string> {
 	const projectId = randomUUID();
@@ -32,7 +32,7 @@ async function provisionProject(
 }
 
 export function provisionProjectFromTemplate(
-	project: NewProject,
+	project: ProjectToProvision,
 	template: ProjectTemplateId,
 	author: string,
 ): Promise<string> {
@@ -41,6 +41,9 @@ export function provisionProjectFromTemplate(
 	);
 }
 
-export function provisionProjectFromZip(project: NewProject, zipData: Uint8Array): Promise<string> {
+export function provisionProjectFromZip(
+	project: ProjectToProvision,
+	zipData: Uint8Array,
+): Promise<string> {
 	return provisionProject(project, (stagingId) => importProjectFromZip(stagingId, zipData));
 }

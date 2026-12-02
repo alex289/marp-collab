@@ -190,6 +190,158 @@ test.describe("Dashboard", () => {
 		await expect(page.getByRole("button", { name: "Create Presentation" })).toBeVisible();
 		await expect(page.getByText(`Marp Collab v${APP_VERSION}`)).toBeVisible();
 	});
+
+	test("opens subfolders and moves a presentation through the breadcrumbs", async ({ page }) => {
+		const parent = "Training";
+		const child = "Exercises";
+		const project = "Practice Deck";
+		const navigation = page.getByRole("navigation", { name: "Presentation folders" });
+		const projectLink = page.getByRole("link", { name: `Open ${project}`, exact: true });
+
+		await page.goto("/");
+		for (const name of [parent, child]) {
+			await page.getByRole("button", { name: "New folder", exact: true }).click();
+			await page.getByLabel("Folder name").fill(name);
+			await page.getByRole("button", { name: "Create folder", exact: true }).click();
+			if (name === parent) {
+				await page.getByRole("link", { name: parent, exact: true }).click();
+				await expect(navigation.getByText(parent, { exact: true })).toBeVisible();
+			}
+		}
+		await createPresentation(page, project);
+		await expect(page).toHaveURL(/\/presentations\/.+/);
+		await page.getByRole("link", { name: "Back to presentations" }).click();
+
+		const childLink = page.getByRole("link", { name: child, exact: true });
+		await projectLink.dragTo(childLink);
+		await expect(projectLink).toHaveCount(0);
+		const search = page.getByRole("searchbox", { name: "Search presentations" });
+		await search.fill(project);
+		await expect(projectLink).toBeVisible();
+		await expect(page.getByText(`${parent} / ${child}`, { exact: true })).toBeVisible();
+		await search.fill(child);
+		await expect(
+			page.getByRole("link", { name: `${parent} / ${child}`, exact: true }),
+		).toBeVisible();
+		await search.clear();
+		await childLink.click();
+		await expect(navigation.getByText(child, { exact: true })).toBeVisible();
+		await page.reload();
+		await expect(projectLink).toBeVisible();
+		await test.info().attach("Inside a nested folder", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		const parentBreadcrumb = navigation.getByRole("link", { name: parent, exact: true });
+		await projectLink.dragTo(parentBreadcrumb);
+		await expect(projectLink).toHaveCount(0);
+		await parentBreadcrumb.click();
+		await expect(projectLink).toBeVisible();
+		await page.getByRole("button", { name: `Move ${project}`, exact: true }).click();
+		await page.getByRole("combobox", { name: "Destination folder" }).click();
+		await expect(page.getByRole("option")).toHaveText([
+			"Presentations (top level)",
+			parent,
+			`${parent} / ${child}`,
+		]);
+	});
+
+	test("organizes presentations with folders", async ({ page }) => {
+		const presentation = "Opening Keynote";
+		const newPresentation = "Workshop Slides";
+		const folder = "Workshops";
+		const renamedFolder = "Conference 2026";
+		const folderLink = page.getByRole("link", { name: renamedFolder, exact: true });
+		const projectLink = page.getByRole("link", { name: `Open ${presentation}`, exact: true });
+		const folderNavigation = page.getByRole("navigation", { name: "Presentation folders" });
+
+		await page.goto("/");
+		await createPresentation(page, presentation);
+		await expect(page).toHaveURL(/\/presentations\/.+/);
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "New folder", exact: true }).click();
+		await page.getByLabel("Folder name").fill(folder);
+		await page.getByRole("button", { name: "Create folder", exact: true }).click();
+		const originalFolderLink = page.getByRole("link", { name: folder, exact: true });
+		await expect(originalFolderLink).toBeVisible();
+
+		await page.route(
+			"**/api/v1/projects/*/folder",
+			(route) => route.fulfill({ status: 404, json: { error: "Folder not found" } }),
+			{ times: 1 },
+		);
+		await projectLink.dragTo(originalFolderLink);
+		await expect(page.getByText("Could not move presentation")).toBeVisible();
+		await expect(projectLink).toBeVisible();
+		await projectLink.dragTo(originalFolderLink);
+		await expect(projectLink).toHaveCount(0);
+		await expect(page.getByText("Could not move presentation")).toBeHidden();
+
+		await page.getByRole("button", { name: `Rename folder ${folder}`, exact: true }).click();
+		await page.getByLabel("Folder name").fill(renamedFolder);
+		await page.getByRole("button", { name: "Rename folder", exact: true }).click();
+		await expect(folderLink).toBeVisible();
+
+		const search = page.getByRole("searchbox", { name: "Search presentations" });
+		await search.fill("Opening Keynote");
+		await expect(projectLink).toBeVisible();
+		await expect(page.getByText(renamedFolder, { exact: true })).toBeVisible();
+		await search.clear();
+		await folderLink.click();
+		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
+		await page.getByRole("button", { name: "Create Presentation" }).click();
+		await expect(page.getByRole("dialog")).toBeVisible();
+		await page.goBack();
+		await expect(folderLink).toBeVisible();
+		await expect(page.getByRole("dialog")).toBeHidden();
+		await folderLink.click();
+		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
+		await page.reload();
+		await expect(projectLink).toBeVisible();
+
+		await createPresentation(page, newPresentation);
+		await expect(page).toHaveURL(/\/presentations\/.+/);
+		await page.getByRole("link", { name: "Back to presentations" }).click();
+		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
+		await expect(page.getByRole("link", { name: `Open ${newPresentation}` })).toBeVisible();
+		await test.info().attach("Inside a folder", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		await page.getByRole("button", { name: "Table view", exact: true }).click();
+		const table = page.getByRole("table", { name: "Presentations", exact: true });
+		await table.getByRole("button", { name: `Move ${presentation}`, exact: true }).click();
+		await page.getByRole("combobox", { name: "Destination folder" }).click();
+		await page.getByRole("option", { name: "Presentations (top level)", exact: true }).click();
+		await page.getByRole("button", { name: "Move", exact: true }).click();
+		await expect(table.getByRole("link", { name: presentation, exact: true })).toHaveCount(0);
+
+		await folderNavigation.getByRole("link", { name: "All presentations" }).click();
+		const tableProjectLink = table.getByRole("link", { name: presentation, exact: true });
+		await tableProjectLink.dragTo(folderLink);
+		await expect(tableProjectLink).toHaveCount(0);
+		await folderLink.click();
+		await tableProjectLink.dragTo(
+			folderNavigation.getByRole("link", { name: "All presentations" }),
+		);
+		await expect(tableProjectLink).toHaveCount(0);
+		await folderNavigation.getByRole("link", { name: "All presentations" }).click();
+		await page.getByRole("button", { name: "Grid view", exact: true }).click();
+		await expect(folderLink).toBeVisible();
+		await expect(projectLink).toBeVisible();
+		await test.info().attach("Presentation overview with folders", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		await page.getByRole("button", { name: `Delete folder ${renamedFolder}`, exact: true }).click();
+		await page.getByRole("button", { name: "Delete folder", exact: true }).click();
+		await expect(folderLink).toHaveCount(0);
+		await expect(page.getByRole("link", { name: `Open ${newPresentation}` })).toBeVisible();
+	});
 });
 
 test.describe("Presentation lifecycle", () => {

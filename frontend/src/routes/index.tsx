@@ -1,9 +1,13 @@
+import ErrorAlert from "@/components/alerts/error-alert";
 import { AiBadgeIcon, ConnectAiAssistantDialog } from "@/components/dialog/connect-ai-assistant";
 import { CreatePresentationDialog } from "@/components/dialog/create-presentation";
+import { ProjectFolderDialog } from "@/components/dialog/project-folder";
 import { Button } from "@/components/ui/button";
 import { LoadingScreen } from "@/components/loading-screen";
 import Navbar from "@/components/navbar";
 import { ProjectDataTable } from "@/components/project-data-table";
+import { ProjectFolderList } from "@/components/project-folder-list";
+import { ProjectOverviewActions } from "@/components/project-overview-actions";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,19 +19,27 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { API_URL } from "@/lib/config";
+import { useProjectFolderDrag, type ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import { fetcher } from "@/lib/fetcher";
+import { getFolderPath, PROJECT_LIST_URL } from "@/lib/project-folders";
 import { filterAndSortProjects, type ProjectSortOption } from "@/lib/project-list";
-import type { Project, SharedProject } from "@/lib/types";
+import type { OwnedProject, ProjectFolder, ProjectListResponse } from "@/lib/types";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
-import { ArrowRightIcon, LayoutGridIcon, TablePropertiesIcon, XIcon } from "lucide-react";
+import {
+	ArrowRightIcon,
+	ChevronRightIcon,
+	LayoutGridIcon,
+	TablePropertiesIcon,
+	XIcon,
+} from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
-import { DeleteProjectDialog } from "@/components/dialog/delete-project";
-import { RenameProjectDialog } from "@/components/dialog/rename-project";
 
 export const Route = createFileRoute("/")({
+	validateSearch: (search): { folder?: string } => ({
+		folder: typeof search.folder === "string" ? search.folder : undefined,
+	}),
 	component: RootComponent,
 });
 
@@ -62,22 +74,80 @@ const sortSelectItems = [
 ];
 
 function RootComponent() {
-	const [query, setQuery] = useState("");
+	const { folder: requestedFolderId } = Route.useSearch();
+	const [search, setSearch] = useState<{ folderId?: string; query: string }>({ query: "" });
 	const [sortOption, setSortOption] = useState<ProjectSortOption>("created");
 	const [tableSorting, setTableSorting] = useState<SortingState>(tableSortingByOption.created);
 	const [view, setView] = useState<ProjectView>("grid");
 	const [aiCalloutDismissed, setAiCalloutDismissed] = useState(readAiCalloutDismissed);
-	const { data, isLoading } = useSWR<{
-		projects: Project[];
-		sharedProjects: SharedProject[];
-	}>(`${API_URL}/projects`, fetcher);
+	const { data, isLoading } = useSWR<ProjectListResponse>(PROJECT_LIST_URL, fetcher);
 
 	const projects = data?.projects ?? [];
 	const sharedProjects = data?.sharedProjects ?? [];
-	const visibleProjects = filterAndSortProjects(projects, query, sortOption, (project) => ({
-		name: project.name,
-		createdAt: project.createdAt,
-		updatedAt: project.updatedAt,
+	const folders = data?.folders ?? [];
+	const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
+	const folder = requestedFolderId ? foldersById.get(requestedFolderId) : undefined;
+	const folderId = folder?.id ?? null;
+	const folderPath = folder ? getFolderPath(folder.id, foldersById) : [];
+	const ancestors = [{ id: null, name: "All presentations" }, ...folderPath.slice(0, -1)];
+	const query = search.folderId === folder?.id ? search.query : "";
+	const normalizedQuery = query.trim().toLocaleLowerCase();
+	const hasQuery = normalizedQuery.length > 0;
+	const foldersInScope = new Set(
+		folder && hasQuery
+			? folders
+					.filter(({ id }) =>
+						getFolderPath(id, foldersById).some((entry) => entry.id === folder.id),
+					)
+					.map(({ id }) => id)
+			: folder
+				? [folder.id]
+				: [],
+	);
+	const visibleFolders = folders.filter(
+		(entry) =>
+			(hasQuery
+				? !folder || (entry.id !== folderId && foldersInScope.has(entry.id))
+				: (entry.parentId ?? null) === folderId) &&
+			entry.name.toLocaleLowerCase().includes(normalizedQuery),
+	);
+	const {
+		getDragSourceProps,
+		getDropTargetProps,
+		error: moveError,
+		clearError: clearMoveError,
+	} = useProjectFolderDrag(projects, [
+		...visibleFolders.map(({ id }) => id),
+		...(folder ? ancestors.map(({ id }) => id) : []),
+	]);
+
+	const presentationCounts = new Map<string, number>();
+	for (const { folderId } of projects) {
+		if (folderId) {
+			presentationCounts.set(folderId, (presentationCounts.get(folderId) ?? 0) + 1);
+		}
+	}
+
+	const projectsInView = folder
+		? projects.filter(
+				(project) => project.folderId !== null && foldersInScope.has(project.folderId),
+			)
+		: hasQuery
+			? projects
+			: projects.filter((project) => !project.folderId);
+	const visibleProjects = filterAndSortProjects(
+		projectsInView,
+		query,
+		sortOption,
+		(project) => project,
+	).map((project) => ({
+		...project,
+		folderName:
+			hasQuery && project.folderId
+				? getFolderPath(project.folderId, foldersById)
+						.map(({ name }) => name)
+						.join(" / ")
+				: undefined,
 	}));
 	const visibleSharedProjects = filterAndSortProjects(
 		sharedProjects,
@@ -89,8 +159,15 @@ function RootComponent() {
 			updatedAt: project.updatedAt,
 		}),
 	);
-	const hasPresentations = projects.length > 0 || sharedProjects.length > 0;
-	const hasQuery = query.trim().length > 0;
+	const hasContent = projects.length > 0 || sharedProjects.length > 0 || folders.length > 0;
+	let emptyMessage: string | undefined;
+	if (hasQuery && visibleFolders.length === 0) {
+		emptyMessage = "No presentations match your search.";
+	} else if (!hasQuery && folder && visibleFolders.length === 0) {
+		emptyMessage = "This folder is empty.";
+	} else if (!hasQuery && !folder && projects.length === 0) {
+		emptyMessage = "No presentations yet. Create one to get started.";
+	}
 	const handleSortOptionChange = (value: ProjectSortOption) => {
 		setSortOption(value);
 		setTableSorting(tableSortingByOption[value]);
@@ -121,21 +198,59 @@ function RootComponent() {
 		<div className="flex min-h-svh flex-col bg-background text-foreground">
 			<Navbar />
 			<div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-				<div className="flex items-center justify-between">
+				<div className="flex flex-wrap items-center justify-between gap-3">
 					<h1 className="text-2xl font-bold">Presentations</h1>
-					<div className="flex items-center gap-2">
-						{aiCalloutDismissed ? <ConnectAiAssistantDialog /> : null}
-						<CreatePresentationDialog />
+					<div className="flex flex-wrap items-center gap-2">
+						{!folder && aiCalloutDismissed ? <ConnectAiAssistantDialog /> : null}
+						<ProjectFolderDialog
+							key={`new-folder-${folderId ?? "overview"}`}
+							action="create"
+							parentId={folderId}
+						/>
+						<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
 					</div>
 				</div>
-				{aiCalloutDismissed ? null : <AiAssistantCallout onDismiss={dismissAiCallout} />}
-				{hasPresentations ? (
+				{folder ? (
+					<nav
+						aria-label="Presentation folders"
+						className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+					>
+						{ancestors.map(({ id, name }) => (
+							<div key={id ?? "overview"} className="flex min-w-0 items-center gap-2">
+								<Link
+									to="/"
+									search={{ folder: id ?? undefined }}
+									{...getDropTargetProps(id)}
+									className="truncate rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
+								>
+									{name}
+								</Link>
+								<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+							</div>
+						))}
+						<span aria-current="page" className="truncate font-medium text-foreground">
+							{folder.name}
+						</span>
+					</nav>
+				) : aiCalloutDismissed ? null : (
+					<AiAssistantCallout onDismiss={dismissAiCallout} />
+				)}
+				{moveError && (
+					<ErrorAlert
+						title="Could not move presentation"
+						description={moveError}
+						onDismiss={clearMoveError}
+					/>
+				)}
+				{hasContent ? (
 					<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
 						<Input
 							type="search"
 							value={query}
-							onChange={(event) => setQuery(event.target.value)}
-							placeholder="Search presentations..."
+							onChange={(event) => setSearch({ folderId: folder?.id, query: event.target.value })}
+							placeholder={
+								folder ? "Search in this folder..." : "Search presentations and folders..."
+							}
 							aria-label="Search presentations"
 							className="sm:max-w-sm"
 						/>
@@ -184,30 +299,41 @@ function RootComponent() {
 						</div>
 					</div>
 				) : null}
-				{projects.length === 0 ? (
-					<p className="text-muted-foreground text-sm">
-						No presentations yet. Create one to get started.
-					</p>
-				) : visibleProjects.length === 0 ? (
-					<p className="text-muted-foreground text-sm">
-						{hasQuery ? "No presentations match your search." : "No presentations found."}
-					</p>
+				{visibleFolders.length > 0 && (
+					<ProjectFolderList
+						folders={visibleFolders}
+						allFolders={foldersById}
+						showLocation={hasQuery}
+						presentationCounts={presentationCounts}
+						getDropTargetProps={getDropTargetProps}
+					/>
+				)}
+				{visibleProjects.length === 0 ? (
+					emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
 				) : view === "table" ? (
 					<ProjectDataTable
 						type="owned"
 						projects={visibleProjects}
+						folders={folders}
+						getDragSourceProps={getDragSourceProps}
 						onSortingChange={handleTableSortingChange}
 						sorting={tableSorting}
 					/>
 				) : (
 					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 						{visibleProjects.map((project) => (
-							<ProjectCard key={project.id} project={project} sortOption={sortOption} />
+							<ProjectCard
+								key={project.id}
+								project={project}
+								folders={folders}
+								dragProps={getDragSourceProps(project)}
+								sortOption={sortOption}
+							/>
 						))}
 					</div>
 				)}
 
-				{sharedProjects.length === 0 ? null : (
+				{folder || sharedProjects.length === 0 ? null : (
 					<>
 						<div className="flex items-center justify-between">
 							<h1 className="text-2xl font-bold">Shared Presentations</h1>
@@ -314,24 +440,40 @@ function AiAssistantCallout({ onDismiss }: { onDismiss: () => void }) {
 	);
 }
 
-function ProjectCard({ project, sortOption }: { project: Project; sortOption: ProjectSortOption }) {
+function ProjectCard({
+	project,
+	folders,
+	dragProps,
+	sortOption,
+}: {
+	project: OwnedProject & { folderName?: string };
+	folders: ProjectFolder[];
+	dragProps: ProjectDragSourceProps;
+	sortOption: ProjectSortOption;
+}) {
 	return (
-		<Card className="relative h-full transition-shadow hover:ring-foreground/25">
+		<Card
+			data-project-drag-preview
+			className="relative h-full transition-shadow hover:ring-foreground/25"
+		>
 			<Link
 				key={project.id}
 				to="/presentations/$id"
 				params={{ id: project.id }}
 				aria-label={`Open ${project.name}`}
-				className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				{...dragProps}
+				className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&[draggable=true]:active]:cursor-grabbing"
 			/>
 			<CardHeader>
-				<CardTitle className="truncate pr-16 text-sm font-medium">{project.name}</CardTitle>
+				<CardTitle className="truncate text-sm font-medium">{project.name}</CardTitle>
 				<CardAction className="relative z-20">
-					<RenameProjectDialog project={project} />
-					<DeleteProjectDialog project={project} />
+					<ProjectOverviewActions project={project} folders={folders} />
 				</CardAction>
 			</CardHeader>
 			<CardContent>
+				{project.folderName && (
+					<p className="truncate text-xs text-muted-foreground">{project.folderName}</p>
+				)}
 				<ProjectTimestamp
 					createdAt={project.createdAt}
 					updatedAt={project.updatedAt}
