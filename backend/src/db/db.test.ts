@@ -128,3 +128,30 @@ test("migrates existing projects to the top level", () => {
 		db.close();
 	}
 });
+
+test("applies project folders when a development branch already used version 4", () => {
+	const db = new Database(":memory:");
+	try {
+		migration001.up(db);
+		migration002.up(db);
+		migration003.up(db);
+		db.exec(
+			"create table slide_review (id text primary key); insert into slide_review values ('existing-review')",
+		);
+		db.pragma("user_version = 4");
+
+		runMigrations(db);
+		runMigrations(db);
+
+		equal(db.pragma("user_version", { simple: true }), 4);
+		ok(
+			db
+				.prepare("select folderId from project")
+				.columns()
+				.some(({ name }) => name === "folderId"),
+		);
+		deepEqual(db.prepare("select id from slide_review").get(), { id: "existing-review" });
+	} finally {
+		db.close();
+	}
+});

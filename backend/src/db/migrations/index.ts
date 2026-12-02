@@ -11,6 +11,10 @@ export function runMigrations(db: Database): void {
 	const applyMigrations = db.transaction(() => {
 		const currentVersion = db.pragma("user_version", { simple: true }) as number;
 		const pendingMigrations = migrations.slice(currentVersion);
+		// Development branches can use the same schema version for different migrations.
+		if (currentVersion >= 4 && !migration004.isApplied(db)) {
+			pendingMigrations.unshift(migration004);
+		}
 		for (const migration of pendingMigrations) {
 			try {
 				migration.up(db);
@@ -20,7 +24,7 @@ export function runMigrations(db: Database): void {
 			}
 		}
 
-		if (pendingMigrations.length > 0) {
+		if (currentVersion < migrations.length) {
 			db.pragma(`user_version = ${migrations.length}`);
 		}
 		return pendingMigrations;
