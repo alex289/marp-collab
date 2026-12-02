@@ -16,9 +16,4 @@ function up(db: Database) {
 export default {
 	name: "004_project_folders",
 	up,
-	isApplied(db: Database): boolean {
-		return Boolean(
-			db.prepare("select 1 from pragma_table_info('project') where name = 'folderId'").get(),
-		);
-	},
 };
