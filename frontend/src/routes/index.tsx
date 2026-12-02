@@ -168,7 +168,7 @@ function RootComponent() {
 					<div className="flex flex-wrap items-center gap-2">
 						{!folder && aiCalloutDismissed ? <ConnectAiAssistantDialog /> : null}
 						{!folder && <ProjectFolderDialog action="create" />}
-						<CreatePresentationDialog folderId={folder?.id} />
+						<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
 					</div>
 				</div>
 				{folder ? (

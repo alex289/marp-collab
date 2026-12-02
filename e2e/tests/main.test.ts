@@ -228,6 +228,13 @@ test.describe("Dashboard", () => {
 		await search.clear();
 		await folderLink.click();
 		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
+		await page.getByRole("button", { name: "Create Presentation" }).click();
+		await expect(page.getByRole("dialog")).toBeVisible();
+		await page.goBack();
+		await expect(folderLink).toBeVisible();
+		await expect(page.getByRole("dialog")).toBeHidden();
+		await folderLink.click();
+		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
 		await page.reload();
 		await expect(projectLink).toBeVisible();
 
