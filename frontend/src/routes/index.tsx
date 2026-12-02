@@ -21,7 +21,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProjectFolderDrag, type ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import { fetcher } from "@/lib/fetcher";
-import { PROJECT_LIST_URL } from "@/lib/project-folders";
+import { getFolderPath, PROJECT_LIST_URL } from "@/lib/project-folders";
 import { filterAndSortProjects, type ProjectSortOption } from "@/lib/project-list";
 import type { OwnedProject, ProjectFolder, ProjectListResponse } from "@/lib/types";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -87,18 +87,26 @@ function RootComponent() {
 	const folders = data?.folders ?? [];
 	const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
 	const folder = requestedFolderId ? foldersById.get(requestedFolderId) : undefined;
+	const folderId = folder?.id ?? null;
+	const folderPath = folder ? getFolderPath(folder.id, foldersById) : [];
+	const ancestors = [{ id: null, name: "All presentations" }, ...folderPath.slice(0, -1)];
 	const query = search.folderId === folder?.id ? search.query : "";
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	const hasQuery = normalizedQuery.length > 0;
-	const visibleFolders = folder
-		? []
-		: folders.filter((entry) => entry.name.toLocaleLowerCase().includes(normalizedQuery));
+	const visibleFolders = folders.filter(
+		(entry) =>
+			((!folder && hasQuery) || (entry.parentId ?? null) === folderId) &&
+			entry.name.toLocaleLowerCase().includes(normalizedQuery),
+	);
 	const {
 		getDragSourceProps,
 		getDropTargetProps,
 		error: moveError,
 		clearError: clearMoveError,
-	} = useProjectFolderDrag(projects, folder ? [null] : visibleFolders.map(({ id }) => id));
+	} = useProjectFolderDrag(projects, [
+		...visibleFolders.map(({ id }) => id),
+		...(folder ? ancestors.map(({ id }) => id) : []),
+	]);
 
 	const presentationCounts = new Map<string, number>();
 	for (const { folderId } of projects) {
@@ -120,7 +128,11 @@ function RootComponent() {
 	).map((project) => ({
 		...project,
 		folderName:
-			hasQuery && !folder && project.folderId ? foldersById.get(project.folderId)?.name : undefined,
+			hasQuery && !folder && project.folderId
+				? getFolderPath(project.folderId, foldersById)
+						.map(({ name }) => name)
+						.join(" / ")
+				: undefined,
 	}));
 	const visibleSharedProjects = filterAndSortProjects(
 		sharedProjects,
@@ -136,9 +148,9 @@ function RootComponent() {
 	let emptyMessage: string | undefined;
 	if (hasQuery && visibleFolders.length === 0) {
 		emptyMessage = "No presentations match your search.";
-	} else if (!hasQuery && folder) {
+	} else if (!hasQuery && folder && visibleFolders.length === 0) {
 		emptyMessage = "This folder is empty.";
-	} else if (!hasQuery && projects.length === 0) {
+	} else if (!hasQuery && !folder && projects.length === 0) {
 		emptyMessage = "No presentations yet. Create one to get started.";
 	}
 	const handleSortOptionChange = (value: ProjectSortOption) => {
@@ -175,23 +187,32 @@ function RootComponent() {
 					<h1 className="text-2xl font-bold">Presentations</h1>
 					<div className="flex flex-wrap items-center gap-2">
 						{!folder && aiCalloutDismissed ? <ConnectAiAssistantDialog /> : null}
-						{!folder && <ProjectFolderDialog action="create" />}
+						<ProjectFolderDialog
+							key={`new-folder-${folderId ?? "overview"}`}
+							action="create"
+							parentId={folderId}
+						/>
 						<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
 					</div>
 				</div>
 				{folder ? (
 					<nav
 						aria-label="Presentation folders"
-						className="flex items-center gap-2 text-sm text-muted-foreground"
+						className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
 					>
-						<Link
-							to="/"
-							{...getDropTargetProps(null)}
-							className="shrink-0 rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
-						>
-							All presentations
-						</Link>
-						<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+						{ancestors.map(({ id, name }) => (
+							<div key={id ?? "overview"} className="flex min-w-0 items-center gap-2">
+								<Link
+									to="/"
+									search={{ folder: id ?? undefined }}
+									{...getDropTargetProps(id)}
+									className="truncate rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
+								>
+									{name}
+								</Link>
+								<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+							</div>
+						))}
 						<span aria-current="page" className="truncate font-medium text-foreground">
 							{folder.name}
 						</span>
@@ -266,6 +287,8 @@ function RootComponent() {
 				{visibleFolders.length > 0 && (
 					<ProjectFolderList
 						folders={visibleFolders}
+						allFolders={foldersById}
+						showLocation={hasQuery && !folder}
 						presentationCounts={presentationCounts}
 						getDropTargetProps={getDropTargetProps}
 					/>

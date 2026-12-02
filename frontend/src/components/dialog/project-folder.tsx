@@ -19,8 +19,8 @@ import { FolderPlusIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 
 type ProjectFolderDialogProps =
-	| { action: "create"; folder?: never }
-	| { action: "rename" | "delete"; folder: ProjectFolder };
+	| { action: "create"; folder?: never; parentId: string | null }
+	| { action: "rename" | "delete"; folder: ProjectFolder; parentId?: never };
 
 const folderActions = {
 	create: { label: "Create folder", method: "POST", icon: FolderPlusIcon },
@@ -28,7 +28,7 @@ const folderActions = {
 	delete: { label: "Delete folder", method: "DELETE", icon: Trash2Icon },
 } as const;
 
-export function ProjectFolderDialog({ action, folder }: ProjectFolderDialogProps) {
+export function ProjectFolderDialog({ action, folder, parentId }: ProjectFolderDialogProps) {
 	const [open, setOpen] = useState(false);
 	const [name, setName] = useState("");
 	const nameId = useId();
@@ -57,7 +57,7 @@ export function ProjectFolderDialog({ action, folder }: ProjectFolderDialogProps
 		}
 		const collection = `${PROJECT_LIST_URL}/folders`;
 		const url = folder ? `${collection}/${folder.id}` : collection;
-		if (await submit(url, method, isDelete ? undefined : { name: trimmedName })) {
+		if (await submit(url, method, isDelete ? undefined : { name: trimmedName, parentId })) {
 			setOpen(false);
 		}
 	}
@@ -90,7 +90,8 @@ export function ProjectFolderDialog({ action, folder }: ProjectFolderDialogProps
 						{isDelete && (
 							<DialogDescription>
 								Presentations in <span className="font-medium">{folder.name}</span> will return to
-								the main overview.
+								{folder.parentId ? "its parent folder" : "the main overview"}. Delete any subfolders
+								first.
 							</DialogDescription>
 						)}
 					</DialogHeader>

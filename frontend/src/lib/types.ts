@@ -29,6 +29,7 @@ export type OwnedProject = Project & { folderId: string | null };
 export type ProjectFolder = {
 	id: string;
 	name: string;
+	parentId: string | null;
 };
 
 export type ProjectListResponse = {

@@ -191,6 +191,46 @@ test.describe("Dashboard", () => {
 		await expect(page.getByText(`Marp Collab v${APP_VERSION}`)).toBeVisible();
 	});
 
+	test("opens subfolders and moves a presentation through the breadcrumbs", async ({ page }) => {
+		const parent = "Training";
+		const child = "Exercises";
+		const project = "Practice Deck";
+		const navigation = page.getByRole("navigation", { name: "Presentation folders" });
+		const projectLink = page.getByRole("link", { name: `Open ${project}`, exact: true });
+
+		await page.goto("/");
+		for (const name of [parent, child]) {
+			await page.getByRole("button", { name: "New folder", exact: true }).click();
+			await page.getByLabel("Folder name").fill(name);
+			await page.getByRole("button", { name: "Create folder", exact: true }).click();
+			if (name === parent) {
+				await page.getByRole("link", { name: parent, exact: true }).click();
+				await expect(navigation.getByText(parent, { exact: true })).toBeVisible();
+			}
+		}
+		await createPresentation(page, project);
+		await expect(page).toHaveURL(/\/presentations\/.+/);
+		await page.getByRole("link", { name: "Back to presentations" }).click();
+
+		const childLink = page.getByRole("link", { name: child, exact: true });
+		await projectLink.dragTo(childLink);
+		await expect(projectLink).toHaveCount(0);
+		await childLink.click();
+		await expect(navigation.getByText(child, { exact: true })).toBeVisible();
+		await page.reload();
+		await expect(projectLink).toBeVisible();
+		await test.info().attach("Inside a nested folder", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		const parentBreadcrumb = navigation.getByRole("link", { name: parent, exact: true });
+		await projectLink.dragTo(parentBreadcrumb);
+		await expect(projectLink).toHaveCount(0);
+		await parentBreadcrumb.click();
+		await expect(projectLink).toBeVisible();
+	});
+
 	test("organizes presentations with folders", async ({ page }) => {
 		const presentation = "Opening Keynote";
 		const newPresentation = "Workshop Slides";

@@ -123,10 +123,12 @@ describe("projects routes", () => {
 		});
 	}
 
-	async function createFolder(name: string, userId = "user-1") {
-		const response = await requestJson("/folders", "POST", { name }, userId);
+	async function createFolder(name: string, userId = "user-1", parentId: string | null = null) {
+		const response = await requestJson("/folders", "POST", { name, parentId }, userId);
 		equal(response.status, 201);
-		const { folder } = (await response.json()) as { folder: { id: string; name: string } };
+		const { folder } = (await response.json()) as {
+			folder: { id: string; name: string; parentId: string | null };
+		};
 		return folder;
 	}
 
@@ -154,6 +156,7 @@ describe("projects routes", () => {
 			{
 				id: folder.id,
 				name: "Upcoming workshops",
+				parentId: null,
 			},
 		);
 		equal(projects.find(({ id }) => id === "upload-proj")?.folderId, folder.id);
@@ -161,6 +164,40 @@ describe("projects routes", () => {
 		equal((await app.request(folderPath, { method: "DELETE", headers })).status, 200);
 		deepEqual(getProjectById("upload-proj"), before);
 		ok((await stat(join(tempDir, "presentations", "upload-proj", "assets"))).isDirectory());
+	});
+
+	test("scopes nested folder names and rehomes presentations when deleting a leaf", async () => {
+		const parent = await createFolder("Series");
+		const child = await createFolder("Series", "user-1", parent.id);
+		equal(child.parentId, parent.id);
+		equal(
+			(await requestJson("/folders", "POST", { name: child.name, parentId: parent.id })).status,
+			409,
+		);
+		equal(
+			(
+				await requestJson(
+					"/folders",
+					"POST",
+					{ name: "Other", parentId: parent.id },
+					"route-writer",
+				)
+			).status,
+			404,
+		);
+		const grandchild = await createFolder("Deep folder", "user-1", child.id);
+		equal(grandchild.parentId, child.id);
+		const projectFolderPath = "/upload-proj/folder";
+		equal((await requestJson(projectFolderPath, "PATCH", { folderId: grandchild.id })).status, 200);
+		const headers = { "x-test-user-id": "user-1" };
+		const remove = (id: string) => app.request(`/folders/${id}`, { method: "DELETE", headers });
+		equal((await remove(child.id)).status, 409);
+		equal(getProjectById("upload-proj")?.folderId, grandchild.id);
+		equal((await remove(grandchild.id)).status, 200);
+		equal(getProjectById("upload-proj")?.folderId, child.id);
+		equal((await remove(child.id)).status, 200);
+		equal(getProjectById("upload-proj")?.folderId, parent.id);
+		equal((await remove(parent.id)).status, 200);
 	});
 
 	test("scopes folder metadata and changes to the folder and presentation owner", async () => {

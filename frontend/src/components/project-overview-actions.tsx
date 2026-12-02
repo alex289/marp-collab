@@ -21,7 +21,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { PROJECT_LIST_URL, useProjectListMutation } from "@/lib/project-folders";
+import { getFolderPath, PROJECT_LIST_URL, useProjectListMutation } from "@/lib/project-folders";
 import type { OwnedProject, ProjectFolder } from "@/lib/types";
 import { FolderInputIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -45,9 +45,15 @@ function MoveProjectDialog({ project, folders }: ProjectOverviewActionsProps) {
 	const [destination, setDestination] = useState(currentFolder);
 	const { submit, error, clearError, isSubmitting } = useProjectListMutation();
 	const destinationId = useId();
+	const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
 	const items = [
 		{ value: TOP_LEVEL, label: "Presentations (top level)" },
-		...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+		...folders.map((folder) => ({
+			value: folder.id,
+			label: getFolderPath(folder.id, foldersById)
+				.map(({ name }) => name)
+				.join(" / "),
+		})),
 	];
 	const canSubmit =
 		!isSubmitting &&

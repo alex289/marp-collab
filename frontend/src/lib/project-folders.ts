@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { API_URL } from "./config";
+import type { ProjectFolder } from "./types";
 
 export const PROJECT_LIST_URL = `${API_URL}/projects`;
+
+export function getFolderPath(id: string, folders: ReadonlyMap<string, ProjectFolder>) {
+	const path: ProjectFolder[] = [];
+	let folder = folders.get(id);
+	while (folder) {
+		path.push(folder);
+		folder = folder.parentId ? folders.get(folder.parentId) : undefined;
+	}
+	return path.reverse();
+}
 
 export function useProjectListMutation() {
 	const { mutate } = useSWRConfig();
@@ -12,7 +23,7 @@ export function useProjectListMutation() {
 	async function submit(
 		url: string,
 		method: "POST" | "PATCH" | "DELETE",
-		body?: { name: string } | { folderId: string | null },
+		body?: { name: string; parentId?: string | null } | { folderId: string | null },
 	) {
 		setIsSubmitting(true);
 		setError(null);

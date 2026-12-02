@@ -9,7 +9,8 @@ import type { HonoVariables } from "../../../types.ts";
 import { projectNameInput } from "./project-name-schema.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
-const duplicateName = "A folder with this name already exists";
+const duplicateName = "A folder with this name already exists at this location";
+const createFolderInput = projectNameInput.extend({ parentId: z.uuid().nullable().default(null) });
 
 app.post("/", async (c) => {
 	const user = c.get("user");
@@ -17,16 +18,19 @@ app.post("/", async (c) => {
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 
-	const result = projectNameInput.safeParse(await c.req.json().catch(() => null));
+	const result = createFolderInput.safeParse(await c.req.json().catch(() => null));
 	if (!result.success) {
 		return c.json({ error: z.prettifyError(result.error) }, 400);
 	}
 
-	const folder = createProjectFolder(user.id, result.data.name);
-	if (!folder) {
+	const created = createProjectFolder(user.id, result.data.name, result.data.parentId);
+	if (created.status === "parent-not-found") {
+		return c.json({ error: "Parent folder not found" }, 404);
+	}
+	if (created.status === "duplicate") {
 		return c.json({ error: duplicateName }, 409);
 	}
-	return c.json({ folder }, 201);
+	return c.json({ folder: created.folder }, 201);
 });
 
 app.patch("/:folderId", async (c) => {
@@ -57,8 +61,11 @@ app.delete("/:folderId", (c) => {
 	}
 
 	const result = deleteProjectFolder(c.req.param("folderId"), user.id);
-	if (result.changes === 0) {
+	if (result === "not-found") {
 		return c.json({ error: "Folder not found" }, 404);
+	}
+	if (result === "has-children") {
+		return c.json({ error: "Delete this folder’s subfolders first" }, 409);
 	}
 	return c.json({ success: true });
 });

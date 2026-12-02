@@ -8,6 +8,7 @@ import { runMigrations } from "./migrations/index.ts";
 import migration001 from "./migrations/001_auth_setup.ts";
 import migration002 from "./migrations/002_projects.ts";
 import migration003 from "./migrations/003_mcp_auth.ts";
+import migration004 from "./migrations/004_project_folders.ts";
 
 describe("database initialization and migrations", () => {
 	let tempDir: string;
@@ -29,7 +30,7 @@ describe("database initialization and migrations", () => {
 
 	test("user_version equals number of applied migrations", () => {
 		const version = db.pragma("user_version", { simple: true });
-		equal(version, 4);
+		equal(version, 5);
 	});
 
 	test("creates all auth tables", () => {
@@ -82,7 +83,7 @@ describe("database initialization and migrations", () => {
 
 	test("runMigrations is idempotent", () => {
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 4);
+		equal(db.pragma("user_version", { simple: true }), 5);
 	});
 });
 
@@ -96,7 +97,7 @@ test("a failed migration rolls back schema changes and leaves the database retry
 
 		db.exec('drop table "oauthClient"');
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 4);
+		equal(db.pragma("user_version", { simple: true }), 5);
 		ok(db.prepare("select name from sqlite_master where name = 'jwks'").get());
 	} finally {
 		db.close();
@@ -124,6 +125,38 @@ test("migrates existing projects to the top level", () => {
 			.prepare("select id, name, folderId from project where id = ?")
 			.get("legacy-project");
 		deepEqual(row, { id: "legacy-project", name: "Legacy Project", folderId: null });
+	} finally {
+		db.close();
+	}
+});
+
+test("preserves folder assignments when upgrading a version 4 database", () => {
+	const db = new Database(":memory:");
+	try {
+		db.pragma("foreign_keys = ON");
+		migration001.up(db);
+		migration002.up(db);
+		migration003.up(db);
+		migration004.up(db);
+		db.pragma("user_version = 4");
+		const now = new Date().toISOString();
+		db.prepare(
+			"insert into user (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?)",
+		).run("owner", "Owner", "owner@example.com", 1, now, now);
+		db.exec("insert into project_folder (id, ownerId, name) values ('folder', 'owner', 'Archive')");
+		db.prepare(
+			"insert into project (id, name, ownerId, createdAt, updatedAt, folderId) values (?, ?, ?, ?, ?, ?)",
+		).run("deck", "Deck", "owner", now, now, "folder");
+
+		runMigrations(db);
+
+		deepEqual(db.prepare("select id, name, parentId from project_folder").get(), {
+			id: "folder",
+			name: "Archive",
+			parentId: null,
+		});
+		deepEqual(db.prepare("select folderId from project").get(), { folderId: "folder" });
+		deepEqual(db.pragma("foreign_key_check"), []);
 	} finally {
 		db.close();
 	}
