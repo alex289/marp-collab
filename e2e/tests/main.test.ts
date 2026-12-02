@@ -190,6 +190,79 @@ test.describe("Dashboard", () => {
 		await expect(page.getByRole("button", { name: "Create Presentation" })).toBeVisible();
 		await expect(page.getByText(`Marp Collab v${APP_VERSION}`)).toBeVisible();
 	});
+
+	test("organizes presentations with folders", async ({ page }) => {
+		const presentation = "Opening Keynote";
+		const newPresentation = "Workshop Slides";
+		const folder = "Workshops";
+		const renamedFolder = "Conference 2026";
+		const folderLink = page.getByRole("link", { name: renamedFolder, exact: true });
+		const projectLink = page.getByRole("link", { name: `Open ${presentation}`, exact: true });
+		const folderNavigation = page.getByRole("navigation", { name: "Presentation folders" });
+
+		await page.goto("/");
+		await createPresentation(page, presentation);
+		await expect(page).toHaveURL(/\/presentations\/.+/);
+		await page.goto("/");
+
+		await page.getByRole("button", { name: "New folder", exact: true }).click();
+		await page.getByLabel("Folder name").fill(folder);
+		await page.getByRole("button", { name: "Create folder", exact: true }).click();
+		await expect(page.getByRole("link", { name: folder, exact: true })).toBeVisible();
+
+		await page.getByRole("button", { name: `Move ${presentation}`, exact: true }).click();
+		await page.getByRole("combobox", { name: "Destination folder" }).click();
+		await page.getByRole("option", { name: folder, exact: true }).click();
+		await page.getByRole("button", { name: "Move", exact: true }).click();
+		await expect(projectLink).toHaveCount(0);
+
+		await page.getByRole("button", { name: `Rename folder ${folder}`, exact: true }).click();
+		await page.getByLabel("Folder name").fill(renamedFolder);
+		await page.getByRole("button", { name: "Rename folder", exact: true }).click();
+		await expect(folderLink).toBeVisible();
+
+		const search = page.getByRole("searchbox", { name: "Search presentations" });
+		await search.fill("Opening Keynote");
+		await expect(projectLink).toBeVisible();
+		await expect(page.getByText(renamedFolder, { exact: true })).toBeVisible();
+		await search.clear();
+		await folderLink.click();
+		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
+		await page.reload();
+		await expect(projectLink).toBeVisible();
+
+		await createPresentation(page, newPresentation);
+		await expect(page).toHaveURL(/\/presentations\/.+/);
+		await page.getByRole("link", { name: "Back to presentations" }).click();
+		await expect(folderNavigation.getByText(renamedFolder)).toBeVisible();
+		await expect(page.getByRole("link", { name: `Open ${newPresentation}` })).toBeVisible();
+		await test.info().attach("Inside a folder", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		await page.getByRole("button", { name: "Table view", exact: true }).click();
+		const table = page.getByRole("table", { name: "Presentations", exact: true });
+		await table.getByRole("button", { name: `Move ${presentation}`, exact: true }).click();
+		await page.getByRole("combobox", { name: "Destination folder" }).click();
+		await page.getByRole("option", { name: "Presentations (top level)", exact: true }).click();
+		await page.getByRole("button", { name: "Move", exact: true }).click();
+		await expect(table.getByRole("link", { name: presentation, exact: true })).toHaveCount(0);
+
+		await folderNavigation.getByRole("link", { name: "All presentations" }).click();
+		await page.getByRole("button", { name: "Grid view", exact: true }).click();
+		await expect(folderLink).toBeVisible();
+		await expect(projectLink).toBeVisible();
+		await test.info().attach("Presentation overview with folders", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		await page.getByRole("button", { name: `Delete folder ${renamedFolder}`, exact: true }).click();
+		await page.getByRole("button", { name: "Delete folder", exact: true }).click();
+		await expect(folderLink).toHaveCount(0);
+		await expect(page.getByRole("link", { name: `Open ${newPresentation}` })).toBeVisible();
+	});
 });
 
 test.describe("Presentation lifecycle", () => {

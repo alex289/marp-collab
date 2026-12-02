@@ -1,7 +1,6 @@
-import { DeleteProjectDialog } from "@/components/dialog/delete-project";
-import { RenameProjectDialog } from "@/components/dialog/rename-project";
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
-import type { Project, SharedProject } from "@/lib/types";
+import { ProjectOverviewActions } from "@/components/project-overview-actions";
+import type { OwnedProject, ProjectFolder, SharedProject } from "@/lib/types";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef, OnChangeFn, SortingState } from "@tanstack/react-table";
 
@@ -11,11 +10,16 @@ type ProjectTableRow = {
 	createdAt: Date;
 	updatedAt: Date;
 	ownerName?: string;
-	project?: Project;
+	folderName?: string;
+	owned?: { project: OwnedProject; folders: ProjectFolder[] };
 };
 
 type ProjectDataTableProps = (
-	| { type: "owned"; projects: Project[] }
+	| {
+			type: "owned";
+			projects: (OwnedProject & { folderName?: string })[];
+			folders: ProjectFolder[];
+	  }
 	| { type: "shared"; projects: SharedProject[] }
 ) & {
 	onSortingChange: OnChangeFn<SortingState>;
@@ -32,13 +36,18 @@ const nameColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 	accessorKey: "name",
 	header: "Name",
 	cell: ({ row }) => (
-		<Link
-			to="/presentations/$id"
-			params={{ id: row.original.id }}
-			className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-		>
-			{row.original.name}
-		</Link>
+		<div>
+			<Link
+				to="/presentations/$id"
+				params={{ id: row.original.id }}
+				className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+			>
+				{row.original.name}
+			</Link>
+			{row.original.folderName && (
+				<p className="text-xs text-muted-foreground">{row.original.folderName}</p>
+			)}
+		</div>
 	),
 };
 
@@ -61,19 +70,7 @@ const ownedColumns: ColumnDef<DataTableFeatures, ProjectTableRow>[] = [
 	{
 		id: "actions",
 		header: () => <span className="sr-only">Actions</span>,
-		cell: ({ row }) => {
-			const project = row.original.project;
-			if (!project) {
-				return null;
-			}
-
-			return (
-				<div className="flex justify-end">
-					<RenameProjectDialog project={project} />
-					<DeleteProjectDialog project={project} />
-				</div>
-			);
-		},
+		cell: ({ row }) => row.original.owned && <ProjectOverviewActions {...row.original.owned} />,
 	},
 ];
 
@@ -94,7 +91,8 @@ export function ProjectDataTable(props: ProjectDataTableProps) {
 			name: project.name,
 			createdAt: project.createdAt,
 			updatedAt: project.updatedAt,
-			project,
+			folderName: project.folderName,
+			owned: { project, folders: props.folders },
 		}));
 
 		return (

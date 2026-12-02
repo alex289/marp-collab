@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import z from "zod";
+import { ProjectFolderNotFoundError } from "../../../db/models/project.ts";
 import { logger } from "../../../helpers/logger.ts";
 import { provisionProjectFromZip } from "../../../projects/project-provisioning.ts";
 import type { HonoVariables } from "../../../types.ts";
-import { projectNameInput } from "./project-name-schema.ts";
+import { projectNameAndFolderInput } from "./project-folder-schema.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
@@ -14,7 +15,7 @@ app.post("/", async (c) => {
 	}
 
 	const body = await c.req.parseBody();
-	const parseResult = projectNameInput.safeParse({ name: body.name });
+	const parseResult = projectNameAndFolderInput.safeParse(body);
 	if (!parseResult.success) {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
@@ -30,11 +31,14 @@ app.post("/", async (c) => {
 	try {
 		const zipData = new Uint8Array(await uploadedFile.arrayBuffer());
 		const projectId = await provisionProjectFromZip(
-			{ name: parseResult.data.name, ownerId: user.id },
+			{ ...parseResult.data, ownerId: user.id },
 			zipData,
 		);
 		return c.json({ projectId });
 	} catch (error) {
+		if (error instanceof ProjectFolderNotFoundError) {
+			return c.json({ error: error.message }, 404);
+		}
 		logger.warn({ err: error }, "Project import failed");
 		return c.json(
 			{ error: error instanceof Error ? error.message : "Failed to import project" },

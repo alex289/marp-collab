@@ -24,6 +24,19 @@ export type Project = {
 	ownerId: string;
 };
 
+export type OwnedProject = Project & { folderId: string | null };
+
+export type ProjectFolder = {
+	id: string;
+	name: string;
+};
+
+export type ProjectListResponse = {
+	projects: OwnedProject[];
+	sharedProjects: SharedProject[];
+	folders: ProjectFolder[];
+};
+
 export type ProjectOwner = {
 	userId: string;
 	userName: string;

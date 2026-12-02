@@ -5,8 +5,11 @@ import {
 	deleteProject,
 	getProjectById,
 	getProjectsByOwnerId,
+	ProjectFolderNotFoundError,
+	setProjectFolder,
 	updateProject,
 } from "../../../db/models/project.ts";
+import { getProjectFoldersByOwnerId } from "../../../db/models/project-folder.ts";
 import { getCollaborationsByUserId } from "../../../db/models/project-collaborator.ts";
 import { getProjectAuthorization } from "../../../projects/access-policy.ts";
 import { provisionProjectFromTemplate } from "../../../projects/project-provisioning.ts";
@@ -15,10 +18,11 @@ import {
 	DEFAULT_PROJECT_TEMPLATE,
 	PROJECT_TEMPLATE_IDS,
 } from "../../../../../shared/project-templates.ts";
+import { projectFolderInput, projectNameAndFolderInput } from "./project-folder-schema.ts";
 import { projectNameInput } from "./project-name-schema.ts";
 import { deleteProjectDirectory } from "../../../projects/storage.ts";
 
-const createProjectSchema = projectNameInput.extend({
+const createProjectSchema = projectNameAndFolderInput.extend({
 	template: z.enum(PROJECT_TEMPLATE_IDS).default(DEFAULT_PROJECT_TEMPLATE),
 });
 
@@ -32,8 +36,9 @@ app.get("/", (c) => {
 
 	const ownedProjects = getProjectsByOwnerId(user.id);
 	const sharedProjects = getCollaborationsByUserId(user.id);
+	const folders = getProjectFoldersByOwnerId(user.id);
 
-	return c.json({ projects: ownedProjects, sharedProjects: sharedProjects });
+	return c.json({ projects: ownedProjects, sharedProjects, folders });
 });
 
 app.post("/", async (c) => {
@@ -48,13 +53,20 @@ app.post("/", async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
-	const { name, template } = parseResult.data;
-	const projectId = await provisionProjectFromTemplate(
-		{ name, ownerId: user.id },
-		template,
-		user.name ?? "Unknown Author",
-	);
-	return c.json({ projectId });
+	const { name, folderId, template } = parseResult.data;
+	try {
+		const projectId = await provisionProjectFromTemplate(
+			{ name, ownerId: user.id, folderId },
+			template,
+			user.name ?? "Unknown Author",
+		);
+		return c.json({ projectId });
+	} catch (error) {
+		if (error instanceof ProjectFolderNotFoundError) {
+			return c.json({ error: error.message }, 404);
+		}
+		throw error;
+	}
 });
 
 app.get("/:projectId", (c) => {
@@ -70,15 +82,17 @@ app.get("/:projectId", (c) => {
 		return c.json({ error: "Project not found or access denied" }, 403);
 	}
 
-	const project = getProjectById(projectId);
-	if (!project) {
+	const storedProject = getProjectById(projectId);
+	if (!storedProject) {
 		return c.json({ error: "Project not found" }, 404);
 	}
+	const { folderId, ...project } = storedProject;
 
 	return c.json({
 		project,
 		isOwner: authorization.access.isOwner,
 		readOnly: authorization.access.readOnly,
+		folderId: authorization.access.isOwner ? folderId : null,
 	});
 });
 
@@ -103,6 +117,30 @@ app.patch("/:projectId", async (c) => {
 
 	updateProject({ id: projectId, name: parseResult.data.name });
 
+	return c.json({ success: true });
+});
+
+app.patch("/:projectId/folder", async (c) => {
+	const user = c.get("user");
+	if (!user) {
+		return c.json({ error: "Unauthorized" }, 401);
+	}
+
+	const { projectId } = c.req.param();
+	const authorization = getProjectAuthorization(projectId, user.id, "manage");
+	if (!authorization.allowed) {
+		return c.json({ error: "Project not found or access denied" }, 403);
+	}
+
+	const result = projectFolderInput.safeParse(await c.req.json().catch(() => null));
+	if (!result.success) {
+		return c.json({ error: z.prettifyError(result.error) }, 400);
+	}
+
+	const updated = setProjectFolder(projectId, user.id, result.data.folderId);
+	if (updated.changes === 0) {
+		return c.json({ error: "Folder or presentation not found" }, 404);
+	}
 	return c.json({ success: true });
 });
 

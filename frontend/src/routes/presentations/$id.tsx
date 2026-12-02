@@ -271,7 +271,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const search = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const presenceUser = usePresenceUser(session?.user ?? null);
-	const { project, readOnly } = Route.useLoaderData();
+	const { project, readOnly, folderId } = Route.useLoaderData();
 	const [selectedFile, setSelectedFile] = useState<DeckFile | null>(null);
 	const [filesChangedRevision, setFilesChangedRevision] = useState(0);
 	const [collabRevision, setCollabRevision] = useState(0);
@@ -1440,6 +1440,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 				breadcrumb={{
 					projectName: project?.name ?? null,
 					fileName: selectedFile?.label ?? null,
+					folderId: folderId ?? undefined,
 					status: collab.status,
 				}}
 				actions={

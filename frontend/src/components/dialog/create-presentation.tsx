@@ -59,7 +59,7 @@ const TEMPLATE_OPTIONS: Record<ProjectTemplateId, { label: string; preview: Reac
 	},
 };
 
-export function CreatePresentationDialog() {
+export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 	const { mutate } = useSWRConfig();
 	const navigate = useNavigate();
 	const [open, setOpen] = useState(false);
@@ -105,7 +105,7 @@ export function CreatePresentationDialog() {
 				method: "POST",
 
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ name, template }),
+				body: JSON.stringify({ name, template, folderId }),
 			});
 
 			if (!res.ok) {
@@ -137,6 +137,9 @@ export function CreatePresentationDialog() {
 			const formData = new FormData();
 			formData.append("name", name);
 			formData.append("file", zipFile);
+			if (folderId) {
+				formData.append("folderId", folderId);
+			}
 
 			const res = await fetch(`${API_URL}/projects/import`, {
 				method: "POST",

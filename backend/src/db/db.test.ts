@@ -1,10 +1,13 @@
 import { describe, test, before, after } from "node:test";
-import { ok, equal, throws } from "node:assert/strict";
+import { deepEqual, ok, equal, throws } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import Database, { type Database as DatabaseConnection } from "better-sqlite3";
 import { runMigrations } from "./migrations/index.ts";
+import migration001 from "./migrations/001_auth_setup.ts";
+import migration002 from "./migrations/002_projects.ts";
+import migration003 from "./migrations/003_mcp_auth.ts";
 
 describe("database initialization and migrations", () => {
 	let tempDir: string;
@@ -26,7 +29,7 @@ describe("database initialization and migrations", () => {
 
 	test("user_version equals number of applied migrations", () => {
 		const version = db.pragma("user_version", { simple: true });
-		equal(version, 3);
+		equal(version, 4);
 	});
 
 	test("creates all auth tables", () => {
@@ -51,8 +54,8 @@ describe("database initialization and migrations", () => {
 		}
 	});
 
-	test("creates project and project_collaborator tables", () => {
-		for (const table of ["project", "project_collaborator"]) {
+	test("creates project tables", () => {
+		for (const table of ["project", "project_collaborator", "project_folder"]) {
 			const row = db
 				.prepare("select name from sqlite_master where type='table' and name=?")
 				.get(table);
@@ -79,7 +82,7 @@ describe("database initialization and migrations", () => {
 
 	test("runMigrations is idempotent", () => {
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 3);
+		equal(db.pragma("user_version", { simple: true }), 4);
 	});
 });
 
@@ -93,8 +96,34 @@ test("a failed migration rolls back schema changes and leaves the database retry
 
 		db.exec('drop table "oauthClient"');
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 3);
+		equal(db.pragma("user_version", { simple: true }), 4);
 		ok(db.prepare("select name from sqlite_master where name = 'jwks'").get());
+	} finally {
+		db.close();
+	}
+});
+
+test("migrates existing projects to the top level", () => {
+	const db = new Database(":memory:");
+	try {
+		migration001.up(db);
+		migration002.up(db);
+		migration003.up(db);
+		db.pragma("user_version = 3");
+		const now = new Date().toISOString();
+		db.prepare(
+			"insert into user (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?)",
+		).run("legacy-user", "Legacy User", "legacy@example.com", 1, now, now);
+		db.prepare(
+			"insert into project (id, name, ownerId, createdAt, updatedAt) values (?, ?, ?, ?, ?)",
+		).run("legacy-project", "Legacy Project", "legacy-user", now, now);
+
+		runMigrations(db);
+
+		const row = db
+			.prepare("select id, name, folderId from project where id = ?")
+			.get("legacy-project");
+		deepEqual(row, { id: "legacy-project", name: "Legacy Project", folderId: null });
 	} finally {
 		db.close();
 	}

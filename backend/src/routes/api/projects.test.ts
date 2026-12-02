@@ -115,6 +115,127 @@ describe("projects routes", () => {
 		delete process.env.AUTH_SECRET;
 	});
 
+	function requestJson(path: string, method: "POST" | "PATCH", body: object, userId = "user-1") {
+		return app.request(path, {
+			method,
+			headers: { "content-type": "application/json", "x-test-user-id": userId },
+			body: JSON.stringify(body),
+		});
+	}
+
+	async function createFolder(name: string, userId = "user-1") {
+		const response = await requestJson("/folders", "POST", { name }, userId);
+		equal(response.status, 201);
+		const { folder } = (await response.json()) as { folder: { id: string; name: string } };
+		return folder;
+	}
+
+	test("manages folders and returns their presentations to the top level on deletion", async () => {
+		const folder = await createFolder("  Workshops  ");
+		equal(folder.name, "Workshops");
+		equal((await requestJson("/folders", "POST", { name: "Workshops" })).status, 409);
+
+		const otherFolder = await createFolder("Archive");
+		const folderPath = `/folders/${folder.id}`;
+		equal((await requestJson(folderPath, "PATCH", { name: otherFolder.name })).status, 409);
+		equal((await requestJson(folderPath, "PATCH", { name: "Upcoming workshops" })).status, 200);
+
+		const before = getProjectById("upload-proj");
+		const move = await requestJson("/upload-proj/folder", "PATCH", { folderId: folder.id });
+		equal(move.status, 200);
+		const headers = { "x-test-user-id": "user-1" };
+		const response = await app.request("/", { headers });
+		const { projects, folders } = (await response.json()) as {
+			projects: { id: string; folderId: string | null }[];
+			folders: { id: string; name: string }[];
+		};
+		deepEqual(
+			folders.find(({ id }) => id === folder.id),
+			{
+				id: folder.id,
+				name: "Upcoming workshops",
+			},
+		);
+		equal(projects.find(({ id }) => id === "upload-proj")?.folderId, folder.id);
+
+		equal((await app.request(folderPath, { method: "DELETE", headers })).status, 200);
+		deepEqual(getProjectById("upload-proj"), before);
+		ok((await stat(join(tempDir, "presentations", "upload-proj", "assets"))).isDirectory());
+	});
+
+	test("scopes folder metadata and changes to the folder and presentation owner", async () => {
+		const folder = await createFolder("Private workshops");
+		const otherFolder = await createFolder("Private workshops", "route-writer");
+		const projectFolderPath = "/upload-proj/folder";
+		equal(
+			(await requestJson(projectFolderPath, "PATCH", { folderId: folder.id }, "route-writer"))
+				.status,
+			403,
+		);
+		equal(
+			(await requestJson(projectFolderPath, "PATCH", { folderId: otherFolder.id })).status,
+			404,
+		);
+		equal(getProjectById("upload-proj")?.folderId, null);
+		equal((await requestJson(projectFolderPath, "PATCH", { folderId: folder.id })).status, 200);
+
+		const headers = { "x-test-user-id": "route-writer" };
+		const list = await app.request("/", { headers });
+		const { folders, sharedProjects } = (await list.json()) as {
+			folders: { id: string; name: string }[];
+			sharedProjects: { projectId: string; folderId?: string }[];
+		};
+		deepEqual(folders, [otherFolder]);
+		const shared = sharedProjects.find(({ projectId }) => projectId === "upload-proj");
+		ok(shared);
+		equal(shared.folderId, undefined);
+		const detail = await app.request("/upload-proj", { headers });
+		equal(((await detail.json()) as { folderId: string | null }).folderId, null);
+		const folderPath = `/folders/${folder.id}`;
+		equal(
+			(await requestJson(folderPath, "PATCH", { name: "Other name" }, "route-writer")).status,
+			404,
+		);
+		equal((await app.request(folderPath, { method: "DELETE", headers })).status, 404);
+		equal((await requestJson(projectFolderPath, "PATCH", { folderId: null })).status, 200);
+		equal(getProjectById("upload-proj")?.folderId, null);
+	});
+
+	test("creates and imports presentations directly into an owned folder", async () => {
+		const { id: folderId } = await createFolder("Incoming decks");
+		const response = await requestJson("/", "POST", { name: "Workshop", folderId });
+		equal(response.status, 200);
+		const { projectId } = (await response.json()) as { projectId: string };
+		equal(getProjectById(projectId)?.folderId, folderId);
+
+		const formData = new FormData();
+		formData.append("name", "Imported workshop");
+		formData.append("folderId", folderId);
+		formData.append(
+			"file",
+			await buildZipFile("workshop.zip", [{ name: "presentation.md", content: "# Workshop" }]),
+		);
+		const imported = await app.request("/import", {
+			method: "POST",
+			headers: { "x-test-user-id": "user-1" },
+			body: formData,
+		});
+		equal(imported.status, 200);
+		const importedBody = (await imported.json()) as { projectId: string };
+		equal(getProjectById(importedBody.projectId)?.folderId, folderId);
+
+		const presentationsDir = join(tempDir, "presentations");
+		const before = await readdir(presentationsDir);
+		const forbidden = await requestJson(
+			"/",
+			"POST",
+			{ name: "Workshop", folderId },
+			"route-writer",
+		);
+		equal(forbidden.status, 404);
+		deepEqual((await readdir(presentationsDir)).sort(), before.sort());
+	});
+
 	test("serves current Markdown to collaborators and denies outsiders", async () => {
 		await files.saveDocumentContent("project/upload-proj/chapters/read.md", "# Saved");
 		const url = "/upload-proj/files/chapters/read.md";

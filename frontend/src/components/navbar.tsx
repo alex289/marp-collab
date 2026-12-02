@@ -24,6 +24,7 @@ type NavbarProps = {
 	breadcrumb?: {
 		projectName: string | null;
 		fileName: string | null;
+		folderId?: string;
 		status?: CollabStatus;
 	};
 	actions?: React.ReactNode;
@@ -72,6 +73,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 				{breadcrumb ? (
 					<Link
 						to="/"
+						search={{ folder: breadcrumb.folderId }}
 						aria-label="Back to presentations"
 						className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
 					>
@@ -102,6 +104,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 							"max-w-48 truncate hover:text-foreground",
 							breadcrumb.fileName && "max-sm:hidden",
 						)}
+						search={{ folder: breadcrumb.folderId }}
 					>
 						{breadcrumb.projectName ?? "Untitled"}
 					</Link>
