@@ -72,11 +72,9 @@ export function useProjectFolderDrag(
 				}
 			},
 			onDragLeave(event) {
-				if (
-					!(
-						event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
-					)
-				) {
+				if (!(
+					event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+				)) {
 					setDropTarget((target) => (target === folderId ? undefined : target));
 				}
 			},

@@ -123,7 +123,7 @@ export const subscribeSlideTailwind = (listener: () => void) => {
 	};
 };
 
-export const isSlideTailwindReady = () => slideTailwind !== undefined;
+export const getSlideTailwindCompiler = () => slideTailwind;
 
 let tailwindCatalog: Promise<TailwindCatalog> | undefined;
 
@@ -211,7 +211,13 @@ export function createMarpRenderer(projectId: string) {
 			}
 			return listThemeNames();
 		},
-		render(markdown: string, fileId: string | null, assetVersion: number, assetToken = "") {
+		render(
+			markdown: string,
+			fileId: string | null,
+			assetVersion: number,
+			assetToken = "",
+			compileTailwind = getSlideTailwindCompiler(),
+		) {
 			const directory = fileId?.slice(0, fileId.lastIndexOf("/") + 1) ?? "";
 			const query = assetQuery(assetVersion, assetToken);
 			rewriteImageSrc = (src) => {
@@ -227,12 +233,12 @@ export function createMarpRenderer(projectId: string) {
 				if (!marp.tailwindEnabled) {
 					return rendered;
 				}
-				if (!slideTailwind) {
+				if (!compileTailwind) {
 					requestSlideTailwind();
 					return rendered;
 				}
 				const css = rewriteCssUrls(
-					slideTailwind(rendered.html),
+					compileTailwind(rendered.html),
 					projectId,
 					fileId ?? "",
 					assetToken,
