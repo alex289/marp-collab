@@ -105,8 +105,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
-          # Refresh the signed runtime packages on every release build.
-          no-cache-filters: runtime-files
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max

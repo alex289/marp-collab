@@ -21,29 +21,21 @@ RUN sqlite_prebuild="dist/prebuilds/linux-$(node -p 'process.arch').node" \
     && test -f "$sqlite_prebuild" \
     && find dist/prebuilds -type f ! -path "$sqlite_prebuild" -delete \
     && find dist/bin -type f -name '*.map' -delete \
+    && mkdir /tmp/runtime-data \
     && printf '%s\n' '{ "type": "module" }' > dist/package.json
 
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:2e22ccbdda930c47e6b315a6a41a7480c595fc0a0ddfadda0fad58b1edb86e54 AS runtime-files
+FROM gcr.io/distroless/nodejs26-debian13:nonroot
 
-# Install into a separate root so the shell and package manager stay in this stage.
-RUN apk --root /runtime --repositories-file /etc/apk/repositories \
-        --keys-dir /etc/apk/keys --initdb --no-cache --no-scripts \
-        add wolfi-baselayout nodejs-26-minimal ca-certificates-bundle tzdata \
-    && install -d /runtime/app \
-    && install -d -o 1000 -g 1000 /runtime/app/data /runtime/home/node \
-    && install -d -m 1777 /runtime/tmp \
-    && printf '%s\n' 'node:x:1000:1000::/home/node:/sbin/nologin' >> /runtime/etc/passwd \
-    && printf '%s\n' 'node:x:1000:' >> /runtime/etc/group
+ENV NODE_ENV=production PATH="/nodejs/bin:${PATH}"
 
-FROM scratch
-
-COPY --from=runtime-files /runtime/ /
+# Keep the node account and its UID/GID for existing data mounts.
+COPY --from=builder /etc/passwd /etc/group /etc/
+COPY --from=builder --chown=node:node /home/node /home/node
 COPY --from=builder /app/dist/ /app/
+COPY --from=builder --chown=node:node /tmp/runtime-data /app/data
 WORKDIR /app
-ENV NODE_ENV=production PATH=/usr/bin HOME=/home/node
-USER 1000:1000
+USER node
 
 EXPOSE 8787
 
-ENTRYPOINT ["/usr/bin/node"]
 CMD ["--no-experimental-webstorage", "./bin/app.js"]
