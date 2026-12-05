@@ -1,5 +1,13 @@
 # marp-collab
 
+## 0.7.0
+
+### Minor Changes
+
+- [#121](https://github.com/alex289/marp-collab/pull/121) [`9332667`](https://github.com/alex289/marp-collab/commit/9332667cc3dfda69a89e9c285dfbe9931a4172d7) Thanks [@alex289](https://github.com/alex289)! - Organize your own presentations in folders and subfolders on the dashboard. Drag presentations into folders or to a breadcrumb, or use the Move dialog. Create or import presentations directly in a folder and find them from the dashboard search. Deleting a folder without subfolders returns its presentations to the parent location.
+
+- [#118](https://github.com/alex289/marp-collab/pull/118) [`f536cc9`](https://github.com/alex289/marp-collab/commit/f536cc91e4115f0d0b2a299722921710493eec07) Thanks [@alex289](https://github.com/alex289)! - Play slide transitions in presentation and viewer mode. The `transition` directive works as in Marp CLI: the 33 built-in transitions (e.g. `transition: fade 1s`), custom transitions from project themes via `marp-transition-<name>` keyframes, backward-specific keyframes, `--marp-transition-duration` and `--marp-transition-direction`. Viewers who prefer reduced motion get a plain crossfade.
+
 ## 0.6.0
 
 ### Minor Changes
