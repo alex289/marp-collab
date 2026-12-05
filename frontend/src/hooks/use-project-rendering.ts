@@ -4,7 +4,7 @@ import { isCssDeckFile } from "@/lib/file-types";
 import { useAssetToken } from "@/lib/asset-token";
 import {
 	createMarpRenderer,
-	isSlideTailwindReady,
+	getSlideTailwindCompiler,
 	rewriteCssUrls,
 	subscribeSlideTailwind,
 	type SlideDisplay,
@@ -151,35 +151,24 @@ export function useProjectRendering({
 		};
 	}, [stylesheetId, stylesheetText, prepareStylesheet, themes]);
 
-	const slideTailwindReady = useSyncExternalStore(subscribeSlideTailwind, isSlideTailwindReady);
-	const slides = useMemo<SlideDisplay>(() => {
-		// Theme registration and the asynchronously loaded compiler affect the render.
-		void themeSnapshot;
-		void slideTailwindReady;
+	const compileTailwind = useSyncExternalStore(subscribeSlideTailwind, getSlideTailwindCompiler);
+	const rendering = useMemo(() => {
+		let slides: SlideDisplay;
 		try {
-			return renderer.render(markdown, deckFileId, assets.version, assetToken);
+			slides = renderer.render(markdown, deckFileId, assets.version, assetToken, compileTailwind);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : "Unknown error";
-			return {
+			slides = {
 				html: `<section><h1>Marp Render Error</h1><p>${message}</p></section>`,
 				css: "",
 				comments: [[]],
 			};
 		}
-	}, [
-		renderer,
-		markdown,
-		deckFileId,
-		assets.version,
-		assetToken,
-		themeSnapshot,
-		slideTailwindReady,
-	]);
+		return { projectThemes: themeSnapshot.themes, themeNames: themeSnapshot.names, slides };
+	}, [renderer, markdown, deckFileId, assets.version, assetToken, themeSnapshot, compileTailwind]);
 
 	return {
-		projectThemes: themeSnapshot.themes,
-		themeNames: themeSnapshot.names,
+		...rendering,
 		analyzeSlides: renderer.analyzeSlides,
-		slides,
 	};
 }
