@@ -16,17 +16,26 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 COPY . .
 RUN cd backend && node --run build && cd ../frontend && node --run build
 
-FROM node:26-trixie-slim
+# Package only the SQLite binary for this image's architecture.
+RUN sqlite_prebuild="dist/prebuilds/linux-$(node -p 'process.arch').node" \
+    && test -f "$sqlite_prebuild" \
+    && find dist/prebuilds -type f ! -path "$sqlite_prebuild" -delete \
+    && find dist/bin -type f -name '*.map' -delete \
+    && mkdir /tmp/runtime-data \
+    && printf '%s\n' '{ "type": "module" }' > dist/package.json
 
-RUN mkdir -p /app/data && chown node:node /app/data
+FROM gcr.io/distroless/nodejs26-debian13:nonroot
+
+ENV NODE_ENV=production PATH="/nodejs/bin:${PATH}"
+
+# Keep the node account and its UID/GID for existing data mounts.
+COPY --from=builder /etc/passwd /etc/group /etc/
+COPY --from=builder --chown=node:node /home/node /home/node
+COPY --from=builder /app/dist/ /app/
+COPY --from=builder --chown=node:node /tmp/runtime-data /app/data
 WORKDIR /app
-ENV NODE_ENV=production
-
-COPY --from=builder --chown=node:node /app/dist/ ./
-
-RUN echo '{ "type": "module" }' > package.json
 USER node
 
 EXPOSE 8787
 
-CMD ["node", "--no-experimental-webstorage", "./bin/app.js"]
+CMD ["--no-experimental-webstorage", "./bin/app.js"]
