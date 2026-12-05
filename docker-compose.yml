@@ -15,13 +15,12 @@ services:
     depends_on:
       - gotenberg
   gotenberg:
-    image: gotenberg/gotenberg:9.4.0
+    image: gotenberg/gotenberg:9.4.0-chromium
     container_name: marp-gotenberg
     restart: unless-stopped
     environment:
       - CHROMIUM_DENY_PRIVATE_IPS=true
       - WEBHOOK_DENY_PRIVATE_IPS=true
       - API_DOWNLOAD_FROM_DENY_PRIVATE_IPS=true
-      - LIBREOFFICE_DENY_PRIVATE_IPS=true
     mem_limit: 1g
     pids_limit: 256

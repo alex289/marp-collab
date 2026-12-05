@@ -1,7 +1,13 @@
+.git
 node_modules
 **/node_modules
 data
 dist
 .astro
 .turbo
-.env
+**/.env
+**/.env.*
+!**/.env.example
+e2e/playwright/.auth
+e2e/playwright-report
+e2e/test-results
