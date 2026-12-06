@@ -1,4 +1,3 @@
-// oxlint-disable no-warning-comments
 import { useState } from "react";
 import {
 	Files,
@@ -11,7 +10,7 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useHotkeys } from "@tanstack/react-hotkeys";
-import { cn } from "@/lib/utils";
+import { cn, isMacPlatform } from "@/lib/utils";
 import {
 	Sidebar,
 	SidebarContent,
@@ -63,10 +62,7 @@ const WorkspaceRailButton = ({
 	onClick: () => void;
 	children: React.ReactNode;
 }) => {
-	const platform = window.navigator.platform.toLowerCase();
-	const isMac =
-		platform.includes("mac") || platform.includes("iphone") || platform.includes("ipad");
-	const modifierLabel = isMac ? "⌥" : "Alt";
+	const modifierLabel = isMacPlatform() ? "⌥" : "Alt";
 	const keyLabel = hotkey.replace("Alt+", "");
 	const displayHotkey = `${modifierLabel}+${keyLabel}`;
 

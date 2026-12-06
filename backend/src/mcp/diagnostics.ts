@@ -27,7 +27,7 @@ const MAX_REPORTED_REFERENCES = 500;
 export const MAX_VISUAL_PREVIEW_SLIDES = 5;
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 
-export type RenderedSlidePreview = {
+type RenderedSlidePreview = {
 	slide: number;
 	width: number;
 	height: number;

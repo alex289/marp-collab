@@ -14,7 +14,7 @@ import type { ProjectCollaboratorsResponse } from "@/lib/types";
 import { PlusIcon, Share, Trash } from "lucide-react";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { z } from "zod";
+import { z } from "zod/v4-mini";
 import {
 	Table,
 	TableBody,

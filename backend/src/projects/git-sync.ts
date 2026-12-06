@@ -35,7 +35,7 @@ type StoredCredentials = {
 	token: string;
 };
 
-export type ProjectGitConfig = {
+type ProjectGitConfig = {
 	configured: boolean;
 	remoteUrl: string | null;
 	branch: string;

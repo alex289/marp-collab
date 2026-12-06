@@ -94,14 +94,6 @@ export async function getProjectDirectory(projectId: string): Promise<string> {
 	return dir;
 }
 
-export async function clearProjectDocumentState(projectId: string): Promise<void> {
-	const projectDir = await getProjectDirectory(projectId);
-	const files = await Array.fromAsync(
-		glob(`**/*${DOCUMENT_STATE_SUFFIX}`, { cwd: projectDir, exclude: [".git/**"] }),
-	);
-	await Promise.all(files.map((file) => rm(resolve(projectDir, file))));
-}
-
 export async function getDeckFiles(projectId: string): Promise<DeckFile[]> {
 	const projectDir = await getProjectDirectory(projectId);
 	const entries = await Array.fromAsync(
@@ -315,7 +307,7 @@ export async function readProjectFile(
 	}
 }
 
-export type OpenedProjectFile = {
+type OpenedProjectFile = {
 	stream: Readable;
 	size: number;
 	mtimeMs: number;

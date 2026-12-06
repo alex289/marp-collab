@@ -15,16 +15,58 @@ import { Label } from "@/components/ui/label";
 import { getProjectFilesErrorMessage } from "@/features/project-files/project-files-client";
 import { useState } from "react";
 
+type EntryKind = "file" | "folder";
+
+const ENTRY_COPY: Record<
+	EntryKind,
+	{
+		title: string;
+		description: React.ReactNode;
+		inputId: string;
+		label: string;
+		placeholder: string;
+		errorTitle: string;
+	}
+> = {
+	file: {
+		title: "New File",
+		description: (
+			<>
+				Enter a file name ending in <code>.md</code> or <code>.css</code>. Use <code>/</code> to
+				create subfolders.
+			</>
+		),
+		inputId: "file-name",
+		label: "File name",
+		placeholder: "slides.md",
+		errorTitle: "Failed to create file",
+	},
+	folder: {
+		title: "New Folder",
+		description: (
+			<>
+				Use <code>/</code> to create nested folders.
+			</>
+		),
+		inputId: "folder-name",
+		label: "Folder name",
+		placeholder: "assets",
+		errorTitle: "Failed to create folder",
+	},
+};
+
 type Props = {
+	kind: EntryKind;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onCreate: (name: string) => Promise<void>;
 };
 
-export function CreateFileDialog({ open, onOpenChange, onCreate }: Props) {
+export function CreateProjectEntryDialog({ kind, open, onOpenChange, onCreate }: Props) {
 	const [name, setName] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const copy = ENTRY_COPY[kind];
 
 	function handleOpenChange(next: boolean) {
 		onOpenChange(next);
@@ -41,7 +83,7 @@ export function CreateFileDialog({ open, onOpenChange, onCreate }: Props) {
 		setError(null);
 
 		try {
-			await onCreate(name);
+			await onCreate(kind === "folder" ? name.trim() : name);
 			handleOpenChange(false);
 		} catch (requestError) {
 			setError(
@@ -60,26 +102,23 @@ export function CreateFileDialog({ open, onOpenChange, onCreate }: Props) {
 			<DialogContent className="sm:max-w-md">
 				<form onSubmit={handleSubmit} className="flex flex-col gap-3">
 					<DialogHeader>
-						<DialogTitle>New File</DialogTitle>
-						<DialogDescription>
-							Enter a file name ending in <code>.md</code> or <code>.css</code>. Use <code>/</code>{" "}
-							to create subfolders.
-						</DialogDescription>
+						<DialogTitle>{copy.title}</DialogTitle>
+						<DialogDescription>{copy.description}</DialogDescription>
 					</DialogHeader>
 					<FieldGroup>
 						<Field>
-							<Label htmlFor="file-name">File name</Label>
+							<Label htmlFor={copy.inputId}>{copy.label}</Label>
 							<Input
-								id="file-name"
-								name="file-name"
-								placeholder="slides.md"
+								id={copy.inputId}
+								name={copy.inputId}
+								placeholder={copy.placeholder}
 								value={name}
 								onChange={(e) => setName(e.target.value)}
 								required
 							/>
 						</Field>
 					</FieldGroup>
-					{error && <ErrorAlert title="Failed to create file" description={error} />}
+					{error && <ErrorAlert title={copy.errorTitle} description={error} />}
 					<DialogFooter>
 						<DialogClose
 							render={

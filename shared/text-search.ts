@@ -9,12 +9,12 @@ export type TextSearchMatch = {
 	previewOffset?: number;
 };
 
-export type TextSearchOptions = {
+type TextSearchOptions = {
 	caseSensitive?: boolean;
 	maxMatches?: number;
 };
 
-export type MatchPreviewSegments = {
+type MatchPreviewSegments = {
 	before: string;
 	match: string;
 	after: string;

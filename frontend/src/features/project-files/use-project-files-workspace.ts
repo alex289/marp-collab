@@ -66,9 +66,6 @@ export type ProjectFilesWorkspace = {
 	exportUrl: () => string;
 };
 
-const getLoadErrorMessage = (requestError: unknown) =>
-	requestError instanceof Error ? requestError.message : "Unknown error";
-
 export function useProjectFilesWorkspace({
 	projectId,
 	selectedFile,
@@ -95,7 +92,7 @@ export function useProjectFilesWorkspace({
 		try {
 			setFiles(await client.list(projectId));
 		} catch (requestError) {
-			setError(getLoadErrorMessage(requestError));
+			setError(getProjectFilesErrorMessage(requestError, "Unknown error"));
 		} finally {
 			setIsLoading(false);
 		}
@@ -120,7 +117,7 @@ export function useProjectFilesWorkspace({
 				}
 			} catch (requestError) {
 				if (!cancelled) {
-					setError(getLoadErrorMessage(requestError));
+					setError(getProjectFilesErrorMessage(requestError, "Unknown error"));
 				}
 			} finally {
 				if (!cancelled) {

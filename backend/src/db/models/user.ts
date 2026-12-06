@@ -1,6 +1,6 @@
 import { db } from "../db.ts";
 
-export type User = {
+type User = {
 	userId: string;
 	name: string;
 	email: string;
@@ -10,10 +10,6 @@ type UserRow = {
 	id: string;
 	name: string;
 	email: string;
-	emailVerified: number;
-	image: string;
-	createdAt: string;
-	updatedAt: string;
 };
 
 function rowToUser(row: UserRow): User {
@@ -26,12 +22,12 @@ function rowToUser(row: UserRow): User {
 
 const preparedStatements = {
 	getUserByEmail: db.prepare(`
-        select id, name, email, emailVerified, image, createdAt, updatedAt
+        select id, name, email
         from user
         where email = ?
     `),
 	getUserById: db.prepare(`
-        select id, name, email, emailVerified, image, createdAt, updatedAt
+        select id, name, email
         from user
         where id = ?
     `),

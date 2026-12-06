@@ -1,40 +1,10 @@
+import { closesFence, getFence, type Fence } from "./slide-count.ts";
+
 export type OutlineItem = {
 	level: number;
 	text: string;
 	line: number;
 };
-
-type Fence = {
-	marker: "`" | "~";
-	length: number;
-};
-
-function getFence(line: string): Fence | null {
-	const match = line.match(/^\s*(`{3,}|~{3,})/);
-
-	if (!match) {
-		return null;
-	}
-
-	const sequence = match[1];
-
-	return {
-		marker: sequence[0] as Fence["marker"],
-		length: sequence.length,
-	};
-}
-
-function closesFence(line: string, fence: Fence): boolean {
-	const match = line.match(/^\s*(`{3,}|~{3,})([ \t]*)$/);
-
-	if (!match) {
-		return false;
-	}
-
-	const sequence = match[1];
-
-	return sequence[0] === fence.marker && sequence.length >= fence.length;
-}
 
 export function parseMarkdownOutline(markdown: string): OutlineItem[] {
 	const outline: OutlineItem[] = [];

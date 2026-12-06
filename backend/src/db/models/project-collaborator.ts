@@ -1,13 +1,13 @@
 import { db } from "../db.ts";
 
-export type ProjectMembership = {
+type ProjectMembership = {
 	projectId: string;
 	userId: string;
 	readOnly: boolean;
 	sharedAt: Date;
 };
 
-export type ProjectOwner = {
+type ProjectOwner = {
 	userId: string;
 	userName: string;
 	userImage: string | null;
@@ -23,7 +23,7 @@ type CollaboratorCandidate = {
 	email: string;
 };
 
-export type SharedProject = ProjectCollaborator & {
+type SharedProject = ProjectCollaborator & {
 	projectName: string;
 	projectCreatedAt: Date;
 	updatedAt: Date;

@@ -62,8 +62,7 @@ app.get("/:projectId/files", async (c) => {
 	return c.json({ files: await listProjectContent(projectId) });
 });
 
-// oxlint-disable-next-line require-await
-app.get("/:projectId/asset-token", async (c) => {
+app.get("/:projectId/asset-token", (c) => {
 	const { projectId } = c.req.param();
 	return c.json({
 		token: signAssetToken(projectId),

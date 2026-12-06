@@ -2,9 +2,7 @@ export {
 	findTextMatches,
 	getMatchPreviewSegments,
 	isCurrentTextMatch,
-	type MatchPreviewSegments,
 	type TextSearchMatch,
-	type TextSearchOptions,
 } from "../../../shared/text-search.ts";
 import { findTextMatches, type TextSearchMatch } from "../../../shared/text-search.ts";
 

@@ -1,9 +1,9 @@
-type Fence = {
+export type Fence = {
 	marker: "`" | "~";
 	length: number;
 };
 
-function getFence(line: string): Fence | null {
+export function getFence(line: string): Fence | null {
 	const match = line.match(/^\s*(`{3,}|~{3,})/);
 
 	if (!match) {
@@ -18,7 +18,7 @@ function getFence(line: string): Fence | null {
 	};
 }
 
-function closesFence(line: string, fence: Fence): boolean {
+export function closesFence(line: string, fence: Fence): boolean {
 	const match = line.match(/^\s*(`{3,}|~{3,})([ \t]*)$/);
 
 	if (!match) {
@@ -64,7 +64,7 @@ export type DeckDivider = {
 	end: number;
 };
 
-export type DeckScan = {
+type DeckScan = {
 	lineCount: number;
 	/** 0-based index of the first line after the YAML front matter. */
 	contentLineIndex: number;

@@ -11,7 +11,7 @@ import { getMimeType, isAllowedUpload } from "../helpers/file-allowlist.ts";
 import { isProjectFolderEmpty } from "../projects/storage.ts";
 import { PresentationToolError, withProjectToolWrite } from "./presentations.ts";
 
-export const MAX_MCP_ASSET_BYTES = 2 * 1024 * 1024;
+const MAX_MCP_ASSET_BYTES = 2 * 1024 * 1024;
 export const MAX_MCP_ASSET_BASE64 = 4 * Math.ceil(MAX_MCP_ASSET_BYTES / 3);
 
 export function isAtOrBelow(path: string, root: string): boolean {

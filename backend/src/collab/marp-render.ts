@@ -106,7 +106,7 @@ export type RenderedSlide = {
 	height: number;
 };
 
-export type RenderedSlidesInput = {
+type RenderedSlidesInput = {
 	slides: RenderedSlide[];
 	css: string;
 	assets: Map<string, string>;

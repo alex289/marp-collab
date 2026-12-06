@@ -270,12 +270,35 @@ function FileTreeItem({ node }: { node: FileTreeNode }) {
 	const isDragOver =
 		(dragState.dragOverPath === node.path && dragState.draggingFileId !== null) ||
 		dropUploadDragOverPath === node.path;
-	const handleInternalDrop = (event: React.DragEvent) => {
-		event.preventDefault();
-		event.stopPropagation();
-		if (dragState.draggingFileId) {
-			void moveFile(dragState.draggingFileId, node.path);
-		}
+	const folderDropProps = {
+		onDragOver: (event: React.DragEvent) => {
+			if (onExternalFileDragOverPath(event, node.path)) {
+				return;
+			}
+			if (!dragState.draggingFileId) {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			event.dataTransfer.dropEffect = "move";
+			setDragOverPath(node.path);
+		},
+		onDragLeave: (event: React.DragEvent) => {
+			if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+				onExternalFileDragLeave(event);
+				setDragOverPath(null);
+			}
+		},
+		onDrop: (event: React.DragEvent) => {
+			if (onExternalFileDropOnPath(event, node.path)) {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			if (dragState.draggingFileId) {
+				void moveFile(dragState.draggingFileId, node.path);
+			}
+		},
 	};
 
 	return (
@@ -292,30 +315,7 @@ function FileTreeItem({ node }: { node: FileTreeNode }) {
 								isActive={isActiveBranch}
 								tooltip={node.path}
 								className={cn("pr-14!", isDragOver && "ring-2 ring-primary ring-inset")}
-								onDragOver={(event) => {
-									if (onExternalFileDragOverPath(event, node.path)) {
-										return;
-									}
-									if (!dragState.draggingFileId) {
-										return;
-									}
-									event.preventDefault();
-									event.stopPropagation();
-									event.dataTransfer.dropEffect = "move";
-									setDragOverPath(node.path);
-								}}
-								onDragLeave={(event) => {
-									if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-										onExternalFileDragLeave(event);
-										setDragOverPath(null);
-									}
-								}}
-								onDrop={(event) => {
-									if (onExternalFileDropOnPath(event, node.path)) {
-										return;
-									}
-									handleInternalDrop(event);
-								}}
+								{...folderDropProps}
 							>
 								<ChevronRight className="transition-transform" />
 								<Folder />
@@ -342,32 +342,7 @@ function FileTreeItem({ node }: { node: FileTreeNode }) {
 						</>
 					)}
 				</div>
-				<CollapsibleContent
-					onDragOver={(event) => {
-						if (onExternalFileDragOverPath(event, node.path)) {
-							return;
-						}
-						if (!dragState.draggingFileId) {
-							return;
-						}
-						event.preventDefault();
-						event.stopPropagation();
-						event.dataTransfer.dropEffect = "move";
-						setDragOverPath(node.path);
-					}}
-					onDragLeave={(event) => {
-						if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-							onExternalFileDragLeave(event);
-							setDragOverPath(null);
-						}
-					}}
-					onDrop={(event) => {
-						if (onExternalFileDropOnPath(event, node.path)) {
-							return;
-						}
-						handleInternalDrop(event);
-					}}
-				>
+				<CollapsibleContent {...folderDropProps}>
 					<SidebarMenuSub>
 						{node.children.map((child) => (
 							<FileTreeItem key={child.path} node={child} />

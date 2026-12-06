@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Download, FilePlus, Files, FolderPlus, Upload } from "lucide-react";
 import type { DeckFile } from "../../lib/types";
-import { CreateFileDialog } from "../../components/dialog/create-file";
-import { CreateFolderDialog } from "../../components/dialog/create-folder";
+import { CreateProjectEntryDialog } from "../../components/dialog/create-project-entry";
 import { DeleteFileDialog } from "../../components/dialog/delete-file";
 import { RenameFileDialog } from "../../components/dialog/rename-file";
 import { UploadFileDialog } from "../../components/dialog/upload-file";
@@ -63,12 +62,14 @@ export function ProjectFilesPanel({ workspace }: ProjectFilesPanelProps) {
 
 	return (
 		<>
-			<CreateFileDialog
+			<CreateProjectEntryDialog
+				kind="file"
 				open={createFileOpen}
 				onOpenChange={setCreateFileOpen}
 				onCreate={workspace.createFile}
 			/>
-			<CreateFolderDialog
+			<CreateProjectEntryDialog
+				kind="folder"
 				open={createFolderOpen}
 				onOpenChange={setCreateFolderOpen}
 				onCreate={workspace.createFolder}

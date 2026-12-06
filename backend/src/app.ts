@@ -63,8 +63,7 @@ app.use("/api/*", apiAuthMiddleware);
 
 app.route("/api/v1", apiRouter);
 
-// oxlint-disable-next-line require-await
-app.use("/api/*", async (c) => {
+app.all("/api/*", (c) => {
 	return c.json({ error: "Not Found" }, 404);
 });
 

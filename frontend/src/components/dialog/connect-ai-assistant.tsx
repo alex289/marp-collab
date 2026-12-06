@@ -34,7 +34,7 @@ const CAPABILITIES = [
 	"Pull & push Git",
 ];
 
-export function getMcpUrl() {
+function getMcpUrl() {
 	return `${window.location.origin}/mcp`;
 }
 

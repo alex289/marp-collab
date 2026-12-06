@@ -10,6 +10,7 @@ import {
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { isMacPlatform } from "@/lib/utils";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { CircleHelpIcon, ExternalLinkIcon } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -22,11 +23,6 @@ type HelpTab = "shortcuts" | "syntax";
 type Shortcut = { keys: string[][]; label: string };
 
 type SyntaxTip = { title: string; description: string; code: string; docs?: string };
-
-function isMacPlatform() {
-	const platform = window.navigator.platform.toLowerCase();
-	return platform.includes("mac") || platform.includes("iphone") || platform.includes("ipad");
-}
 
 function shortcutGroups(isMac: boolean): { title: string; shortcuts: Shortcut[] }[] {
 	const mod = isMac ? "⌘" : "Ctrl";

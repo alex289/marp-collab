@@ -9,7 +9,7 @@ import {
 } from "./content-limits.ts";
 import { isValidProjectFileLocation, saveDocumentContent, saveProjectFile } from "./storage.ts";
 
-export type ImportResult = {
+type ImportResult = {
 	fileCount: number;
 };
 

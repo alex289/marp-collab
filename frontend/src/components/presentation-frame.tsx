@@ -586,8 +586,8 @@ const staticSrcDoc = `<!doctype html>
   </body>
 </html>`;
 
-export type ZoomState = { zoom: number; originX: number; originY: number };
-export type LaserState = { active: boolean; xPercent: number; yPercent: number };
+type ZoomState = { zoom: number; originX: number; originY: number };
+type LaserState = { active: boolean; xPercent: number; yPercent: number };
 
 const DEFAULT_ZOOM_STATE: ZoomState = { zoom: 1, originX: 50, originY: 50 };
 const DEFAULT_LASER_STATE: LaserState = { active: false, xPercent: -1, yPercent: -1 };

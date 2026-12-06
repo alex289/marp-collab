@@ -3,7 +3,7 @@ import { API_URL } from "./config";
 import { fetcher } from "./fetcher";
 import type { Project } from "./types";
 
-export type ProjectResponse = {
+type ProjectResponse = {
 	project: Project;
 	isOwner: boolean;
 	readOnly: boolean;

@@ -26,5 +26,5 @@ export function useHealthCheck() {
 	const isBackendUnreachable = error !== undefined;
 	const isBackendUnhealthy = data?.ok === false;
 
-	return { health: data, isBackendUnreachable, isBackendUnhealthy };
+	return { isBackendUnreachable, isBackendUnhealthy };
 }

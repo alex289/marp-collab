@@ -82,7 +82,7 @@ type GitTaskResults = {
 
 export type GitTaskResult<T extends GitTask> = GitTaskResults[T["type"]];
 
-export type SerializedGitError =
+type SerializedGitError =
 	| { type: "conflict"; conflicts: ProjectGitConflict[] }
 	| {
 			type: "content" | "network" | "remote" | "rejected" | "transport" | "failed";

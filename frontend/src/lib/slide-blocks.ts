@@ -1,4 +1,5 @@
-import { scanDeck, splitSourceLines, type DeckDivider } from "./slide-count.ts";
+import { computeMinimalSplice, type TextSplice } from "../../../shared/collaboration.ts";
+import { splitSourceLines, type DeckDivider } from "./slide-count.ts";
 
 /** Each pair of adjacent slide bodies shares a divider that stays in place during reorders. */
 export type DeckBlocks = {
@@ -27,12 +28,6 @@ export type SlideAction =
 	| { type: "move"; indices: number[]; slot: number }
 	| { type: "name-section"; index: number; name: string }
 	| { type: "remove-section" | "move-section-up" | "move-section-down"; index: number };
-
-export type TextSplice = {
-	index: number;
-	deleteCount: number;
-	insert: string;
-};
 
 function skipBlankLines(markdown: string, offset: number): number {
 	const blankLines = /(?:[ \t]*(?:\r\n|\n|\r))*/y;
@@ -86,11 +81,6 @@ function splitBlocks(markdown: string, contentOffset: number, dividers: DeckDivi
 	blocks.push(markdown.slice(cursor));
 
 	return { frontMatter: markdown.slice(0, start), blocks, separators };
-}
-
-export function splitDeckIntoBlocks(markdown: string): DeckBlocks {
-	const { contentOffset, dividers } = scanDeck(markdown);
-	return splitBlocks(markdown, contentOffset, dividers);
 }
 
 /**
@@ -167,10 +157,6 @@ function assembleDeck({ frontMatter, blocks, separators }: DeckBlocks, normalize
 		return start;
 	});
 	return { markdown, starts };
-}
-
-export function joinDeckBlocks(deck: DeckBlocks): string {
-	return assembleDeck(deck, true).markdown;
 }
 
 /**
@@ -409,64 +395,4 @@ export function editSlideDeck(deck: DeckBlocks, action: SlideAction): SlideEdit 
 			return result(next, newIndex);
 		}
 	}
-}
-
-/** Returns the original Markdown for a no-op or out-of-range move. */
-export function moveSlide(markdown: string, from: number, to: number): string {
-	const deck = splitDeckIntoBlocks(markdown);
-	const count = deck.blocks.length;
-
-	if (count < 2 || from < 0 || from >= count) {
-		return markdown;
-	}
-
-	const target = Math.min(Math.max(to, 0), count - 1);
-	if (target === from) {
-		return markdown;
-	}
-
-	return (
-		editSlideDeck(deck, {
-			type: "move",
-			indices: [from],
-			slot: target > from ? target + 1 : target,
-		})?.markdown ?? markdown
-	);
-}
-
-const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
-
-/** Keep the shared prefix and suffix intact so Yjs preserves unaffected cursors and undo history. */
-export function computeMinimalSplice(current: string, next: string): TextSplice | null {
-	if (current === next) {
-		return null;
-	}
-
-	const limit = Math.min(current.length, next.length);
-	let start = 0;
-	while (start < limit && current.charCodeAt(start) === next.charCodeAt(start)) {
-		start += 1;
-	}
-
-	let suffix = 0;
-	while (
-		suffix < limit - start &&
-		current.charCodeAt(current.length - 1 - suffix) === next.charCodeAt(next.length - 1 - suffix)
-	) {
-		suffix += 1;
-	}
-
-	// Yjs uses UTF-16 offsets. Keep surrogate pairs intact.
-	if (start > 0 && isLowSurrogate(current.charCodeAt(start))) {
-		start -= 1;
-	}
-	if (suffix > 0 && isLowSurrogate(current.charCodeAt(current.length - suffix))) {
-		suffix -= 1;
-	}
-
-	return {
-		index: start,
-		deleteCount: current.length - start - suffix,
-		insert: next.slice(start, next.length - suffix),
-	};
 }
