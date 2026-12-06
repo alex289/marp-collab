@@ -107,6 +107,7 @@ function assertProjectExists(projectId: string): void {
 export function gitAuthor(name: string, email: string): { name: string; email: string } {
 	const clean = (value: string) =>
 		value
+			// oxlint-disable-next-line no-control-regex -- control characters are what this strips.
 			.replace(/[\u0000-\u001f\u007f<>]/g, " ")
 			.replace(/\s+/g, " ")
 			.trim();

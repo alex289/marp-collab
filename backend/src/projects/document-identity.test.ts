@@ -19,7 +19,15 @@ describe("Project Document Identity", () => {
 	test("rejects names outside the Project grammar", () => {
 		equal(parseProjectDocumentName("other/project-1/slides.md"), null);
 		equal(parseProjectDocumentName("project//slides.md"), null);
-		for (const alias of ["a.md/", "a.md//", "dir//a.md", "/a.md", "./a.md", "dir/../a.md", "a\\b.md"]) {
+		for (const alias of [
+			"a.md/",
+			"a.md//",
+			"dir//a.md",
+			"/a.md",
+			"./a.md",
+			"dir/../a.md",
+			"a\\b.md",
+		]) {
 			equal(parseProjectDocumentName(`project/project-1/${alias}`), null, alias);
 		}
 	});

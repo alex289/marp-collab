@@ -13,7 +13,11 @@ import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
-import { type CollabContext, releaseAwarenessClients, sanitizeAwarenessUpdate } from "./awareness.ts";
+import {
+	type CollabContext,
+	releaseAwarenessClients,
+	sanitizeAwarenessUpdate,
+} from "./awareness.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);

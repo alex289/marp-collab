@@ -145,10 +145,12 @@ export async function getProjectContentUsage(projectId: string): Promise<Project
 			continue;
 		}
 		const fullPath = join(dirent.parentPath, dirent.name);
-		const size = await lstat(fullPath).then(
-			(stats) => stats.size,
-			() => 0,
-		);
+		let size = 0;
+		try {
+			size = (await lstat(fullPath)).size;
+		} catch {
+			// The file disappeared while counting.
+		}
 		fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
 		totalBytes += size;
 	}
@@ -211,9 +213,13 @@ export async function createProjectZipStream(projectId: string): Promise<Readabl
 
 	// finalize() resolves only after the archive has been read, so it must not be awaited before
 	// the caller starts streaming; awaiting it hung every export larger than the stream buffer.
-	archive.finalize().catch((error: unknown) => {
-		archive.destroy(error instanceof Error ? error : new Error(String(error)));
-	});
+	void (async () => {
+		try {
+			await archive.finalize();
+		} catch (error) {
+			archive.destroy(error instanceof Error ? error : new Error(String(error)));
+		}
+	})();
 	return archive;
 }
 

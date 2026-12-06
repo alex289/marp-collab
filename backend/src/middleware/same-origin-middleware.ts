@@ -14,7 +14,8 @@ export function sameOriginMiddleware(appUrl: string) {
 	return createMiddleware(async (c, next) => {
 		const isWebSocket = c.req.header("upgrade")?.toLowerCase() === "websocket";
 		if (!isWebSocket && SAFE_METHODS.has(c.req.method)) {
-			return next();
+			await next();
+			return;
 		}
 
 		const origin = c.req.header("origin");
@@ -26,6 +27,6 @@ export function sameOriginMiddleware(appUrl: string) {
 		if (crossOrigin) {
 			return c.json({ error: "Cross-origin request blocked" }, 403);
 		}
-		return next();
+		await next();
 	});
 }

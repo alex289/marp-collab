@@ -59,9 +59,9 @@ All settings are configured via environment variables.
 
 #### Basic
 
-| Variable      | Default | Description                                                                                                       |
-| ------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `URL`         | —       | Public base URL of the app (e.g. `https://example.com`). Used by Better Auth as the trusted origin. **Required.** |
+| Variable      | Default | Description                                                                                                                                                                                        |
+| ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `URL`         | —       | Public base URL of the app (e.g. `https://example.com`). Used by Better Auth as the trusted origin. **Required.**                                                                                  |
 | `AUTH_SECRET` | —       | Random secret of at least 32 characters (e.g. `openssl rand -base64 32`) used to sign sessions. The server refuses to start with a shorter or placeholder value outside development. **Required.** |
 
 PDF export and MCP slide previews require Gotenberg 9 with Chromium. The Compose files use `gotenberg/gotenberg:9.4.0-chromium`. Update the image tag in your existing Compose file to use the smaller renderer.
@@ -90,14 +90,14 @@ If the header contains a chain of addresses, set `AUTH_TRUSTED_PROXIES` to a com
 
 These settings are not required to be set, but can be used to customize the app's behavior.
 
-| Variable           | Default            | Description                                                                                  |
-| ------------------ | ------------------ | -------------------------------------------------------------------------------------------- |
-| `PORT`             | `8787`             | Port the HTTP server listens on.                                                             |
-| `HOSTNAME`         | _(all interfaces)_ | Hostname/IP to bind the server to.                                                           |
-| `NODE_ENV`         | —                  | Set to `development` to enable dev mode (disables static frontend serving).                  |
-| `DATA_PATH`        | `./data`           | Directory for the SQLite database and all project files.                                     |
+| Variable           | Default            | Description                                                                                                                     |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`             | `8787`             | Port the HTTP server listens on.                                                                                                |
+| `HOSTNAME`         | _(all interfaces)_ | Hostname/IP to bind the server to.                                                                                              |
+| `NODE_ENV`         | —                  | Set to `development` to enable dev mode (disables static frontend serving).                                                     |
+| `DATA_PATH`        | `./data`           | Directory for the SQLite database and all project files.                                                                        |
 | `MAX_BODY_SIZE_MB` | `200`              | Maximum request body size in megabytes for file uploads and project imports. Other requests are limited to 1 MB (4 MB for MCP). |
-| `LOG_LEVEL`        | `info`             | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                              |
+| `LOG_LEVEL`        | `info`             | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                 |
 
 ## Contribute
 

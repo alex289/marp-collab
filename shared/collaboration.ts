@@ -23,9 +23,9 @@ export function parseProjectDocumentName(documentName: string): ProjectDocumentI
 	// Aliases such as `a.md/` or `dir//a.md` resolve to the same file on disk but would open as
 	// separate live documents that overwrite each other's saves.
 	if (
-		fileParts.length > 0 &&
 		fileParts.some(
-			(part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"),
+			(part) =>
+				!part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"),
 		)
 	) {
 		return null;

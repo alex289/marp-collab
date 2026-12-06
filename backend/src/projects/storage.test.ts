@@ -195,7 +195,11 @@ describe("project storage", () => {
 
 		test("streams archives larger than the stream buffer", async () => {
 			const { randomBytes } = await import("node:crypto");
-			await files.saveProjectFile("zip-large", "video.bin", new Uint8Array(randomBytes(8 * 1024 * 1024)));
+			await files.saveProjectFile(
+				"zip-large",
+				"video.bin",
+				new Uint8Array(randomBytes(8 * 1024 * 1024)),
+			);
 			const archive = await readAll(await files.createProjectZipStream("zip-large"));
 			ok(archive.length > 8 * 1024 * 1024);
 		});

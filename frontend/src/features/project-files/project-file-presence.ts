@@ -57,7 +57,10 @@ export function parsePresenceParticipant(value: unknown): ProjectFilePresencePar
 	return {
 		id: user.id,
 		name: typeof user.name === "string" && user.name.length > 0 ? user.name : "Unknown",
-		color: typeof user.color === "string" && /^#[0-9a-f]{3,8}$/i.test(user.color) ? user.color : "#0ea5e9",
+		color:
+			typeof user.color === "string" && /^#[0-9a-f]{3,8}$/i.test(user.color)
+				? user.color
+				: "#0ea5e9",
 		image: typeof user.image === "string" && user.image.length > 0 ? user.image : null,
 	};
 }

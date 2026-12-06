@@ -54,7 +54,9 @@ export async function importProjectFromZip(
 	for await (const entry of validationZip.eachEntry()) {
 		entryCount++;
 		if (entryCount > MAX_PROJECT_FILE_COUNT) {
-			throw new ImportValidationError(`Zip file contains too many entries (limit: ${MAX_PROJECT_FILE_COUNT})`);
+			throw new ImportValidationError(
+				`Zip file contains too many entries (limit: ${MAX_PROJECT_FILE_COUNT})`,
+			);
 		}
 
 		if (entry.fileName.endsWith("/") || isJunkEntryPath(entry.fileName)) {
