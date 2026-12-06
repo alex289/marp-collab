@@ -100,14 +100,19 @@ export async function assertProjectWriteWithinLimits(
 		bytes: Promise.resolve(usage.totalBytes),
 		expires: Date.now() + USAGE_CACHE_MS,
 	});
-	const replacedBytes = usage.fileBytes.get(fileId);
+	const replacedBytes = usage.fileBytes.get(fileId) ?? 0;
 	if (
-		usage.fileCount + (replacedBytes === undefined ? 1 : 0) > MAX_PROJECT_FILE_COUNT ||
-		usage.totalBytes - (replacedBytes ?? 0) + bytes > MAX_PROJECT_CONTENT_BYTES
+		usage.fileCount + (usage.fileBytes.has(fileId) ? 0 : 1) > MAX_PROJECT_FILE_COUNT ||
+		usage.totalBytes - replacedBytes + bytes > MAX_PROJECT_CONTENT_BYTES
 	) {
 		throw new StorageQuotaError("Project storage limit reached");
 	}
-	await assertProjectOwnerStorageAvailable(projectId, bytes, replacedBytes ?? 0);
+	await assertProjectOwnerStorageAvailable(projectId, bytes, replacedBytes);
+	// Assume the write happens, so quota checks for the owner's other projects count it.
+	projectBytesCache.set(projectId, {
+		bytes: Promise.resolve(usage.totalBytes - replacedBytes + bytes),
+		expires: Date.now() + USAGE_CACHE_MS,
+	});
 }
 
 /**

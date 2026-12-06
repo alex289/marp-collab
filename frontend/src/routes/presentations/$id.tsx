@@ -113,7 +113,7 @@ type PresentationAwarenessState = {
 	laserYPercent: number;
 };
 
-// The server clamps timestamps to 60 s ahead of its clock; allow generous client clock skew.
+// The server clamps timestamps to 5 s ahead of its clock; allow generous client clock skew.
 const MAX_PRESENTATION_CLOCK_SKEW_MS = 5 * 60_000;
 
 function parsePresentationAwarenessState(data: unknown): PresentationAwarenessState | null {

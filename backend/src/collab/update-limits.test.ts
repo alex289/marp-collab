@@ -5,10 +5,12 @@ import * as Y from "yjs";
 import { DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
 import { MAX_EDITABLE_FILE_BYTES } from "../projects/content-limits.ts";
 import {
-	assertUpdateWithinLimits,
+	inspectUpdate,
+	MAX_DOCUMENT_STRUCTS,
 	readMessageUpdate,
 	RejectedUpdateError,
-	summarizeUpdate,
+	releaseUpdate,
+	reserveUpdate,
 } from "./update-limits.ts";
 
 function captureUpdates(edit: (document: Y.Doc) => void): Uint8Array[] {
@@ -41,20 +43,35 @@ describe("collaborative update limits", () => {
 		equal(readMessageUpdate(message(1, undefined, update)), undefined);
 	});
 
-	test("accepts ordinary text edits and counts inserted characters", () => {
-		const updates = captureUpdates((document) => {
-			const text = document.getText(DOCUMENT_CONTENT_KEY);
-			text.insert(0, "hello world");
-			text.insert(5, ",");
-			text.delete(0, 3);
-		});
-		const summaries = updates.map(summarizeUpdate);
-		equal(summaries[0]!.insertedCharacters, 11);
-		equal(summaries[1]!.insertedCharacters, 1);
-		equal(summaries[2]!.deleteRanges, 1);
+	test("accepts ordinary text edits applied in order", () => {
+		const source = new Y.Doc();
+		const updates: Uint8Array[] = [];
+		source.on("update", (update: Uint8Array) => updates.push(update));
+		const text = source.getText(DOCUMENT_CONTENT_KEY);
+		text.insert(0, "hello world 👋");
+		text.insert(5, ",");
+		text.delete(0, 3);
+		for (let index = 0; index < 200; index++) {
+			text.insert((index * 7) % text.length, "ab");
+			text.delete((index * 13) % (text.length - 1), 1);
+		}
 
-		const merged = summarizeUpdate(Y.mergeUpdates(updates));
-		assertUpdateWithinLimits(new Y.Doc(), merged);
+		const target = new Y.Doc();
+		updates.forEach((update, index) => {
+			const summary = inspectUpdate(target, update);
+			if (index === 0) {
+				equal(summary.insertedCharacters, "hello world 👋".length);
+			}
+			reserveUpdate(target, update, summary);
+			Y.applyUpdate(target, update);
+			releaseUpdate(update);
+		});
+		equal(target.getText(DOCUMENT_CONTENT_KEY).toJSON(), text.toJSON());
+		equal(target.store.pendingStructs, null);
+
+		// A reconnecting client sends only missing structs, but its whole delete set.
+		const resync = Y.encodeStateAsUpdate(source, Y.encodeStateVector(target));
+		equal(inspectUpdate(target, resync).structs, 0);
 	});
 
 	test("rejects other root types, embeds and formatting", () => {
@@ -67,22 +84,39 @@ describe("collaborative update limits", () => {
 			),
 		];
 		for (const updates of hostile) {
-			throws(() => summarizeUpdate(Y.mergeUpdates(updates)), RejectedUpdateError);
+			throws(() => inspectUpdate(new Y.Doc(), Y.mergeUpdates(updates)), RejectedUpdateError);
 		}
+	});
+
+	test("rejects updates Yjs would have to queue", () => {
+		const updates = captureUpdates((document) => {
+			const text = document.getText(DOCUMENT_CONTENT_KEY);
+			text.insert(0, "abc");
+			text.insert(1, "x");
+			text.delete(0, 1);
+		});
+		const target = new Y.Doc();
+		// The insert and the delete both depend on the first update.
+		throws(() => inspectUpdate(target, updates[1]!), RejectedUpdateError);
+		throws(() => inspectUpdate(target, updates[2]!), RejectedUpdateError);
+		Y.applyUpdate(target, updates[0]!);
+		inspectUpdate(target, updates[1]!);
+		inspectUpdate(target, updates[2]!);
 	});
 
 	test("rejects updates that would take the text past the cap", () => {
 		const document = new Y.Doc();
 		document.getText(DOCUMENT_CONTENT_KEY).insert(0, "x".repeat(MAX_EDITABLE_FILE_BYTES - 10));
-		const small = { structs: 1, deleteRanges: 0, insertedCharacters: 100 };
-		assertUpdateWithinLimits(document, small);
+		const message = () => new Uint8Array(1);
+		const small = { structs: 2, insertedCharacters: 100 };
+		reserveUpdate(document, message(), small);
 		throws(
-			() => assertUpdateWithinLimits(document, { ...small, insertedCharacters: 100_000 }),
+			() => reserveUpdate(document, message(), { ...small, insertedCharacters: 100_000 }),
 			RejectedUpdateError,
 		);
 		throws(
 			() =>
-				assertUpdateWithinLimits(document, {
+				reserveUpdate(document, message(), {
 					...small,
 					insertedCharacters: MAX_EDITABLE_FILE_BYTES + 100,
 				}),
@@ -90,15 +124,13 @@ describe("collaborative update limits", () => {
 		);
 	});
 
-	test("rejects updates that would add too many items", () => {
-		throws(
-			() =>
-				assertUpdateWithinLimits(new Y.Doc(), {
-					structs: 300_000,
-					deleteRanges: 0,
-					insertedCharacters: 1,
-				}),
-			RejectedUpdateError,
-		);
+	test("counts growth reserved by updates not applied yet", () => {
+		const document = new Y.Doc();
+		const first = new Uint8Array(1);
+		const half = { structs: MAX_DOCUMENT_STRUCTS / 2 + 1, insertedCharacters: 1 };
+		reserveUpdate(document, first, half);
+		throws(() => reserveUpdate(document, new Uint8Array(1), half), RejectedUpdateError);
+		releaseUpdate(first);
+		reserveUpdate(document, new Uint8Array(1), half);
 	});
 });

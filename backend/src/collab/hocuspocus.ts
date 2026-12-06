@@ -20,10 +20,11 @@ import {
 	sanitizeAwarenessUpdate,
 } from "./awareness.ts";
 import {
-	assertUpdateWithinLimits,
+	inspectUpdate,
 	readMessageUpdate,
 	RejectedUpdateError,
-	summarizeUpdate,
+	releaseUpdate,
+	reserveUpdate,
 } from "./update-limits.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
@@ -113,17 +114,17 @@ export const collabServer = new Hocuspocus({
 			connection.webSocket.close();
 		}
 	},
-	async beforeHandleMessage({ document, documentName, update: message }) {
+	async beforeHandleMessage({ connection, document, documentName, update: message }) {
 		const parsed = parseProjectDocumentName(documentName);
-		if (!parsed || parsed.fileId === PROJECT_PRESENCE_DOCUMENT_ID) {
+		// Hocuspocus never applies updates from read-only connections.
+		if (!parsed || parsed.fileId === PROJECT_PRESENCE_DOCUMENT_ID || connection.readOnly) {
 			return;
 		}
 		const update = readMessageUpdate(message);
 		if (!update) {
 			return;
 		}
-		const summary = summarizeUpdate(update);
-		assertUpdateWithinLimits(document, summary);
+		let summary = inspectUpdate(document, update);
 		if (summary.insertedCharacters > 0) {
 			try {
 				await assertProjectStorageAvailable(parsed.projectId);
@@ -133,7 +134,14 @@ export const collabServer = new Hocuspocus({
 				}
 				throw error;
 			}
+			// Other connections' updates may have been applied while waiting.
+			summary = inspectUpdate(document, update);
 		}
+		reserveUpdate(document, message, summary);
+	},
+	// oxlint-disable-next-line require-await
+	async afterHandleMessage({ update: message }) {
+		releaseUpdate(message);
 	},
 	// oxlint-disable-next-line require-await
 	async beforeHandleAwareness(payload) {
