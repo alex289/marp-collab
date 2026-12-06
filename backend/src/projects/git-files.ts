@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, readdir, rm, rmdir, stat } from "node:fs/promis
 import { dirname, join, relative } from "node:path";
 import { getFileType, isEditableExtension } from "../helpers/file-allowlist.ts";
 import {
+	MAX_EDITABLE_FILE_BYTES,
 	MAX_PROJECT_CONTENT_BYTES,
 	MAX_PROJECT_FILE_BYTES,
 	MAX_PROJECT_FILE_COUNT,
@@ -11,7 +12,7 @@ import { documentStatePath } from "./document-state-path.ts";
 export class ProjectGitContentError extends Error {}
 
 /** Pulled documents are loaded into memory to update their collaboration state. */
-export const MAX_GIT_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_GIT_DOCUMENT_BYTES = MAX_EDITABLE_FILE_BYTES;
 const MAX_GIT_DOCUMENTS_TOTAL_BYTES = 100 * 1024 * 1024; // 100 MB
 
 /** Hidden files, Git metadata, collaboration state and unsupported types stay private. */

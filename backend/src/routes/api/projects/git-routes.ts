@@ -125,7 +125,7 @@ app.put("/:projectId/git", requireProjectOwner, async (c) => {
 		},
 	};
 	try {
-		return c.json(await configureProjectGit(settings));
+		return c.json(await configureProjectGit(settings, c.get("user")!.id));
 	} catch (error) {
 		const failure = classifyGitError(error);
 		if (failure) {

@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { auth } from "./auth.ts";
 import { timeout } from "hono/timeout";
 import { trimTrailingSlash } from "hono/trailing-slash";
@@ -10,14 +10,24 @@ import { HTTPException } from "hono/http-exception";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { extname } from "node:path";
 import { isDev } from "./helpers/isDev.ts";
+import { authSecretProblem } from "./helpers/auth-secret.ts";
 import type { HonoVariables } from "./types.ts";
 import { WebSocketServer } from "ws";
 import { logger } from "./helpers/logger.ts";
 import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
+import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
+
+const authSecretError = authSecretProblem(process.env.AUTH_SECRET);
+if (authSecretError) {
+	if (!isDev()) {
+		throw new Error(`${authSecretError}. Generate one with: openssl rand -base64 32`);
+	}
+	logger.warn(`${authSecretError}. This is refused outside development.`);
+}
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
@@ -31,18 +41,24 @@ app.use((c, next) => {
 	return next();
 });
 
+const bodyTooLarge = (c: Context) => c.text("Body is too large", { status: 413 });
 const maxBodySizeMb = Number(process.env.MAX_BODY_SIZE_MB ?? 200);
-app.use(
-	bodyLimit({
-		maxSize: maxBodySizeMb * 1024 * 1024,
-		onError: (c) => {
-			return c.text("Body is too large", { status: 413 });
-		},
-	}),
-);
+// Hono buffers chunked bodies up to the limit, so only authenticated upload routes get the large one.
+const uploadBodyLimit = bodyLimit({ maxSize: maxBodySizeMb * 1024 * 1024, onError: bodyTooLarge });
+const mcpBodyLimit = bodyLimit({ maxSize: 4 * 1024 * 1024, onError: bodyTooLarge });
+const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024, onError: bodyTooLarge });
+const uploadPathPattern = /^\/api\/v1\/projects\/(?:import|[^/]+\/files\/upload)$/;
+app.use((c, next) => {
+	if (uploadPathPattern.test(c.req.path)) {
+		// Limited after authentication below.
+		return next();
+	}
+	return c.req.path === "/mcp" || c.req.path.startsWith("/mcp/")
+		? mcpBodyLimit(c, next)
+		: defaultBodyLimit(c, next);
+});
 app.use(compress());
 
-app.use("/mcp", bodyLimit({ maxSize: 4 * 1024 * 1024 }));
 // Browser MCP clients need to read OAuth challenge and DPoP nonce headers.
 app.use(
 	"/mcp",
@@ -59,7 +75,10 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 	return auth.handler(c.req.raw);
 });
 
+app.use("/api/*", sameOriginMiddleware(process.env.URL ?? "http://localhost:5173"));
 app.use("/api/*", apiAuthMiddleware);
+app.use("/api/v1/projects/import", uploadBodyLimit);
+app.use("/api/v1/projects/:projectId/files/upload", uploadBodyLimit);
 
 app.route("/api/v1", apiRouter);
 
@@ -104,7 +123,9 @@ app.onError((err, c) => {
 	return c.json({ error: "Internal Server Error" }, 500);
 });
 
-const wss = new WebSocketServer({ noServer: true });
+// The ws default allows 100 MiB frames. Collab messages carry document updates, and editable
+// files are capped at 10 MiB, so anything much larger is abuse.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
 // An unhandled WebSocket server error would throw synchronously.
 wss.on("error", (err) => {
 	logger.error(err, "WebSocket server error");

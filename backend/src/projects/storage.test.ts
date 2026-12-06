@@ -192,6 +192,25 @@ describe("project storage", () => {
 			ok(contents.includes("assets/logo.txt"));
 			ok(!contents.includes("slides.md.yjs"));
 		});
+
+		test("streams archives larger than the stream buffer", async () => {
+			const { randomBytes } = await import("node:crypto");
+			await files.saveProjectFile("zip-large", "video.bin", new Uint8Array(randomBytes(8 * 1024 * 1024)));
+			const archive = await readAll(await files.createProjectZipStream("zip-large"));
+			ok(archive.length > 8 * 1024 * 1024);
+		});
+	});
+
+	describe("getProjectContentUsage", () => {
+		test("counts visible files and ignores collaboration state", async () => {
+			await files.saveDocumentContent("project/usage-proj/slides.md", "12345");
+			await files.saveDocumentBinary("project/usage-proj/slides.md", new Uint8Array(100));
+			await files.saveProjectFile("usage-proj", "img/a.png", new Uint8Array(10));
+			const usage = await files.getProjectContentUsage("usage-proj");
+			equal(usage.fileCount, 2);
+			equal(usage.totalBytes, 15);
+			equal(usage.fileBytes.get("img/a.png"), 10);
+		});
 	});
 
 	describe("moveProjectFile", () => {

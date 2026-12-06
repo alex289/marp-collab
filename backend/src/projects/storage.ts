@@ -11,7 +11,8 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { createReadStream, type Stats } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { ZipArchive } from "archiver";
 import { getFileType, MARKDOWN_EXTENSIONS } from "../helpers/file-allowlist.ts";
@@ -123,6 +124,37 @@ export async function getDeckFiles(projectId: string): Promise<DeckFile[]> {
 		.sort((a, b) => a.id.localeCompare(b.id));
 }
 
+export type ProjectContentUsage = {
+	fileCount: number;
+	totalBytes: number;
+	/** Size of each existing file by project-relative id. */
+	fileBytes: Map<string, number>;
+};
+
+/** Counts the user-visible files of a project for upload quotas; collaboration state is excluded. */
+export async function getProjectContentUsage(projectId: string): Promise<ProjectContentUsage> {
+	const projectDir = await getProjectDirectory(projectId);
+	const fileBytes = new Map<string, number>();
+	let totalBytes = 0;
+	for await (const dirent of glob("**/*", {
+		cwd: projectDir,
+		withFileTypes: true,
+		exclude: (entry) => entry.name.startsWith("."),
+	})) {
+		if (!dirent.isFile() || extname(dirent.name).toLowerCase() === DOCUMENT_STATE_SUFFIX) {
+			continue;
+		}
+		const fullPath = join(dirent.parentPath, dirent.name);
+		const size = await lstat(fullPath).then(
+			(stats) => stats.size,
+			() => 0,
+		);
+		fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
+		totalBytes += size;
+	}
+	return { fileCount: fileBytes.size, totalBytes, fileBytes };
+}
+
 type ZipSourceEntry = {
 	path: string;
 	type: "directory" | "file";
@@ -177,7 +209,11 @@ export async function createProjectZipStream(projectId: string): Promise<Readabl
 		}
 	}
 
-	await archive.finalize();
+	// finalize() resolves only after the archive has been read, so it must not be awaited before
+	// the caller starts streaming; awaiting it hung every export larger than the stream buffer.
+	archive.finalize().catch((error: unknown) => {
+		archive.destroy(error instanceof Error ? error : new Error(String(error)));
+	});
 	return archive;
 }
 
@@ -248,6 +284,22 @@ export async function documentFileExists(documentName: string): Promise<boolean>
 	return (await getFileStatsSafe(filePath))?.isFile() ?? false;
 }
 
+/**
+ * Concurrent saves of the same document must never interleave into a corrupt file, which for
+ * `.yjs` state would make the document impossible to open. The hidden temp file stays out of
+ * listings, Git sync and exports.
+ */
+async function writeFileAtomically(filePath: string, data: string | Uint8Array): Promise<void> {
+	const tempPath = join(dirname(filePath), `.${basename(filePath)}.${randomUUID()}.tmp`);
+	try {
+		await writeFile(tempPath, data);
+		await rename(tempPath, filePath);
+	} catch (error) {
+		await rm(tempPath, { force: true });
+		throw error;
+	}
+}
+
 export async function saveDocumentContent(documentName: string, content: string): Promise<void> {
 	const filePath = resolveDocumentPath(documentName);
 	if (!filePath) {
@@ -255,7 +307,7 @@ export async function saveDocumentContent(documentName: string, content: string)
 	}
 
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(filePath, content, "utf8");
+	await writeFileAtomically(filePath, content);
 }
 
 /** Create without ever overwriting a presentation another client just created. */
@@ -275,7 +327,7 @@ export async function saveDocumentBinary(documentName: string, data: Uint8Array)
 	}
 
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(documentStatePath(filePath), data);
+	await writeFileAtomically(documentStatePath(filePath), data);
 }
 
 export function isValidProjectFileLocation(projectId: string, fileId: string): boolean {

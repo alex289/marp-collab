@@ -4,6 +4,7 @@ import { createMarpWithImageRewriter } from "../collab/marp-images.ts";
 import { renderMarkdownForSlides } from "../collab/marp-render.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import {
+	GotenbergBusyError,
 	renderSlideScreenshotViaGotenberg,
 	SCREENSHOT_MIME_TYPES,
 	type ScreenshotFormat,
@@ -350,6 +351,9 @@ export async function previewPresentation(
 					{ format },
 				);
 			} catch (error) {
+				if (error instanceof GotenbergBusyError) {
+					throw new PresentationToolError(error.message);
+				}
 				logger.error(error, "Failed to reach Gotenberg for visual slide preview");
 				throw new PresentationToolError("Visual slide preview service is unavailable.");
 			}

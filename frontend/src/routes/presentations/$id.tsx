@@ -113,6 +113,8 @@ type PresentationAwarenessState = {
 	laserYPercent: number;
 };
 
+const MAX_PRESENTATION_CLOCK_SKEW_MS = 60_000;
+
 function parsePresentationAwarenessState(data: unknown): PresentationAwarenessState | null {
 	if (!data || typeof data !== "object") {
 		return null;
@@ -125,6 +127,8 @@ function parsePresentationAwarenessState(data: unknown): PresentationAwarenessSt
 		!Number.isFinite(payload.slideIndex) ||
 		typeof payload.updatedAt !== "number" ||
 		!Number.isFinite(payload.updatedAt) ||
+		// A far-future timestamp would win every "newest state" comparison and lock the presentation.
+		payload.updatedAt > Date.now() + MAX_PRESENTATION_CLOCK_SKEW_MS ||
 		typeof payload.userId !== "string" ||
 		typeof payload.zoom !== "number" ||
 		!Number.isFinite(payload.zoom) ||

@@ -1,4 +1,4 @@
-import { readProjectFile } from "../projects/storage.ts";
+import { getProjectFileSize, readProjectFile } from "../projects/storage.ts";
 import {
 	MARP_INLINE_SCRIPT,
 	MARP_SCRIPT_CSP_SOURCE,
@@ -6,6 +6,7 @@ import {
 	type RenderedSlide,
 } from "../collab/marp-render.ts";
 import { getMimeType } from "./file-allowlist.ts";
+import { logger } from "./logger.ts";
 
 function getGotenbergUrl(): string {
 	return process.env.GOTENBERG_URL ?? "http://gotenberg:3000";
@@ -20,6 +21,30 @@ export const SCREENSHOT_MIME_TYPES: Record<ScreenshotFormat, string> = {
 };
 
 const SCREENSHOT_TIMEOUT_MS = 30_000;
+const PDF_TIMEOUT_MS = 120_000;
+/** Assets are buffered in memory for the multipart request, so bound one render's total. */
+const MAX_RENDER_ASSET_BYTES = 256 * 1024 * 1024;
+/** Each render holds its assets in memory and keeps Chromium busy. */
+export const MAX_CONCURRENT_GOTENBERG_RENDERS = 2;
+let runningRenders = 0;
+
+export class GotenbergBusyError extends Error {
+	constructor() {
+		super("Too many exports are running. Try again shortly.");
+	}
+}
+
+async function withRenderSlot<T>(run: () => Promise<T>): Promise<T> {
+	if (runningRenders >= MAX_CONCURRENT_GOTENBERG_RENDERS) {
+		throw new GotenbergBusyError();
+	}
+	runningRenders++;
+	try {
+		return await run();
+	} finally {
+		runningRenders--;
+	}
+}
 const SCREENSHOT_JPEG_QUALITY = "85";
 
 function buildStages(rendered: RenderedPdfInput): string {
@@ -89,11 +114,21 @@ async function appendProjectAssets(
 	assets: Map<string, string>,
 	filter?: (flatName: string) => boolean,
 ): Promise<void> {
+	let totalBytes = 0;
 	for (const [fileId, flatName] of assets) {
 		if (filter && !filter(flatName)) {
 			continue;
 		}
 		try {
+			const size = await getProjectFileSize(projectId, fileId);
+			if (size === undefined) {
+				continue;
+			}
+			totalBytes += size;
+			if (totalBytes > MAX_RENDER_ASSET_BYTES) {
+				logger.warn({ projectId, fileId }, "Skipping render asset beyond the size limit");
+				continue;
+			}
 			const bytes = await readProjectFile(projectId, fileId);
 			if (!bytes) {
 				continue;
@@ -106,10 +141,14 @@ async function appendProjectAssets(
 }
 
 /** Gotenberg resolves the deck's assets by their flat filenames alongside index.html. */
-export async function renderPdfViaGotenberg(
+export function renderPdfViaGotenberg(
 	projectId: string,
 	rendered: RenderedPdfInput,
 ): Promise<Response> {
+	return withRenderSlot(() => requestPdf(projectId, rendered));
+}
+
+async function requestPdf(projectId: string, rendered: RenderedPdfInput): Promise<Response> {
 	const form = new FormData();
 	form.append("files", new Blob([buildIndexHtml(rendered)], { type: "text/html" }), "index.html");
 	await appendProjectAssets(form, projectId, rendered.assets);
@@ -124,11 +163,22 @@ export async function renderPdfViaGotenberg(
 	return fetch(`${getGotenbergUrl()}/forms/chromium/convert/html`, {
 		method: "POST",
 		body: form,
+		signal: AbortSignal.timeout(PDF_TIMEOUT_MS),
 	});
 }
 
 /** Captures a single rendered slide as an image using Gotenberg's Chromium screenshot route. */
-export async function renderSlideScreenshotViaGotenberg(
+export function renderSlideScreenshotViaGotenberg(
+	projectId: string,
+	slide: RenderedSlide,
+	css: string,
+	assets: Map<string, string>,
+	options?: { format?: ScreenshotFormat },
+): Promise<Response> {
+	return withRenderSlot(() => requestSlideScreenshot(projectId, slide, css, assets, options));
+}
+
+async function requestSlideScreenshot(
 	projectId: string,
 	slide: RenderedSlide,
 	css: string,

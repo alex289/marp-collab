@@ -24,10 +24,17 @@ import {
 	saveEditableProjectFile,
 } from "../../../projects/project-content.ts";
 import {
+	getProjectContentUsage,
 	isMarkdownFileId,
 	isValidProjectFileLocation,
 	openProjectFile,
 } from "../../../projects/storage.ts";
+import {
+	MAX_EDITABLE_FILE_BYTES,
+	MAX_PROJECT_CONTENT_BYTES,
+	MAX_PROJECT_FILE_BYTES,
+	MAX_PROJECT_FILE_COUNT,
+} from "../../../projects/content-limits.ts";
 import { toDocumentName } from "../../../../../shared/collaboration.ts";
 import { getCurrentDocumentContent } from "../../../collab/document-content.ts";
 import {
@@ -65,7 +72,7 @@ app.get("/:projectId/files", async (c) => {
 app.get("/:projectId/asset-token", (c) => {
 	const { projectId } = c.req.param();
 	return c.json({
-		token: signAssetToken(projectId),
+		token: signAssetToken(projectId, c.get("user")!.id),
 		expiresIn: ASSET_TOKEN_TTL_SECONDS,
 	});
 });
@@ -144,6 +151,23 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 	const fileId = destination ? `${destination}/${sanitized}` : sanitized;
 	if (!isValidProjectFileLocation(projectId, fileId)) {
 		return c.json({ error: "Invalid upload destination" }, 400);
+	}
+
+	// Editable files become in-memory collaborative documents, so they get a much smaller cap.
+	const maxFileBytes = isEditable ? MAX_EDITABLE_FILE_BYTES : MAX_PROJECT_FILE_BYTES;
+	if (uploadedFile.size > maxFileBytes) {
+		return c.json(
+			{ error: `File is too large (limit: ${Math.floor(maxFileBytes / 1024 / 1024)} MB)` },
+			413,
+		);
+	}
+	const usage = await getProjectContentUsage(projectId);
+	const replacedBytes = usage.fileBytes.get(fileId);
+	if (
+		usage.fileCount + (replacedBytes === undefined ? 1 : 0) > MAX_PROJECT_FILE_COUNT ||
+		usage.totalBytes - (replacedBytes ?? 0) + uploadedFile.size > MAX_PROJECT_CONTENT_BYTES
+	) {
+		return c.json({ error: "Project storage limit reached" }, 413);
 	}
 
 	if (isEditable) {

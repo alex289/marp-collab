@@ -21,6 +21,7 @@ import {
 import { projectFolderInput, projectNameAndFolderInput } from "./project-folder-schema.ts";
 import { projectNameInput } from "./project-name-schema.ts";
 import { deleteProjectDirectory } from "../../../projects/storage.ts";
+import { closeProjectDocuments } from "../../../collab/project-events.ts";
 
 const createProjectSchema = projectNameAndFolderInput.extend({
 	template: z.enum(PROJECT_TEMPLATE_IDS).default(DEFAULT_PROJECT_TEMPLATE),
@@ -169,6 +170,8 @@ app.delete("/:projectId", async (c) => {
 		if (deleteResult.changes === 0) {
 			return c.json({ error: "Project not found or you don't have permission to delete it" }, 404);
 		}
+		// Open editors would otherwise keep sharing the deleted project's documents.
+		closeProjectDocuments(projectId);
 
 		return c.json({ success: true });
 	} finally {

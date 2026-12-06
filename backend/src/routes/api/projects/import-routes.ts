@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import z from "zod";
 import { ProjectFolderNotFoundError } from "../../../db/models/project.ts";
 import { logger } from "../../../helpers/logger.ts";
+import { ImportValidationError } from "../../../projects/project-import.ts";
 import { provisionProjectFromZip } from "../../../projects/project-provisioning.ts";
 import type { HonoVariables } from "../../../types.ts";
 import { projectNameAndFolderInput } from "./project-folder-schema.ts";
@@ -40,8 +41,14 @@ app.post("/", async (c) => {
 			return c.json({ error: error.message }, 404);
 		}
 		logger.warn({ err: error }, "Project import failed");
+		// Other errors can carry file system paths; only validation messages are meant for users.
 		return c.json(
-			{ error: error instanceof Error ? error.message : "Failed to import project" },
+			{
+				error:
+					error instanceof ImportValidationError
+						? error.message
+						: "The zip file could not be imported",
+			},
 			400,
 		);
 	}

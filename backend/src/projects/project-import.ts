@@ -3,11 +3,15 @@ import { fromBufferPromise } from "yauzl";
 import { getFileType, isEditableExtension } from "../helpers/file-allowlist.ts";
 import { toDocumentName } from "../../../shared/collaboration.ts";
 import {
+	MAX_EDITABLE_FILE_BYTES,
 	MAX_PROJECT_CONTENT_BYTES,
 	MAX_PROJECT_FILE_BYTES,
 	MAX_PROJECT_FILE_COUNT,
 } from "./content-limits.ts";
 import { isValidProjectFileLocation, saveDocumentContent, saveProjectFile } from "./storage.ts";
+
+/** An import problem whose message is safe to show to the user. */
+export class ImportValidationError extends Error {}
 
 type ImportResult = {
 	fileCount: number;
@@ -50,31 +54,34 @@ export async function importProjectFromZip(
 	for await (const entry of validationZip.eachEntry()) {
 		entryCount++;
 		if (entryCount > MAX_PROJECT_FILE_COUNT) {
-			throw new Error(`Zip file contains too many entries (limit: ${MAX_PROJECT_FILE_COUNT})`);
+			throw new ImportValidationError(`Zip file contains too many entries (limit: ${MAX_PROJECT_FILE_COUNT})`);
 		}
 
 		if (entry.fileName.endsWith("/") || isJunkEntryPath(entry.fileName)) {
 			continue;
 		}
 
-		if (entry.uncompressedSize > MAX_PROJECT_FILE_BYTES) {
-			throw new Error(`File is too large: ${entry.fileName}`);
+		const maxFileBytes = isEditableExtension(entry.fileName)
+			? MAX_EDITABLE_FILE_BYTES
+			: MAX_PROJECT_FILE_BYTES;
+		if (entry.uncompressedSize > maxFileBytes) {
+			throw new ImportValidationError(`File is too large: ${entry.fileName}`);
 		}
 
 		totalUncompressedBytes += entry.uncompressedSize;
 		if (totalUncompressedBytes > MAX_PROJECT_CONTENT_BYTES) {
-			throw new Error("Zip file is too large when decompressed");
+			throw new ImportValidationError("Zip file is too large when decompressed");
 		}
 
 		if (!getFileType(entry.fileName)) {
-			throw new Error(`File type not allowed: ${entry.fileName}`);
+			throw new ImportValidationError(`File type not allowed: ${entry.fileName}`);
 		}
 
 		importableFileNames.push(entry.fileName);
 	}
 
 	if (importableFileNames.length === 0) {
-		throw new Error("Zip file contains no importable files");
+		throw new ImportValidationError("Zip file contains no importable files");
 	}
 
 	const stripPrefix = detectCommonTopLevelFolder(importableFileNames);
@@ -89,7 +96,7 @@ export async function importProjectFromZip(
 
 		const fileId = stripPrefix ? entry.fileName.slice(stripPrefix.length) : entry.fileName;
 		if (!fileId || !isValidProjectFileLocation(projectId, fileId)) {
-			throw new Error(`Zip entry has an unsafe path: ${entry.fileName}`);
+			throw new ImportValidationError(`Zip entry has an unsafe path: ${entry.fileName}`);
 		}
 
 		const entryStream = await extractionZip.openReadStreamPromise(entry);
