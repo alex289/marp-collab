@@ -1,7 +1,7 @@
 import type { Marp } from "@marp-team/marp-core";
 
 /** Mirrors Marp CLI's `transition` directive so decks written for it animate here too. */
-export type SlideTransition = {
+type SlideTransition = {
 	name: string;
 	duration?: string;
 	/** Falls back to the built-in keyframes when no theme defines this name. */

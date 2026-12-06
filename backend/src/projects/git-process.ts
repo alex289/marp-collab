@@ -15,7 +15,7 @@ import {
  * A remote can send objects that make isomorphic-git exhaust memory or CPU while unpacking them,
  * so each task runs in its own process that is stopped once it exceeds these limits.
  */
-export const GIT_TASK_LIMITS = {
+const GIT_TASK_LIMITS = {
 	timeoutMs: 3 * 60_000,
 	heapMb: 512,
 	// Buffers live outside the JavaScript heap, so also watch the process's resident memory.

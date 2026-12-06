@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 
-export const ALLOWED_ASSET_MIME_TYPES = new Set([
+const ALLOWED_ASSET_MIME_TYPES = new Set([
 	"image/jpeg",
 	"image/png",
 	"image/gif",
@@ -15,9 +15,9 @@ export const ALLOWED_ASSET_MIME_TYPES = new Set([
 	"video/quicktime",
 ]);
 
-export const FONT_EXTENSIONS = new Set([".woff", ".woff2", ".ttf", ".otf"]);
+const FONT_EXTENSIONS = new Set([".woff", ".woff2", ".ttf", ".otf"]);
 
-export const ALLOWED_ASSET_EXTENSIONS = new Set([
+const ALLOWED_ASSET_EXTENSIONS = new Set([
 	".jpg",
 	".jpeg",
 	".png",
@@ -39,7 +39,7 @@ export const ALLOWED_ASSET_EXTENSIONS = new Set([
 
 export const MARKDOWN_EXTENSIONS = new Set([".md", ".markdown"]);
 
-export const EDITABLE_EXTENSIONS = new Set([".md", ".markdown", ".css"]);
+const EDITABLE_EXTENSIONS = new Set([".md", ".markdown", ".css"]);
 
 const EXTENSION_TO_MIME: Record<string, string> = {
 	".jpg": "image/jpeg",

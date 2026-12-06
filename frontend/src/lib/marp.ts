@@ -1,4 +1,5 @@
 import { Marp } from "@marp-team/marp-core";
+import { resolveProjectFilePath } from "./project-file-path.ts";
 import { projectFilesUrl } from "./project-file-url.ts";
 import {
 	MARP_IMAGE_RULE,
@@ -22,24 +23,6 @@ function assetQuery(version: number, token: string): string {
 	return query ? `?${query}` : "";
 }
 
-function resolvePosixPath(dir: string, src: string): string {
-	const parts = (dir + src).split("/");
-	const stack: string[] = [];
-	for (const p of parts) {
-		if (p === "..") {
-			stack.pop();
-		} else if (p && p !== ".") {
-			stack.push(p);
-		}
-	}
-	return stack.join("/");
-}
-
-// Resolve leading slashes from the project root instead of the app origin.
-function resolveAssetPath(dir: string, src: string): string {
-	return src.startsWith("/") ? resolvePosixPath("", src.slice(1)) : resolvePosixPath(dir, src);
-}
-
 type SlideSourceToken = {
 	type: string;
 	map: [number, number] | null;
@@ -54,16 +37,13 @@ export type SlideChecks = {
 	slideDirectives: string[];
 };
 
-export type SlideRender = ReturnType<Marp["render"]> & SlideChecks & { slideSource: SlideSource };
-type SlideArrayRender = Omit<SlideRender, "html"> & { html: string[] };
+type SlideRender = ReturnType<Marp["render"]> & SlideChecks & { slideSource: SlideSource };
 
 class SourceMappedMarp extends Marp {
 	tailwindEnabled = false;
 
-	override render(markdown: string, env: { htmlAsArray: true }): SlideArrayRender;
-	override render(markdown: string, env?: unknown): SlideRender;
-	override render(markdown: string, env?: unknown): SlideRender | SlideArrayRender {
-		const rendered = super.render(markdown, env);
+	renderWithSourceMap(markdown: string): SlideRender {
+		const rendered = this.render(markdown);
 		const slides: SlideSourceToken[][] = this.lastSlideTokens ?? [];
 		const globals = this.lastGlobalDirectives ?? {};
 		return {
@@ -147,14 +127,12 @@ export function rewriteCssUrls(
 	assetToken = "",
 	assetVersion = 0,
 ): string {
-	const lastSlash = fileId.lastIndexOf("/");
-	const cssDir = lastSlash > -1 ? fileId.slice(0, lastSlash + 1) : "";
 	const query = assetQuery(assetVersion, assetToken);
 	// `(` is excluded from the target so runs of `url(url(…` scan in linear time.
 	return css.replace(
 		/url\(\s*(['"]?)(?!https?:\/\/|data:|\/\/|#)([^'"\s()]+)\1\s*\)/gi,
 		(_match, quote: string, src: string) => {
-			const resolved = resolveAssetPath(cssDir, src);
+			const resolved = resolveProjectFilePath(fileId, src);
 			return `url(${quote}${projectFilesUrl(projectId)}/${resolved}${query}${quote})`;
 		},
 	);
@@ -218,18 +196,17 @@ export function createMarpRenderer(projectId: string) {
 			assetToken = "",
 			compileTailwind = getSlideTailwindCompiler(),
 		) {
-			const directory = fileId?.slice(0, fileId.lastIndexOf("/") + 1) ?? "";
 			const query = assetQuery(assetVersion, assetToken);
 			rewriteImageSrc = (src) => {
 				if (/^(https?:\/\/|data:|\/\/)/.test(src)) {
 					return src;
 				}
-				const resolved = resolveAssetPath(directory, src);
+				const resolved = resolveProjectFilePath(fileId ?? "", src);
 				return `${projectFilesUrl(projectId)}/${resolved}${query}`;
 			};
 			marp.tailwindEnabled = false;
 			try {
-				const rendered = marp.render(markdown);
+				const rendered = marp.renderWithSourceMap(markdown);
 				if (!marp.tailwindEnabled) {
 					return rendered;
 				}
@@ -251,13 +228,11 @@ export function createMarpRenderer(projectId: string) {
 		},
 		analyzeSlides: (markdown: string) => {
 			marp.tailwindEnabled = false;
-			const { slideSource, slideSettings, slideDirectives } = marp.render(markdown);
+			const { slideSource, slideSettings, slideDirectives } = marp.renderWithSourceMap(markdown);
 			return { slideSource, slideSettings, slideDirectives };
 		},
 	};
 }
-
-export type MarpRenderer = ReturnType<typeof createMarpRenderer>;
 
 /** The preview and presentation show a fallback slide when Marp can't render the deck. */
 export type SlideDisplay = SlideRender | Pick<SlideRender, "html" | "css" | "comments">;

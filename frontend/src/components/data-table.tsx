@@ -24,7 +24,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 
-export const dataTableFeatures = tableFeatures({
+const dataTableFeatures = tableFeatures({
 	columnVisibilityFeature,
 	rowSortingFeature,
 	sortedRowModel: createSortedRowModel(),

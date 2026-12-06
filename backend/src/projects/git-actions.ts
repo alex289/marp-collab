@@ -31,11 +31,11 @@ import {
 } from "./git-sync.ts";
 import { beginProjectRepositoryOperation, beginProjectSync } from "./project-operations.ts";
 
-export class ProjectDeletedError extends Error {}
+class ProjectDeletedError extends Error {}
 /** The user may not change the project, or lost write access while the sync waited. */
-export class ProjectGitAccessError extends Error {}
-export class ProjectGitBusyError extends Error {}
-export class ProjectGitServerBusyError extends Error {}
+class ProjectGitAccessError extends Error {}
+class ProjectGitBusyError extends Error {}
+class ProjectGitServerBusyError extends Error {}
 
 export type ProjectGitAction =
 	| { type: "pull"; resolutions?: Record<string, ProjectGitResolution>; message?: string }

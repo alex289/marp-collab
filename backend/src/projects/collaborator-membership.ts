@@ -9,16 +9,9 @@ import {
 } from "../db/models/project-collaborator.ts";
 import { getUserByEmail } from "../db/models/user.ts";
 
-export type MembershipFailure =
-	| "user-not-found"
-	| "already-collaborator"
-	| "collaborator-not-found";
+type MembershipFailure = "user-not-found" | "already-collaborator" | "collaborator-not-found";
 
-type MembershipSuccess<T> = [T] extends [undefined] ? { ok: true } : { ok: true; value: T };
-
-export type MembershipResult<T = undefined> =
-	| MembershipSuccess<T>
-	| { ok: false; reason: MembershipFailure };
+type MembershipResult = { ok: true } | { ok: false; reason: MembershipFailure };
 
 type ProjectMembershipInput = {
 	projectId: string;

@@ -1,7 +1,8 @@
 import { cssLanguage } from "@codemirror/lang-css";
 import { markdownLanguage } from "@codemirror/lang-markdown";
+import { resolveProjectFilePath } from "./project-file-path.ts";
 
-export type MissingAssetReference = {
+type MissingAssetReference = {
 	from: number;
 	to: number;
 	reference: string;
@@ -224,28 +225,6 @@ function normalizeReference(reference: string, kind: DocumentKind): string | nul
 	return normalized || null;
 }
 
-function resolveProjectPath(documentId: string, reference: string): string {
-	const documentParts = documentId.split("/");
-	documentParts.pop();
-	const parts = reference.startsWith("/")
-		? reference.slice(1).split("/")
-		: [...documentParts, ...reference.split("/")];
-	const resolved: string[] = [];
-
-	for (const part of parts) {
-		if (!part || part === ".") {
-			continue;
-		}
-		if (part === "..") {
-			resolved.pop();
-			continue;
-		}
-		resolved.push(part);
-	}
-
-	return resolved.join("/");
-}
-
 export function findMissingAssetReferences(
 	content: string,
 	documentId: string,
@@ -262,7 +241,7 @@ export function findMissingAssetReferences(
 			continue;
 		}
 
-		const resolvedPath = resolveProjectPath(documentId, normalized);
+		const resolvedPath = resolveProjectFilePath(documentId, normalized);
 		if (resolvedPath && !projectFileIds.has(resolvedPath)) {
 			missing.push({ ...reference, resolvedPath });
 		}

@@ -12,7 +12,7 @@ export class ProjectGitContentError extends Error {}
 
 /** Pulled documents are loaded into memory to update their collaboration state. */
 export const MAX_GIT_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB
-export const MAX_GIT_DOCUMENTS_TOTAL_BYTES = 100 * 1024 * 1024; // 100 MB
+const MAX_GIT_DOCUMENTS_TOTAL_BYTES = 100 * 1024 * 1024; // 100 MB
 
 /** Hidden files, Git metadata, collaboration state and unsupported types stay private. */
 async function supportedFiles(dir: string, prefix = ""): Promise<string[]> {

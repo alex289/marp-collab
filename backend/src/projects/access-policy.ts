@@ -6,9 +6,9 @@ export type ProjectAccess = {
 	readOnly: boolean;
 };
 
-export type ProjectPermission = "read" | "write" | "manage";
+type ProjectPermission = "read" | "write" | "manage";
 
-export type ProjectAuthorization =
+type ProjectAuthorization =
 	| { allowed: true; access: ProjectAccess }
 	| { allowed: false; reason: "no-access" | "read-only" | "not-owner" };
 

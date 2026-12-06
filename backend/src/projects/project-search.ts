@@ -4,7 +4,7 @@ import { flushProjectFileDocument } from "../collab/project-events.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import { DOCUMENT_STATE_SUFFIX } from "./document-state-path.ts";
 import { listProjectContent } from "./project-content.ts";
-import { beginProjectWrite, withProjectContentMutation } from "./project-operations.ts";
+import { withProjectWrite } from "./project-operations.ts";
 import { documentFileExists, getProjectFileSize, isValidProjectFileLocation } from "./storage.ts";
 import {
 	DOCUMENT_CONTENT_KEY,
@@ -21,7 +21,7 @@ export const MAX_SEARCH_QUERY_LENGTH = 500;
 export const MAX_REPLACEMENT_LENGTH = 10_000;
 const MAX_SEARCH_FILE_CHARACTERS = 1_000_000;
 const MAX_SEARCH_SCAN_CHARACTERS = 8_000_000;
-export const MAX_TOTAL_SEARCH_MATCHES = 500;
+const MAX_TOTAL_SEARCH_MATCHES = 500;
 const MAX_MATCHES_PER_FILE = 100;
 
 export class ProjectSearchError extends Error {
@@ -34,12 +34,12 @@ export class ProjectSearchError extends Error {
 	}
 }
 
-export type ProjectSearchFileResult = {
+type ProjectSearchFileResult = {
 	fileId: string;
 	matches: TextSearchMatch[];
 };
 
-export type ProjectSearchResult = {
+type ProjectSearchResult = {
 	query: string;
 	caseSensitive: boolean;
 	files: ProjectSearchFileResult[];
@@ -168,22 +168,20 @@ export async function searchProjectFiles(
 	return { query, caseSensitive, files, totalMatches, truncated, skippedFiles };
 }
 
-async function withSearchWriteLock<Result>(
+function withSearchWriteLock<Result>(
 	projectId: string,
 	action: () => Promise<Result>,
 ): Promise<Result> {
-	const release = beginProjectWrite(projectId);
-	if (!release) {
-		throw new ProjectSearchError(
-			"Project is syncing with Git. Try again after synchronization.",
-			409,
-		);
-	}
-	try {
-		return await withProjectContentMutation(projectId, action);
-	} finally {
-		release();
-	}
+	return withProjectWrite(
+		projectId,
+		() => {
+			throw new ProjectSearchError(
+				"Project is syncing with Git. Try again after synchronization.",
+				409,
+			);
+		},
+		action,
+	);
 }
 
 export async function replaceProjectMatch(

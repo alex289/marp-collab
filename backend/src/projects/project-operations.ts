@@ -107,3 +107,19 @@ export async function withProjectContentMutation<Result>(
 		}
 	}
 }
+
+export async function withProjectWrite<Result>(
+	projectId: string,
+	onSyncing: () => never,
+	mutate: () => Promise<Result>,
+): Promise<Result> {
+	const release = beginProjectWrite(projectId);
+	if (!release) {
+		onSyncing();
+	}
+	try {
+		return await withProjectContentMutation(projectId, mutate);
+	} finally {
+		release();
+	}
+}

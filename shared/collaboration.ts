@@ -31,3 +31,46 @@ export function documentBelongsToProject(documentName: string, projectId: string
 		documentName.startsWith(toDocumentName(projectId, ""))
 	);
 }
+
+export type TextSplice = {
+	index: number;
+	deleteCount: number;
+	insert: string;
+};
+
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
+/** Keep the shared prefix and suffix intact so Yjs preserves unaffected cursors and undo history. */
+export function computeMinimalSplice(current: string, next: string): TextSplice | null {
+	if (current === next) {
+		return null;
+	}
+
+	const limit = Math.min(current.length, next.length);
+	let start = 0;
+	while (start < limit && current.charCodeAt(start) === next.charCodeAt(start)) {
+		start += 1;
+	}
+
+	let suffix = 0;
+	while (
+		suffix < limit - start &&
+		current.charCodeAt(current.length - 1 - suffix) === next.charCodeAt(next.length - 1 - suffix)
+	) {
+		suffix += 1;
+	}
+
+	// Yjs uses UTF-16 offsets. Keep surrogate pairs intact.
+	if (start > 0 && isLowSurrogate(current.charCodeAt(start))) {
+		start -= 1;
+	}
+	if (suffix > 0 && isLowSurrogate(current.charCodeAt(current.length - suffix))) {
+		suffix -= 1;
+	}
+
+	return {
+		index: start,
+		deleteCount: current.length - start - suffix,
+		insert: next.slice(start, next.length - suffix),
+	};
+}

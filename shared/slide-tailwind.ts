@@ -8,12 +8,12 @@ export const TAILWIND_INPUT_CSS = `@layer theme, utilities;
 
 type Stylesheet = { path: string; base: string; content: string };
 
-export type TailwindCompileOptions = {
+type TailwindCompileOptions = {
 	base: string;
 	loadStylesheet: (id: string, base: string) => Promise<Stylesheet>;
 };
 
-export type TailwindCompile = (
+type TailwindCompile = (
 	css: string,
 	options: TailwindCompileOptions,
 ) => Promise<{ build(candidates: string[]): string }>;

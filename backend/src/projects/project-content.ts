@@ -21,11 +21,11 @@ import {
 	type DeckFile,
 } from "./storage.ts";
 
-export type ProjectContentEntry = DeckFile & { documentName?: string };
+type ProjectContentEntry = DeckFile & { documentName?: string };
 
-export type RenameProjectContentResult = { ok: true; id: string } | { ok: false };
+type RenameProjectContentResult = { ok: true; id: string } | { ok: false };
 
-export type DeleteProjectContentResult = { ok: true } | { ok: false };
+type DeleteProjectContentResult = { ok: true } | { ok: false };
 
 function editableContentEntry(projectId: string, fileId: string): ProjectContentEntry {
 	return {

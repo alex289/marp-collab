@@ -46,3 +46,26 @@ export function getRelativeProjectFilePath(
 		...fileSegments.slice(sharedSegments),
 	].join("/");
 }
+
+/** Resolves a relative or root-anchored reference against a project document path. */
+export function resolveProjectFilePath(documentId: string, reference: string): string {
+	const documentParts = documentId.split("/");
+	documentParts.pop();
+	const parts = reference.startsWith("/")
+		? reference.slice(1).split("/")
+		: [...documentParts, ...reference.split("/")];
+	const resolved: string[] = [];
+
+	for (const part of parts) {
+		if (!part || part === ".") {
+			continue;
+		}
+		if (part === "..") {
+			resolved.pop();
+			continue;
+		}
+		resolved.push(part);
+	}
+
+	return resolved.join("/");
+}

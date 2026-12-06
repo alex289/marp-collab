@@ -1,6 +1,6 @@
 import { db } from "../db.ts";
 
-export type Project = {
+type Project = {
 	id: string;
 	name: string;
 	createdAt: Date;

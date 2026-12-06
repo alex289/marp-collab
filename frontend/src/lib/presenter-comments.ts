@@ -1,4 +1,4 @@
-export type SlidePresenterComments = {
+type SlidePresenterComments = {
 	presenter: string | null;
 	/** `null` when the slide has no demo marker, otherwise the (possibly empty) demo title. */
 	demo: string | null;

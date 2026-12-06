@@ -67,7 +67,7 @@ mcpRouter.all("/mcp", (c) => {
 // These discovery paths sit outside the normal auth base path and must be public.
 mcpRouter.on(["GET", "OPTIONS"], "/.well-known/*", (c) => auth.handler(c.req.raw));
 
-export async function getConsentDetails(request: Request) {
+async function getConsentDetails(request: Request) {
 	const params = new URL(request.url).searchParams;
 	const signed = new Set(["sig", "ba_param", ...params.getAll("ba_param")]);
 	const query = new URLSearchParams([...params].filter(([key]) => signed.has(key))).toString();

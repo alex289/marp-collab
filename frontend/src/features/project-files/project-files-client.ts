@@ -3,7 +3,7 @@ import { projectFileUrl, projectFilesUrl } from "../../lib/project-file-url.ts";
 import type { DeckFile } from "../../lib/types.ts";
 import type { RenameResult } from "./file-reconciliation.ts";
 
-export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export function getProjectFilesErrorMessage(error: unknown, fallback: string): string {
 	return error instanceof Error ? error.message : fallback;

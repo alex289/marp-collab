@@ -3,8 +3,12 @@ import { collabServer } from "../collab/hocuspocus.ts";
 import { getCollabDocumentContent } from "../collab/document-content.ts";
 import { broadcastFilesChanged, flushProjectFileDocument } from "../collab/project-events.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
-import { beginProjectWrite, withProjectContentMutation } from "../projects/project-operations.ts";
-import { DOCUMENT_CONTENT_KEY, toDocumentName } from "../../../shared/collaboration.ts";
+import { withProjectWrite } from "../projects/project-operations.ts";
+import {
+	computeMinimalSplice,
+	DOCUMENT_CONTENT_KEY,
+	toDocumentName,
+} from "../../../shared/collaboration.ts";
 import {
 	createDocumentContent,
 	documentFileExists,
@@ -19,7 +23,7 @@ export function requirePresentationAccess(projectId: string, userId: string, wri
 	}
 }
 
-export function contentRevision(content: string): string {
+function contentRevision(content: string): string {
 	return createHash("sha256").update(content).digest("hex");
 }
 
@@ -34,26 +38,24 @@ export async function readPresentation(projectId: string, fileId: string, userId
 	return { projectId, fileId, content, revision: contentRevision(content) };
 }
 
-export async function withProjectToolWrite<Result>(
+export function withProjectToolWrite<Result>(
 	projectId: string,
 	userId: string,
 	write: () => Promise<Result>,
 ): Promise<Result> {
 	requirePresentationAccess(projectId, userId, true);
-	const release = beginProjectWrite(projectId);
-	if (!release) {
-		throw new PresentationToolError(
-			"Project is syncing with Git. Try again after synchronization.",
-		);
-	}
-	try {
-		return await withProjectContentMutation(projectId, () => {
+	return withProjectWrite(
+		projectId,
+		() => {
+			throw new PresentationToolError(
+				"Project is syncing with Git. Try again after synchronization.",
+			);
+		},
+		() => {
 			requirePresentationAccess(projectId, userId, true);
 			return write();
-		});
-	} finally {
-		release();
-	}
+		},
+	);
 }
 
 export function writePresentation(
@@ -96,32 +98,11 @@ export function writePresentation(
 						throw new PresentationToolError("File changed. Read it again and reapply your edit.");
 					}
 					// Keep unchanged text in place to preserve its CRDT identities.
-					let start = 0;
-					while (
-						start < previous.length &&
-						start < content.length &&
-						previous[start] === content[start]
-					) {
-						start++;
+					const splice = computeMinimalSplice(previous, content);
+					if (splice) {
+						text.delete(splice.index, splice.deleteCount);
+						text.insert(splice.index, splice.insert);
 					}
-					let end = 0;
-					while (
-						end < previous.length - start &&
-						end < content.length - start &&
-						previous[previous.length - 1 - end] === content[content.length - 1 - end]
-					) {
-						end++;
-					}
-					// Yjs uses UTF-16 offsets. Keep surrogate pairs intact.
-					const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
-					if (start > 0 && isLowSurrogate(previous.charCodeAt(start))) {
-						start--;
-					}
-					if (end > 0 && isLowSurrogate(previous.charCodeAt(previous.length - end))) {
-						end--;
-					}
-					text.delete(start, previous.length - start - end);
-					text.insert(start, content.slice(start, content.length - end));
 				});
 				// Git sync can disable store hooks while waiting for this write. Flush before disconnect
 				// unloads the document, provided the backing file still exists.

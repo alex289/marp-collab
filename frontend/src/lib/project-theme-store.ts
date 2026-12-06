@@ -1,6 +1,6 @@
 import type { ProjectTheme } from "./project-themes.ts";
 
-export type ProjectThemeSnapshot = {
+type ProjectThemeSnapshot = {
 	themes: ProjectTheme[];
 	names: string[];
 	/** Bumped on every registration so renderers can re-render with the new CSS. */
@@ -36,5 +36,3 @@ export function createProjectThemeStore(
 		},
 	};
 }
-
-export type ProjectThemeStore = ReturnType<typeof createProjectThemeStore>;

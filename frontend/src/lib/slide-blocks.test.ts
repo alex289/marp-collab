@@ -2,18 +2,30 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Marp } from "@marp-team/marp-core";
 import * as Y from "yjs";
+import { computeMinimalSplice } from "../../../shared/collaboration.ts";
 import {
-	computeMinimalSplice,
 	editSlideDeck,
 	getEditableSlideDeck,
 	getSectionMarkerSlides,
 	getSlideNavigationLines,
 	getSlideSections,
-	joinDeckBlocks,
-	moveSlide,
-	splitDeckIntoBlocks,
 } from "./slide-blocks.ts";
-import { countMarpSlides, getLineForSlideIndex, getSlideIndexForLine } from "./slide-count.ts";
+import {
+	countMarpSlides,
+	getLineForSlideIndex,
+	getSlideIndexForLine,
+	scanDeck,
+} from "./slide-count.ts";
+
+function parseDeck(markdown: string) {
+	const { contentLineIndex, dividers } = scanDeck(markdown);
+	const parsed = getEditableSlideDeck(markdown, {
+		startLines: [0, ...dividers.map((divider) => divider.lineIndex)],
+		frontMatterEnd: contentLineIndex,
+	});
+	assert.ok(parsed);
+	return parsed;
+}
 
 const deck = [
 	"---",
@@ -33,7 +45,7 @@ const deck = [
 ].join("\n");
 
 test("splits front matter, bodies and dividers", () => {
-	const { frontMatter, blocks, separators } = splitDeckIntoBlocks(deck);
+	const { frontMatter, blocks, separators } = parseDeck(deck);
 
 	assert.equal(frontMatter, "---\nmarp: true\n---\n\n");
 	assert.deepEqual(blocks, ["# One\n\n", "# Two\n\n", "# Three\n"]);
@@ -41,11 +53,15 @@ test("splits front matter, bodies and dividers", () => {
 });
 
 test("round-trips an unmodified deck", () => {
-	assert.equal(joinDeckBlocks(splitDeckIntoBlocks(deck)), deck);
+	const { frontMatter, blocks, separators } = parseDeck(deck);
+	const rejoined =
+		frontMatter + blocks.map((block, index) => block + (separators[index] ?? "")).join("");
+
+	assert.equal(rejoined, deck);
 });
 
 test("treats a deck without front matter as one leading block", () => {
-	const { frontMatter, blocks } = splitDeckIntoBlocks("# Only\n");
+	const { frontMatter, blocks } = parseDeck("# Only\n");
 
 	assert.equal(frontMatter, "");
 	assert.deepEqual(blocks, ["# Only\n"]);
@@ -53,15 +69,17 @@ test("treats a deck without front matter as one leading block", () => {
 
 test("ignores dividers inside fenced code", () => {
 	const withFence = "# One\n\n```\n---\n```\n\n---\n\n# Two\n";
-	const { blocks } = splitDeckIntoBlocks(withFence);
+	const { blocks } = parseDeck(withFence);
 
 	assert.equal(blocks.length, 2);
 	assert.ok(blocks[0].includes("```\n---\n```"));
 });
 
 test("moves the first slide to the end", () => {
+	const moved = editSlideDeck(parseDeck(deck), { type: "move", indices: [0], slot: 3 });
+
 	assert.equal(
-		moveSlide(deck, 0, 2),
+		moved?.markdown,
 		[
 			"---",
 			"marp: true",
@@ -83,8 +101,10 @@ test("moves the first slide to the end", () => {
 });
 
 test("moves the last slide to the front", () => {
+	const moved = editSlideDeck(parseDeck(deck), { type: "move", indices: [2], slot: 0 });
+
 	assert.equal(
-		moveSlide(deck, 2, 0),
+		moved?.markdown,
 		[
 			"---",
 			"marp: true",
@@ -106,36 +126,43 @@ test("moves the last slide to the front", () => {
 });
 
 test("keeps the front matter attached to the top of the deck", () => {
-	assert.ok(moveSlide(deck, 0, 2).startsWith("---\nmarp: true\n---\n"));
+	const moved = editSlideDeck(parseDeck(deck), { type: "move", indices: [0], slot: 3 });
+
+	assert.ok(moved?.markdown.startsWith("---\nmarp: true\n---\n"));
 });
 
 test("keeps the slide count stable across a move", () => {
-	assert.equal(countMarpSlides(moveSlide(deck, 2, 0)), countMarpSlides(deck));
+	const moved = editSlideDeck(parseDeck(deck), { type: "move", indices: [2], slot: 0 });
+	assert.ok(moved);
+
+	assert.equal(countMarpSlides(moved.markdown), countMarpSlides(deck));
 });
 
 test("inserts the blank line a divider needs so text stays a paragraph", () => {
 	const tight = "# One\n\n---\n\nTrailing text";
-	const moved = moveSlide(tight, 1, 0);
+	const moved = editSlideDeck(parseDeck(tight), { type: "move", indices: [1], slot: 0 });
+	assert.ok(moved);
 
-	assert.equal(moved, "Trailing text\n\n---\n\n# One\n\n");
-	assert.equal(countMarpSlides(moved), 2);
+	assert.equal(moved.markdown, "Trailing text\n\n---\n\n# One\n\n");
+	assert.equal(countMarpSlides(moved.markdown), 2);
 });
 
 test("preserves the divider spelling in its original slot", () => {
 	const mixed = "# One\n\n-----\n\n# Two\n\n---\n\n# Three\n";
+	const moved = editSlideDeck(parseDeck(mixed), { type: "move", indices: [0], slot: 3 });
 
-	assert.equal(moveSlide(mixed, 0, 2), "# Two\n\n-----\n\n# Three\n\n---\n\n# One\n\n");
+	assert.equal(moved?.markdown, "# Two\n\n-----\n\n# Three\n\n---\n\n# One\n\n");
 });
 
-test("returns the input for no-op and out-of-range moves", () => {
-	assert.equal(moveSlide(deck, 1, 1), deck);
-	assert.equal(moveSlide(deck, -1, 0), deck);
-	assert.equal(moveSlide(deck, 9, 0), deck);
-	assert.equal(moveSlide("# Only\n", 0, 1), "# Only\n");
-});
+test("returns null for no-op and out-of-range moves", () => {
+	const parsed = parseDeck(deck);
 
-test("clamps an out-of-range target to the last slide", () => {
-	assert.equal(moveSlide(deck, 0, 99), moveSlide(deck, 0, 2));
+	assert.equal(editSlideDeck(parsed, { type: "move", indices: [1], slot: 1 }), null);
+	assert.equal(editSlideDeck(parsed, { type: "move", indices: [1], slot: 2 }), null);
+	assert.equal(editSlideDeck(parsed, { type: "move", indices: [-1], slot: 0 }), null);
+	assert.equal(editSlideDeck(parsed, { type: "move", indices: [9], slot: 0 }), null);
+	assert.equal(editSlideDeck(parsed, { type: "move", indices: [0], slot: 99 }), null);
+	assert.equal(editSlideDeck(parseDeck("# Only\n"), { type: "move", indices: [0], slot: 1 }), null);
 });
 
 test("edits explicit Marp dividers while leaving Setext headings and notes in their slides", () => {
@@ -151,24 +178,24 @@ test("edits explicit Marp dividers while leaving Setext headings and notes in th
 });
 
 test("keeps section labels in source and moves the whole section", () => {
-	const first = editSlideDeck(splitDeckIntoBlocks(deck), {
+	const first = editSlideDeck(parseDeck(deck), {
 		type: "name-section",
 		index: 0,
 		name: 'Intro "quoted"',
 	});
 	assert.ok(first);
-	const second = editSlideDeck(splitDeckIntoBlocks(first.markdown), {
+	const second = editSlideDeck(parseDeck(first.markdown), {
 		type: "name-section",
 		index: 1,
 		name: "Findings",
 	});
 	assert.ok(second);
-	const moved = editSlideDeck(splitDeckIntoBlocks(second.markdown), {
+	const moved = editSlideDeck(parseDeck(second.markdown), {
 		type: "move-section-up",
 		index: 1,
 	});
 	assert.ok(moved);
-	assert.deepEqual(getSlideSections(splitDeckIntoBlocks(moved.markdown)), [
+	assert.deepEqual(getSlideSections(parseDeck(moved.markdown)), [
 		{ name: "Findings", start: 0, end: 2 },
 		{ name: 'Intro "quoted"', start: 2, end: 3 },
 	]);
@@ -194,14 +221,14 @@ test("keeps a moved slide in its section until it passes the boundary", () => {
 		"# b1",
 	].join("\n\n");
 	const titles = (markdown: string) => {
-		const parsed = splitDeckIntoBlocks(markdown);
+		const parsed = parseDeck(markdown);
 		return getSlideSections(parsed).map(({ name, start, end }) => [
 			name,
 			parsed.blocks.slice(start, end).map((block) => /# (\w+)/.exec(block)?.[1]),
 		]);
 	};
 	const move = (indices: number[], slot: number) =>
-		editSlideDeck(splitDeckIntoBlocks(sectioned), { type: "move", indices, slot })?.markdown ?? "";
+		editSlideDeck(parseDeck(sectioned), { type: "move", indices, slot })?.markdown ?? "";
 
 	assert.deepEqual(titles(move([1], 3)), [
 		["A", ["a0", "a2", "a1"]],
@@ -226,17 +253,17 @@ test("replaces an empty section marker and keeps every name inside its comment",
 		["A --> B", "A -> B"],
 		["a ---> b", "a -> b"],
 	]) {
-		const named = editSlideDeck(splitDeckIntoBlocks("<!-- section: -->\n\n# One"), {
+		const named = editSlideDeck(parseDeck("<!-- section: -->\n\n# One"), {
 			type: "name-section",
 			index: 0,
 			name,
 		});
 		assert.equal(named?.markdown, `<!-- section: ${saved} -->\n\n# One`);
-		assert.deepEqual(getSlideSections(splitDeckIntoBlocks(named.markdown)), [
+		assert.deepEqual(getSlideSections(parseDeck(named.markdown)), [
 			{ name: saved, start: 0, end: 1 },
 		]);
 	}
-	assert.deepEqual(getSlideSections(splitDeckIntoBlocks("<!-- section: -->\n\n# One")), [
+	assert.deepEqual(getSlideSections(parseDeck("<!-- section: -->\n\n# One")), [
 		{ name: null, start: 0, end: 1 },
 	]);
 });
@@ -259,7 +286,7 @@ test("finds the slides led by a section comment, as the overview reads them", ()
 
 test("moves keep an empty marker on an unnamed slide", () => {
 	const source = "<!-- section: -->\n\n# One\n\n---\n\n# Two";
-	const moved = editSlideDeck(splitDeckIntoBlocks(source), {
+	const moved = editSlideDeck(parseDeck(source), {
 		type: "move",
 		indices: [0],
 		slot: 2,
@@ -272,21 +299,26 @@ test("retains a section after deleting its opening slide and keeps deck directiv
 	const preamble = "<!-- theme: gaia -->\n\n";
 	const marker = "<!-- section: Opening -->\n\n";
 	const source = preamble + marker + "# One\n\n---\n\n# Two";
-	const parsed = splitDeckIntoBlocks(source);
+	const parsed = parseDeck(source);
 	const reduced = editSlideDeck(parsed, { type: "delete", indices: [0] });
 	assert.equal(reduced?.markdown, preamble + marker + "# Two");
 	const empty = editSlideDeck(parsed, { type: "delete", indices: [0, 1] });
 	assert.equal(empty?.markdown, preamble);
 	assert.equal(
-		editSlideDeck(splitDeckIntoBlocks(preamble), { type: "add", index: 0 })?.markdown,
+		editSlideDeck(parseDeck(preamble), { type: "add", index: 0 })?.markdown,
 		preamble + "# New slide\n",
 	);
 });
 
 test("keeps an empty opening slide from consuming the next slide as YAML", () => {
-	const moved = moveSlide("# One\n\n---\n\n# Two\n\n---", 2, 0);
-	assert.deepEqual(new Marp().render(moved).comments, [[], [], []]);
-	assert.ok(moved.startsWith("\n---\n"));
+	const moved = editSlideDeck(parseDeck("# One\n\n---\n\n# Two\n\n---"), {
+		type: "move",
+		indices: [2],
+		slot: 0,
+	});
+	assert.ok(moved);
+	assert.deepEqual(new Marp().render(moved.markdown).comments, [[], [], []]);
+	assert.ok(moved.markdown.startsWith("\n---\n"));
 });
 
 test("can jump to a blank last slide after a divider at the end of the file", () => {
@@ -300,7 +332,7 @@ test("can jump to a blank last slide after a divider at the end of the file", ()
 test("keeps leading mixed deck defaults while deleting the first slide", () => {
 	const defaults = "<!--\ntheme: gaia\npaginate: true\n-->\n\n";
 	const source = defaults + "<!-- _class: lead -->\n\n# One\n\n---\n\n# Two";
-	const result = editSlideDeck(splitDeckIntoBlocks(source), { type: "delete", indices: [0] });
+	const result = editSlideDeck(parseDeck(source), { type: "delete", indices: [0] });
 	assert.equal(result?.markdown, defaults + "# Two");
 });
 
@@ -316,7 +348,7 @@ test("bulk deletion and moves retain concurrent edits inside an untouched slide"
 
 		const action =
 			type === "delete" ? { type, indices: [0, 2] } : { type, indices: [0, 2], slot: 3 };
-		const edit = editSlideDeck(splitDeckIntoBlocks(source), action);
+		const edit = editSlideDeck(parseDeck(source), action);
 		assert.ok(edit);
 		left.transact(() => {
 			for (const { index, deleteCount, insert } of [...edit.splices].reverse()) {
@@ -354,13 +386,14 @@ test("splices only the region that changed", () => {
 });
 
 test("applying the splice reproduces the target text", () => {
-	const next = moveSlide(deck, 0, 2);
-	const splice = computeMinimalSplice(deck, next);
+	const moved = editSlideDeck(parseDeck(deck), { type: "move", indices: [0], slot: 3 });
+	assert.ok(moved);
+	const splice = computeMinimalSplice(deck, moved.markdown);
 
 	assert.ok(splice);
 	assert.equal(
 		deck.slice(0, splice.index) + splice.insert + deck.slice(splice.index + splice.deleteCount),
-		next,
+		moved.markdown,
 	);
 });
 

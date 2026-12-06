@@ -68,7 +68,6 @@ export type EditorPaneHandle = {
 type EditorStats = {
 	chars: number;
 	words: number;
-	lines: number;
 	cursorLine: number;
 	cursorColumn: number;
 	slides: number;
@@ -77,7 +76,6 @@ type EditorStats = {
 const emptyStats: EditorStats = {
 	chars: 0,
 	words: 0,
-	lines: 0,
 	cursorLine: 1,
 	cursorColumn: 1,
 	slides: 0,
@@ -94,7 +92,6 @@ function getEditorStats(view: EditorView): EditorStats {
 	return {
 		chars: text.length,
 		words,
-		lines: doc.lines,
 		cursorLine: cursorLine.number,
 		cursorColumn: cursor - cursorLine.from + 1,
 		slides,

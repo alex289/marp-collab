@@ -10,8 +10,6 @@ trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 5760 # 4 days
 ignoreScripts: true
 trustLockfile: true
-publicHoistPattern:
-  - "@shikijs/*"
 # CodeMirror breaks silently when its core packages are loaded twice: the theme's
 # syntaxHighlighting() and the language extension land on different facet instances,
 # so the highlighter reads an empty syntax tree and nothing gets colored. Dependency
@@ -22,4 +20,3 @@ overrides:
   "@lezer/markdown": "^1.8.1"
 allowBuilds:
   better-sqlite3: true
-  integer: true

@@ -38,13 +38,13 @@ export type ProjectListResponse = {
 	folders: ProjectFolder[];
 };
 
-export type ProjectOwner = {
+type ProjectOwner = {
 	userId: string;
 	userName: string;
 	userImage: string | null;
 };
 
-export type ProjectCollaborator = {
+type ProjectCollaborator = {
 	projectId: string;
 	userId: string;
 	readOnly: boolean;
