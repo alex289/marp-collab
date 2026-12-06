@@ -1,0 +1,146 @@
+import type { beforeHandleAwarenessPayload } from "@hocuspocus/server";
+
+export type CollabContext = {
+	userId: string;
+	userName: string;
+	userImage: string | null;
+};
+
+/** One tab normally owns one Yjs client per document; allow a little slack for reconnects. */
+const MAX_CLIENTS_PER_CONNECTION = 4;
+/** Presence carries cursors and a few small fields; anything larger is abuse. */
+const MAX_STATE_BYTES = 16 * 1024;
+/** Clients use `Date.now()`; a far-future timestamp would win every "newest state" comparison. */
+const MAX_CLOCK_SKEW_MS = 5_000;
+const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
+const DEFAULT_COLOR = "#0ea5e9";
+
+/** Yjs client id → socket id of the connection that introduced it, per document. */
+const clientOwners = new Map<string, Map<number, string>>();
+
+function ownersFor(documentName: string): Map<number, string> {
+	let owners = clientOwners.get(documentName);
+	if (!owners) {
+		owners = new Map();
+		clientOwners.set(documentName, owners);
+	}
+	return owners;
+}
+
+/** Forgets the clients a closed connection owned so their ids can be reused after a reconnect. */
+export function releaseAwarenessClients(documentName: string, socketId: string) {
+	const owners = clientOwners.get(documentName);
+	if (!owners) {
+		return;
+	}
+	for (const [clientId, owner] of owners) {
+		if (owner === socketId) {
+			owners.delete(clientId);
+		}
+	}
+	if (owners.size === 0) {
+		clientOwners.delete(documentName);
+	}
+}
+
+function claimClient(owners: Map<number, string>, clientId: number, socketId: string): boolean {
+	const owner = owners.get(clientId);
+	if (owner !== undefined) {
+		return owner === socketId;
+	}
+	let owned = 0;
+	for (const value of owners.values()) {
+		if (value === socketId) {
+			owned++;
+		}
+	}
+	if (owned >= MAX_CLIENTS_PER_CONNECTION) {
+		return false;
+	}
+	owners.set(clientId, socketId);
+	return true;
+}
+
+function clampTimestamp(value: unknown, now: number): number | undefined {
+	if (typeof value !== "number" || !Number.isFinite(value)) {
+		return undefined;
+	}
+	return Math.min(value, now + MAX_CLOCK_SKEW_MS);
+}
+
+function sanitizeColor(value: unknown): string {
+	return typeof value === "string" && COLOR_PATTERN.test(value) ? value : DEFAULT_COLOR;
+}
+
+function byteLength(value: unknown): number {
+	try {
+		return Buffer.byteLength(JSON.stringify(value) ?? "");
+	} catch {
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
+/**
+ * Presence comes straight from clients, including read-only collaborators. Identity is
+ * rewritten from the authenticated session so nobody can appear as someone else, colors are
+ * limited to hex values because the editor writes them into `style` attributes, and
+ * timestamps cannot be pushed into the future to win "newest state" comparisons forever.
+ */
+export function sanitizeAwarenessUpdate(
+	{
+		connection,
+		context,
+		documentName,
+		socketId,
+		states,
+		removedClients,
+	}: Pick<
+		beforeHandleAwarenessPayload<CollabContext>,
+		"connection" | "context" | "documentName" | "socketId" | "states" | "removedClients"
+	>,
+	now = Date.now(),
+) {
+	// Server-internal updates have no connection and are trusted.
+	if (!connection || !context) {
+		return;
+	}
+
+	const owners = ownersFor(documentName);
+	for (const clientId of removedClients) {
+		if (owners.get(clientId) !== socketId) {
+			removedClients.delete(clientId);
+		}
+	}
+
+	for (const [clientId, state] of states) {
+		if (!claimClient(owners, clientId, socketId) || byteLength(state) > MAX_STATE_BYTES) {
+			states.delete(clientId);
+			continue;
+		}
+
+		if ("user" in state && state.user !== null) {
+			const user: unknown = state.user;
+			const fields = user && typeof user === "object" ? (user as Record<string, unknown>) : {};
+			state.user = {
+				id: context.userId,
+				name: context.userName,
+				image: context.userImage,
+				color: sanitizeColor(fields.color),
+				...("colorLight" in fields ? { colorLight: sanitizeColor(fields.colorLight) } : {}),
+			};
+		}
+
+		const presentation: unknown = state.presentation;
+		if (presentation && typeof presentation === "object") {
+			const fields = presentation as Record<string, unknown>;
+			fields.userId = context.userId;
+			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
+		}
+
+		const activeFile: unknown = state.activeFile;
+		if (activeFile && typeof activeFile === "object") {
+			const fields = activeFile as Record<string, unknown>;
+			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
+		}
+	}
+}

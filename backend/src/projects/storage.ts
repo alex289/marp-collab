@@ -33,13 +33,14 @@ function isValidProjectId(projectId: string): boolean {
 }
 
 function isProjectRelativePath(path: string): boolean {
+	if (path.length === 0 || isAbsolute(path)) {
+		return false;
+	}
+	const parts = path.replace(/\\/g, "/").split("/");
+	// Empty segments alias another path, and `.yjs` files hold internal collaboration state.
 	return (
-		path.length > 0 &&
-		!isAbsolute(path) &&
-		!path
-			.replace(/\\/g, "/")
-			.split("/")
-			.some((part) => part.startsWith("."))
+		!parts.some((part) => !part || part.startsWith(".")) &&
+		!parts.at(-1)!.toLowerCase().endsWith(DOCUMENT_STATE_SUFFIX)
 	);
 }
 
@@ -57,6 +58,9 @@ function resolveProjectFilePath(projectId: string, fileId: string): string | nul
 function resolveDocumentPath(documentName: string): string | null {
 	const identity = parseProjectDocumentName(documentName);
 	if (!identity) {
+		if (documentName.startsWith("project/")) {
+			throw new Error(`Invalid presentation file id: ${documentName}`);
+		}
 		return null;
 	}
 
