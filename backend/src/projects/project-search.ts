@@ -7,6 +7,7 @@ import { listProjectContent } from "./project-content.ts";
 import { withProjectWrite } from "./project-operations.ts";
 import { documentFileExists, getProjectFileSize, isValidProjectFileLocation } from "./storage.ts";
 import {
+	computeMinimalSplice,
 	DOCUMENT_CONTENT_KEY,
 	PROJECT_PRESENCE_DOCUMENT_ID,
 	toDocumentName,
@@ -235,6 +236,9 @@ export async function replaceProjectMatch(
 	});
 }
 
+/** Above this many matches, replace-all rewrites the changed span as a single edit. */
+const MAX_GRANULAR_REPLACEMENTS = 1000;
+
 export async function replaceAllProjectMatches(
 	projectId: string,
 	userId: string,
@@ -307,10 +311,27 @@ export async function replaceAllProjectMatches(
 						);
 					}
 
-					for (let index = matches.length - 1; index >= 0; index -= 1) {
-						const match = matches[index]!;
-						text.delete(match.startOffset, match.endOffset - match.startOffset);
-						text.insert(match.startOffset, input.replacement);
+					if (matches.length <= MAX_GRANULAR_REPLACEMENTS) {
+						// Separate edits keep concurrent typing between matches intact.
+						for (let index = matches.length - 1; index >= 0; index -= 1) {
+							const match = matches[index]!;
+							text.delete(match.startOffset, match.endOffset - match.startOffset);
+							text.insert(match.startOffset, input.replacement);
+						}
+					} else {
+						// One Yjs edit per match is quadratic: 100k matches blocked the server for a minute.
+						let next = "";
+						let copied = 0;
+						for (const match of matches) {
+							next += current.slice(copied, match.startOffset) + input.replacement;
+							copied = match.endOffset;
+						}
+						next += current.slice(copied);
+						const splice = computeMinimalSplice(current, next);
+						if (splice) {
+							text.delete(splice.index, splice.deleteCount);
+							text.insert(splice.index, splice.insert);
+						}
 					}
 					fileReplacements = matches.length;
 				});

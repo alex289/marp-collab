@@ -10,10 +10,17 @@ function update(
 	socketId: string,
 	states: Map<number, Record<string, unknown>>,
 	removedClients = new Set<number>(),
-	documentName = "project/p/deck.md",
+	userId = context.userId,
 ) {
 	sanitizeAwarenessUpdate(
-		{ connection, context, documentName, socketId, states, removedClients },
+		{
+			connection,
+			context: { ...context, userId },
+			documentName: "project/p/deck.md",
+			socketId,
+			states,
+			removedClients,
+		},
 		now,
 	);
 	return { states, removedClients };
@@ -55,8 +62,16 @@ describe("awareness sanitizing", () => {
 		);
 		const presentation = states.get(1)?.presentation as Record<string, unknown>;
 		equal(presentation.userId, "user-1");
-		ok((presentation.updatedAt as number) <= now + 5_000);
+		ok((presentation.updatedAt as number) <= now + 60_000);
 		releaseAwarenessClients("project/p/deck.md", "s1");
+	});
+
+	test("lets the same user take a client over after reconnecting", () => {
+		update("old-socket", new Map([[9, { user: {} }]]));
+		equal(update("new-socket", new Map([[9, { user: {} }]])).states.size, 1);
+		releaseAwarenessClients("project/p/deck.md", "old-socket");
+		equal(update("new-socket", new Map([[9, {}]])).states.size, 1);
+		releaseAwarenessClients("project/p/deck.md", "new-socket");
 	});
 
 	test("keeps other connections from overwriting or removing a client", () => {
@@ -65,12 +80,13 @@ describe("awareness sanitizing", () => {
 			"attacker",
 			new Map([[7, { user: { color: "#000" } }]]),
 			new Set([7]),
+			"user-2",
 		);
 		equal(states.size, 0);
 		equal(removedClients.size, 0);
 
 		releaseAwarenessClients("project/p/deck.md", "victim");
-		equal(update("attacker", new Map([[7, {}]])).states.size, 1);
+		equal(update("attacker", new Map([[7, {}]]), new Set(), "user-2").states.size, 1);
 		releaseAwarenessClients("project/p/deck.md", "attacker");
 	});
 

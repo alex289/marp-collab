@@ -160,11 +160,18 @@ async function requestPdf(projectId: string, rendered: RenderedPdfInput): Promis
 	form.append("nativeBookmarks", "true");
 	form.append("stages", buildStages(rendered));
 
-	return fetch(`${getGotenbergUrl()}/forms/chromium/convert/html`, {
-		method: "POST",
-		body: form,
-		signal: AbortSignal.timeout(PDF_TIMEOUT_MS),
-	});
+	// Bound the render, not the download: the body streams to the client at its own pace.
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), PDF_TIMEOUT_MS);
+	try {
+		return await fetch(`${getGotenbergUrl()}/forms/chromium/convert/html`, {
+			method: "POST",
+			body: form,
+			signal: controller.signal,
+		});
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** Captures a single rendered slide as an image using Gotenberg's Chromium screenshot route. */

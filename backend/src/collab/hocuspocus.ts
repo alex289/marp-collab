@@ -1,6 +1,7 @@
 import { type ConnectionConfiguration, Hocuspocus } from "@hocuspocus/server";
 import * as Y from "yjs";
 import {
+	DOCUMENT_CONTENT_KEY,
 	GIT_SYNC_REJECTION_REASON,
 	PROJECT_PRESENCE_DOCUMENT_ID,
 	parseProjectDocumentName,
@@ -8,6 +9,7 @@ import {
 import { documentFileExists } from "../projects/storage.ts";
 import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
+import { MAX_EDITABLE_FILE_BYTES } from "../projects/content-limits.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
@@ -18,6 +20,9 @@ import {
 	releaseAwarenessClients,
 	sanitizeAwarenessUpdate,
 } from "./awareness.ts";
+
+const SMALL_UPDATE_BYTES = 64 * 1024;
+const DOCUMENT_TOO_LARGE_REASON = "Document is too large";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);
@@ -73,7 +78,10 @@ export const collabServer = new Hocuspocus({
 				throw gitSyncRejection();
 			}
 
-			connectionConfig.readOnly = authorization.access.readOnly;
+			// The presence document only carries awareness; nobody needs to write Yjs updates to it, and
+			// it is never stored, so writes would only grow server memory.
+			connectionConfig.readOnly =
+				authorization.access.readOnly || fileId === PROJECT_PRESENCE_DOCUMENT_ID;
 
 			return {
 				userId: session.user.id,
@@ -86,13 +94,40 @@ export const collabServer = new Hocuspocus({
 		}
 	},
 	// oxlint-disable-next-line require-await
-	async connected({ socketId, documentName, context, connection }) {
+	async connected({ socketId, documentName, context, connection, connectionConfig }) {
 		registerProjectConnection({
 			socketId,
 			documentName,
 			userId: context.userId,
 			connection: connection.webSocket,
 		});
+		// Access can change while the document loads, before the connection was registered for
+		// revocation above. Re-check it now that later changes will close this connection.
+		const parsed = parseProjectDocumentName(documentName);
+		const authorization = parsed
+			? getProjectAuthorization(parsed.projectId, context.userId, "read")
+			: undefined;
+		if (!authorization?.allowed || (authorization.access.readOnly && !connectionConfig.readOnly)) {
+			connection.webSocket.close();
+		}
+	},
+	// oxlint-disable-next-line require-await
+	async beforeHandleMessage({ document, documentName, update }) {
+		if (isProjectPresenceDocument(documentName)) {
+			return;
+		}
+		// The WebSocket frame limit bounds a single update, not how far a document grows. Editable
+		// files are capped at MAX_EDITABLE_FILE_BYTES; past that, only small edits (like deleting)
+		// are accepted, and nothing past twice the cap, so a client cannot exhaust memory or disk.
+		const length = document.getText(DOCUMENT_CONTENT_KEY).length;
+		if (
+			length > 2 * MAX_EDITABLE_FILE_BYTES ||
+			(length > MAX_EDITABLE_FILE_BYTES && update.length > SMALL_UPDATE_BYTES)
+		) {
+			throw Object.assign(new Error(DOCUMENT_TOO_LARGE_REASON), {
+				reason: DOCUMENT_TOO_LARGE_REASON,
+			});
+		}
 	},
 	// oxlint-disable-next-line require-await
 	async beforeHandleAwareness(payload) {

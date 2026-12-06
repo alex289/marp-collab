@@ -19,7 +19,9 @@ const MAX_GIT_DOCUMENTS_TOTAL_BYTES = 100 * 1024 * 1024; // 100 MB
 async function supportedFiles(dir: string, prefix = ""): Promise<string[]> {
 	const files: string[] = [];
 	for (const entry of await readdir(join(dir, prefix), { withFileTypes: true })) {
-		if (entry.name.startsWith(".")) {
+		// Backslashes are legal in Git names on Linux but not in project paths; skip such entries
+		// rather than failing the whole sync.
+		if (entry.name.startsWith(".") || entry.name.includes("\\")) {
 			continue;
 		}
 		const path = prefix ? `${prefix}/${entry.name}` : entry.name;

@@ -8,7 +8,11 @@ import {
 	MAX_PROJECT_FILE_BYTES,
 	MAX_PROJECT_FILE_COUNT,
 } from "./content-limits.ts";
-import { isValidProjectFileLocation, saveDocumentContent, saveProjectFile } from "./storage.ts";
+import {
+	isValidProjectFileLocation,
+	saveDocumentContent,
+	saveProjectFileFromStream,
+} from "./storage.ts";
 
 /** An import problem whose message is safe to show to the user. */
 export class ImportValidationError extends Error {}
@@ -39,11 +43,21 @@ function detectCommonTopLevelFolder(fileNames: string[]): string {
 	return "";
 }
 
+/** Deflate can expand about 1000:1; real decks of images and text come nowhere close. */
+const MAX_COMPRESSION_RATIO = 100;
+const MIN_RATIO_CHECKED_BYTES = 64 * 1024 * 1024;
+
 export async function importProjectFromZip(
 	projectId: string,
 	zipData: Uint8Array,
+	maxTotalBytes = MAX_PROJECT_CONTENT_BYTES,
 ): Promise<ImportResult> {
-	const buffer = Buffer.from(zipData);
+	// A view, not a copy: the upload is already held in memory once.
+	const buffer = Buffer.from(zipData.buffer, zipData.byteOffset, zipData.byteLength);
+	const maxUncompressedBytes = Math.min(
+		maxTotalBytes,
+		Math.max(MIN_RATIO_CHECKED_BYTES, zipData.byteLength * MAX_COMPRESSION_RATIO),
+	);
 
 	// Check entry limits and file types before writing any files.
 	const validationZip = await fromBufferPromise(buffer, { lazyEntries: true, autoClose: true });
@@ -74,6 +88,14 @@ export async function importProjectFromZip(
 		if (totalUncompressedBytes > MAX_PROJECT_CONTENT_BYTES) {
 			throw new ImportValidationError("Zip file is too large when decompressed");
 		}
+		if (totalUncompressedBytes > maxTotalBytes) {
+			throw new ImportValidationError(
+				"Storage limit reached. Delete files or projects to free space.",
+			);
+		}
+		if (totalUncompressedBytes > maxUncompressedBytes) {
+			throw new ImportValidationError("Zip file expands too much when decompressed");
+		}
 
 		if (!getFileType(entry.fileName)) {
 			throw new ImportValidationError(`File type not allowed: ${entry.fileName}`);
@@ -102,12 +124,12 @@ export async function importProjectFromZip(
 		}
 
 		const entryStream = await extractionZip.openReadStreamPromise(entry);
-		const data = await readEntryStreamToBuffer(entryStream);
-
 		if (isEditableExtension(fileId)) {
+			const data = await readEntryStreamToBuffer(entryStream);
 			await saveDocumentContent(toDocumentName(projectId, fileId), data.toString("utf8"));
 		} else {
-			await saveProjectFile(projectId, fileId, new Uint8Array(data));
+			// Binary entries can be hundreds of megabytes; stream them instead of buffering.
+			await saveProjectFileFromStream(projectId, fileId, entryStream);
 		}
 
 		fileCount++;

@@ -24,17 +24,15 @@ import {
 	saveEditableProjectFile,
 } from "../../../projects/project-content.ts";
 import {
-	getProjectContentUsage,
 	isMarkdownFileId,
 	isValidProjectFileLocation,
 	openProjectFile,
 } from "../../../projects/storage.ts";
 import {
 	MAX_EDITABLE_FILE_BYTES,
-	MAX_PROJECT_CONTENT_BYTES,
 	MAX_PROJECT_FILE_BYTES,
-	MAX_PROJECT_FILE_COUNT,
 } from "../../../projects/content-limits.ts";
+import { assertProjectWriteWithinLimits } from "../../../projects/storage-quota.ts";
 import { toDocumentName } from "../../../../../shared/collaboration.ts";
 import { getCurrentDocumentContent } from "../../../collab/document-content.ts";
 import {
@@ -86,6 +84,7 @@ app.post("/:projectId/files", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
+	await assertProjectWriteWithinLimits(projectId, parseResult.data.name, 0);
 	return c.json({ file: await createEditableProjectFile(projectId, parseResult.data.name) });
 });
 
@@ -98,6 +97,8 @@ app.post("/:projectId/folders", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
+	// Folders are not files, but each one costs an inode; count it against the same limit.
+	await assertProjectWriteWithinLimits(projectId, `${parseResult.data.name}/`, 0);
 	await createProjectFolder(projectId, parseResult.data.name);
 
 	return c.json({ success: true });
@@ -148,7 +149,8 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 		return c.json({ error: "Invalid upload destination" }, 400);
 	}
 
-	const fileId = destination ? `${destination}/${sanitized}` : sanitized;
+	const folder = destinationParseResult.data;
+	const fileId = folder ? `${folder}/${sanitized}` : sanitized;
 	if (!isValidProjectFileLocation(projectId, fileId)) {
 		return c.json({ error: "Invalid upload destination" }, 400);
 	}
@@ -161,14 +163,7 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 			413,
 		);
 	}
-	const usage = await getProjectContentUsage(projectId);
-	const replacedBytes = usage.fileBytes.get(fileId);
-	if (
-		usage.fileCount + (replacedBytes === undefined ? 1 : 0) > MAX_PROJECT_FILE_COUNT ||
-		usage.totalBytes - (replacedBytes ?? 0) + uploadedFile.size > MAX_PROJECT_CONTENT_BYTES
-	) {
-		return c.json({ error: "Project storage limit reached" }, 413);
-	}
+	await assertProjectWriteWithinLimits(projectId, fileId, uploadedFile.size);
 
 	if (isEditable) {
 		const content = await uploadedFile.text();
@@ -182,7 +177,7 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 app.get("/:projectId/files/:fileId{.+}", async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 
 	if (isMarkdownFileId(fileId)) {
 		if (!isValidProjectFileLocation(projectId, fileId)) {
@@ -235,7 +230,7 @@ app.get("/:projectId/files/:fileId{.+}", async (c) => {
 app.patch("/:projectId/files/rename/:fileId{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 	const body = await c.req.json();
 	const parseResult = renameEntrySchema.safeParse(body);
 	if (!parseResult.success) {
@@ -253,7 +248,7 @@ app.patch("/:projectId/files/rename/:fileId{.+}", requireContentWrite, async (c)
 app.patch("/:projectId/files/:fileId{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 	const body = await c.req.json();
 	const parseResult = moveFileSchema.safeParse(body);
 	if (!parseResult.success) {
@@ -272,7 +267,7 @@ app.patch("/:projectId/files/:fileId{.+}", requireContentWrite, async (c) => {
 app.patch("/:projectId/folders/:folderPath{.+}/rename", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const folderPath = decodeURIComponent(c.req.param("folderPath"));
+	const folderPath = c.req.param("folderPath");
 	const body = await c.req.json();
 	const parseResult = renameEntrySchema.safeParse(body);
 	if (!parseResult.success) {
@@ -290,7 +285,7 @@ app.patch("/:projectId/folders/:folderPath{.+}/rename", requireContentWrite, asy
 app.delete("/:projectId/folders/:folderPath{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const folderPath = decodeURIComponent(c.req.param("folderPath"));
+	const folderPath = c.req.param("folderPath");
 	const result = await deleteProjectContentFolder(projectId, folderPath);
 	if (!result.ok) {
 		return c.json({ error: "Folder not found" }, 404);
@@ -302,7 +297,7 @@ app.delete("/:projectId/folders/:folderPath{.+}", requireContentWrite, async (c)
 app.delete("/:projectId/files/:fileId{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 	const result = await deleteProjectContentFile(projectId, fileId);
 	if (!result.ok) {
 		return c.json({ error: "File not found" }, 404);

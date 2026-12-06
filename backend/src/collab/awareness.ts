@@ -10,15 +10,20 @@ export type CollabContext = {
 const MAX_CLIENTS_PER_CONNECTION = 4;
 /** Presence carries cursors and a few small fields; anything larger is abuse. */
 const MAX_STATE_BYTES = 16 * 1024;
-/** Clients use `Date.now()`; a far-future timestamp would win every "newest state" comparison. */
-const MAX_CLOCK_SKEW_MS = 5_000;
+/**
+ * Clients compare `Date.now()` timestamps, so a far-future one would win every "newest state"
+ * comparison forever. Clamping bounds that to this window while tolerating ordinary clock skew.
+ */
+const MAX_CLOCK_SKEW_MS = 60_000;
 const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 const DEFAULT_COLOR = "#0ea5e9";
 
-/** Yjs client id → socket id of the connection that introduced it, per document. */
-const clientOwners = new Map<string, Map<number, string>>();
+type ClientOwner = { socketId: string; userId: string };
 
-function ownersFor(documentName: string): Map<number, string> {
+/** Yjs client id → the connection that introduced it, per document. */
+const clientOwners = new Map<string, Map<number, ClientOwner>>();
+
+function ownersFor(documentName: string): Map<number, ClientOwner> {
 	let owners = clientOwners.get(documentName);
 	if (!owners) {
 		owners = new Map();
@@ -34,7 +39,7 @@ export function releaseAwarenessClients(documentName: string, socketId: string) 
 		return;
 	}
 	for (const [clientId, owner] of owners) {
-		if (owner === socketId) {
+		if (owner.socketId === socketId) {
 			owners.delete(clientId);
 		}
 	}
@@ -43,21 +48,31 @@ export function releaseAwarenessClients(documentName: string, socketId: string) 
 	}
 }
 
-function claimClient(owners: Map<number, string>, clientId: number, socketId: string): boolean {
+function claimClient(
+	owners: Map<number, ClientOwner>,
+	clientId: number,
+	socketId: string,
+	userId: string,
+): boolean {
 	const owner = owners.get(clientId);
-	if (owner !== undefined) {
-		return owner === socketId;
+	if (owner?.socketId === socketId) {
+		return true;
+	}
+	// A provider that reconnects keeps its client id but arrives on a new socket, often before the
+	// server notices the old one is gone. The same user may take its client over; others may not.
+	if (owner && owner.userId !== userId) {
+		return false;
 	}
 	let owned = 0;
 	for (const value of owners.values()) {
-		if (value === socketId) {
+		if (value.socketId === socketId) {
 			owned++;
 		}
 	}
 	if (owned >= MAX_CLIENTS_PER_CONNECTION) {
 		return false;
 	}
-	owners.set(clientId, socketId);
+	owners.set(clientId, { socketId, userId });
 	return true;
 }
 
@@ -107,13 +122,18 @@ export function sanitizeAwarenessUpdate(
 
 	const owners = ownersFor(documentName);
 	for (const clientId of removedClients) {
-		if (owners.get(clientId) !== socketId) {
+		if (owners.get(clientId)?.socketId !== socketId) {
 			removedClients.delete(clientId);
 		}
 	}
 
 	for (const [clientId, state] of states) {
-		if (!claimClient(owners, clientId, socketId) || byteLength(state) > MAX_STATE_BYTES) {
+		if (
+			!state ||
+			typeof state !== "object" ||
+			!claimClient(owners, clientId, socketId, context.userId) ||
+			byteLength(state) > MAX_STATE_BYTES
+		) {
 			states.delete(clientId);
 			continue;
 		}

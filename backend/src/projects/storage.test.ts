@@ -211,7 +211,7 @@ describe("project storage", () => {
 			await files.saveDocumentBinary("project/usage-proj/slides.md", new Uint8Array(100));
 			await files.saveProjectFile("usage-proj", "img/a.png", new Uint8Array(10));
 			const usage = await files.getProjectContentUsage("usage-proj");
-			equal(usage.fileCount, 2);
+			equal(usage.fileCount, 3);
 			equal(usage.totalBytes, 15);
 			equal(usage.fileBytes.get("img/a.png"), 10);
 		});

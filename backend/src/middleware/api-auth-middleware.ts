@@ -20,7 +20,12 @@ function getAssetTokenAccess(
 		return undefined;
 	}
 
-	const projectId = decodeURIComponent(c.req.path.split("/")[4] ?? "");
+	let projectId: string;
+	try {
+		projectId = decodeURIComponent(c.req.path.split("/")[4] ?? "");
+	} catch {
+		return undefined;
+	}
 
 	const userId = verifyAssetToken(token, projectId);
 	return userId ? { projectId, userId } : undefined;

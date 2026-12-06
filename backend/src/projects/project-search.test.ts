@@ -149,6 +149,20 @@ describe("project global search and replace", () => {
 		equal(await storage.getDocumentContent(`project/${projectId}/theme.css`), "/* qux */");
 	});
 
+	test("replaces many matches in one edit without blocking the server", async () => {
+		const projectId = "search-replace-many";
+		await storage.saveDocumentContent(`project/${projectId}/many.md`, "ab".repeat(100_000));
+		const started = performance.now();
+		const result = await projectSearch.replaceAllProjectMatches(projectId, "user-1", {
+			query: "a",
+			replacement: "cc",
+			fileId: "many.md",
+		});
+		ok(performance.now() - started < 5000);
+		equal(result.replacedMatches, 100_000);
+		equal(await storage.getDocumentContent(`project/${projectId}/many.md`), "ccb".repeat(100_000));
+	});
+
 	test("rejects invalid or reserved file paths, enforces write re-checks, and blocks replacements during Git sync", async () => {
 		const projectId = "search-guards";
 		await storage.saveDocumentContent(`project/${projectId}/deck.md`, "Hello");

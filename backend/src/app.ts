@@ -18,6 +18,7 @@ import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
 import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
+import { StorageQuotaError } from "./projects/storage-quota.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
 
@@ -49,7 +50,7 @@ const mcpBodyLimit = bodyLimit({ maxSize: 4 * 1024 * 1024, onError: bodyTooLarge
 const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024, onError: bodyTooLarge });
 const uploadPathPattern = /^\/api\/v1\/projects\/(?:import|[^/]+\/files\/upload)$/;
 app.use((c, next) => {
-	if (uploadPathPattern.test(c.req.path)) {
+	if (c.req.method === "POST" && uploadPathPattern.test(c.req.path)) {
 		// Limited after authentication below.
 		return next();
 	}
@@ -77,8 +78,8 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 
 app.use("/api/*", sameOriginMiddleware(process.env.URL ?? "http://localhost:5173"));
 app.use("/api/*", apiAuthMiddleware);
-app.use("/api/v1/projects/import", uploadBodyLimit);
-app.use("/api/v1/projects/:projectId/files/upload", uploadBodyLimit);
+app.post("/api/v1/projects/import", uploadBodyLimit);
+app.post("/api/v1/projects/:projectId/files/upload", uploadBodyLimit);
 
 app.route("/api/v1", apiRouter);
 
@@ -116,6 +117,9 @@ if (!isDev()) {
 app.onError((err, c) => {
 	if (err instanceof HTTPException) {
 		return c.json({ error: err.message }, err.status);
+	}
+	if (err instanceof StorageQuotaError) {
+		return c.json({ error: err.message }, 413);
 	}
 
 	logger.error(err);

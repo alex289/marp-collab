@@ -14,6 +14,7 @@ import {
 	documentFileExists,
 	getDocumentContent,
 } from "../projects/storage.ts";
+import { assertProjectWriteWithinLimits } from "../projects/storage-quota.ts";
 
 export class PresentationToolError extends Error {}
 
@@ -68,6 +69,7 @@ export function writePresentation(
 	return withProjectToolWrite(projectId, userId, async () => {
 		const documentName = toDocumentName(projectId, fileId);
 		if (expectedRevision === undefined) {
+			await assertProjectWriteWithinLimits(projectId, fileId, Buffer.byteLength(content));
 			try {
 				await createDocumentContent(documentName, content);
 			} catch (error) {

@@ -10,7 +10,8 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { createReadStream, type Stats } from "node:fs";
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -125,6 +126,7 @@ export async function getDeckFiles(projectId: string): Promise<DeckFile[]> {
 }
 
 export type ProjectContentUsage = {
+	/** Files and folders, which both count toward the project's entry limit. */
 	fileCount: number;
 	totalBytes: number;
 	/** Size of each existing file by project-relative id. */
@@ -136,11 +138,16 @@ export async function getProjectContentUsage(projectId: string): Promise<Project
 	const projectDir = await getProjectDirectory(projectId);
 	const fileBytes = new Map<string, number>();
 	let totalBytes = 0;
+	let folderCount = 0;
 	for await (const dirent of glob("**/*", {
 		cwd: projectDir,
 		withFileTypes: true,
 		exclude: (entry) => entry.name.startsWith("."),
 	})) {
+		if (dirent.isDirectory()) {
+			folderCount++;
+			continue;
+		}
 		if (!dirent.isFile() || extname(dirent.name).toLowerCase() === DOCUMENT_STATE_SUFFIX) {
 			continue;
 		}
@@ -154,7 +161,7 @@ export async function getProjectContentUsage(projectId: string): Promise<Project
 		fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
 		totalBytes += size;
 	}
-	return { fileCount: fileBytes.size, totalBytes, fileBytes };
+	return { fileCount: fileBytes.size + folderCount, totalBytes, fileBytes };
 }
 
 type ZipSourceEntry = {
@@ -475,6 +482,21 @@ export async function saveProjectFile(
 
 	await mkdir(dirname(filePath), { recursive: true });
 	await writeFile(filePath, data, { flag });
+}
+
+export async function saveProjectFileFromStream(
+	projectId: string,
+	fileId: string,
+	source: Readable,
+): Promise<void> {
+	const filePath = resolveProjectFilePath(projectId, fileId);
+	if (!filePath) {
+		source.destroy();
+		throw new Error(`Invalid project file path: ${fileId}`);
+	}
+
+	await mkdir(dirname(filePath), { recursive: true });
+	await pipeline(source, createWriteStream(filePath));
 }
 
 export async function relocateProjectEntry(
