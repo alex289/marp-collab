@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type Next } from "hono";
 import { auth } from "./auth.ts";
 import { timeout } from "hono/timeout";
 import { trimTrailingSlash } from "hono/trailing-slash";
@@ -78,8 +78,12 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 
 app.use("/api/*", sameOriginMiddleware(process.env.URL ?? "http://localhost:5173"));
 app.use("/api/*", apiAuthMiddleware);
-app.post("/api/v1/projects/import", uploadBodyLimit);
-app.post("/api/v1/projects/:projectId/files/upload", uploadBodyLimit);
+// Hono's body limit buffers chunked bodies in memory before any handler runs, so imports and
+// uploads could neither stream nor be refused early. Browsers send a length for these requests.
+const requireContentLength = (c: Context, next: Next) =>
+	c.req.header("transfer-encoding") ? c.text("Content-Length required", { status: 411 }) : next();
+app.post("/api/v1/projects/import", requireContentLength, uploadBodyLimit);
+app.post("/api/v1/projects/:projectId/files/upload", requireContentLength, uploadBodyLimit);
 
 app.route("/api/v1", apiRouter);
 

@@ -10,11 +10,46 @@ function userStorageLimitBytes(): number {
 	return (Number.isFinite(megabytes) && megabytes > 0 ? megabytes : 5120) * 1024 * 1024;
 }
 
+/**
+ * Usage is summed over every project a user owns, which walks the file system. Results are
+ * cached briefly (in-flight scans are shared) so frequent checks, like one per collaborative
+ * edit, cannot keep the disk busy. A cache lets a user overshoot by what they write in that time.
+ */
+const USAGE_CACHE_MS = 60_000;
+const projectBytesCache = new Map<string, { bytes: Promise<number>; expires: number }>();
+
+function projectBytes(projectId: string, fresh = false): Promise<number> {
+	const now = Date.now();
+	const cached = projectBytesCache.get(projectId);
+	if (!fresh && cached && cached.expires > now) {
+		return cached.bytes;
+	}
+	if (projectBytesCache.size > 10_000) {
+		for (const [id, entry] of projectBytesCache) {
+			if (entry.expires <= now) {
+				projectBytesCache.delete(id);
+			}
+		}
+	}
+	const bytes = scanProjectBytes(projectId);
+	projectBytesCache.set(projectId, { bytes, expires: now + USAGE_CACHE_MS });
+	return bytes;
+}
+
+async function scanProjectBytes(projectId: string): Promise<number> {
+	try {
+		return (await getProjectContentUsage(projectId)).totalBytes;
+	} catch (error) {
+		projectBytesCache.delete(projectId);
+		throw error;
+	}
+}
+
 /** Bytes stored across every project a user owns. */
 export async function getUserStorageUsage(userId: string): Promise<number> {
 	let total = 0;
 	for (const project of getProjectsByOwnerId(userId)) {
-		total += (await getProjectContentUsage(project.id)).totalBytes;
+		total += await projectBytes(project.id);
 	}
 	return total;
 }
@@ -61,6 +96,10 @@ export async function assertProjectWriteWithinLimits(
 	bytes: number,
 ): Promise<void> {
 	const usage = await getProjectContentUsage(projectId);
+	projectBytesCache.set(projectId, {
+		bytes: Promise.resolve(usage.totalBytes),
+		expires: Date.now() + USAGE_CACHE_MS,
+	});
 	const replacedBytes = usage.fileBytes.get(fileId);
 	if (
 		usage.fileCount + (replacedBytes === undefined ? 1 : 0) > MAX_PROJECT_FILE_COUNT ||
@@ -69,4 +108,22 @@ export async function assertProjectWriteWithinLimits(
 		throw new StorageQuotaError("Project storage limit reached");
 	}
 	await assertProjectOwnerStorageAvailable(projectId, bytes, replacedBytes ?? 0);
+}
+
+/**
+ * Edits grow files in place (collaborative typing, MCP edits, search and replace), each bounded
+ * by the document size limit. Rather than measuring every edit, refuse growth once the project
+ * or its owner is already at the limit, using cached usage.
+ */
+export async function assertProjectStorageAvailable(projectId: string): Promise<void> {
+	const project = getProjectById(projectId);
+	if (!project) {
+		return;
+	}
+	if (
+		(await projectBytes(projectId)) >= MAX_PROJECT_CONTENT_BYTES ||
+		(await getUserStorageUsage(project.ownerId)) >= userStorageLimitBytes()
+	) {
+		throw new StorageQuotaError("Storage limit reached. Delete files or projects to free space.");
+	}
 }

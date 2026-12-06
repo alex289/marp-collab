@@ -9,6 +9,7 @@ import { encryptSecret, decryptSecret } from "../helpers/encryption.ts";
 import { logger } from "../helpers/logger.ts";
 import { reconcileProjectDocumentState } from "./git-document-state.ts";
 import { ProjectGitContentError, syncSupportedFiles } from "./git-files.ts";
+import { assertProjectOwnerStorageAvailable, StorageQuotaError } from "./storage-quota.ts";
 import { ProjectGitProcessError, runGitTask } from "./git-process.ts";
 import { configureBranchTracking, PROJECT_GIT_REMOTE, type GitAuthor } from "./git-repository.ts";
 import {
@@ -17,6 +18,22 @@ import {
 	ProjectGitTransportError,
 	type GitCredentials,
 } from "./git-tasks.ts";
+
+/** Pulled files count toward the project owner's storage quota like uploads do. */
+async function assertPullWithinQuota(
+	projectId: string,
+	incomingBytes: number,
+	replacedBytes: number,
+): Promise<void> {
+	try {
+		await assertProjectOwnerStorageAvailable(projectId, incomingBytes, replacedBytes);
+	} catch (error) {
+		if (error instanceof StorageQuotaError) {
+			throw new ProjectGitContentError(error.message);
+		}
+		throw error;
+	}
+}
 
 export {
 	ProjectGitContentError,
@@ -297,7 +314,11 @@ export async function pullProjectFromGit({
 	}
 	if (pull.pulled) {
 		try {
-			await syncSupportedFiles(join(dir, folder), projectDirectory, { intoProject: true });
+			await syncSupportedFiles(join(dir, folder), projectDirectory, {
+				intoProject: true,
+				checkStorage: (incomingBytes, replacedBytes) =>
+					assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
+			});
 			await reconcileProjectDocumentState(projectId);
 		} catch (error) {
 			// Keep collaboration state in line with whatever files were copied before the failure.

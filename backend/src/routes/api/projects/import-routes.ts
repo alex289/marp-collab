@@ -28,26 +28,27 @@ app.post("/", async (c) => {
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 
-	const body = await c.req.parseBody();
-	const parseResult = projectNameAndFolderInput.safeParse(body);
-	if (!parseResult.success) {
-		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
-	}
-
-	const uploadedFile = body.file;
-	if (!(uploadedFile instanceof File)) {
-		return c.json({ error: "No zip file provided" }, 400);
-	}
-	if (!uploadedFile.name.toLowerCase().endsWith(".zip")) {
-		return c.json({ error: "File must be a .zip archive" }, 400);
-	}
-
-	// Each import holds the upload in memory and can write up to a gigabyte.
+	// Each import buffers its upload and can write up to a gigabyte. Take the slot before reading
+	// the body so concurrent uploads are refused before they are held in memory.
 	const release = beginImport(user.id);
 	if (!release) {
 		return c.json({ error: "Another import is running. Try again shortly." }, 429);
 	}
 	try {
+		const body = await c.req.parseBody();
+		const parseResult = projectNameAndFolderInput.safeParse(body);
+		if (!parseResult.success) {
+			return c.json({ error: z.prettifyError(parseResult.error) }, 400);
+		}
+
+		const uploadedFile = body.file;
+		if (!(uploadedFile instanceof File)) {
+			return c.json({ error: "No zip file provided" }, 400);
+		}
+		if (!uploadedFile.name.toLowerCase().endsWith(".zip")) {
+			return c.json({ error: "File must be a .zip archive" }, 400);
+		}
+
 		const zipData = new Uint8Array(await uploadedFile.arrayBuffer());
 		const projectId = await provisionProjectFromZip(
 			{ ...parseResult.data, ownerId: user.id },

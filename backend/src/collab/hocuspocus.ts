@@ -1,7 +1,6 @@
 import { type ConnectionConfiguration, Hocuspocus } from "@hocuspocus/server";
 import * as Y from "yjs";
 import {
-	DOCUMENT_CONTENT_KEY,
 	GIT_SYNC_REJECTION_REASON,
 	PROJECT_PRESENCE_DOCUMENT_ID,
 	parseProjectDocumentName,
@@ -9,7 +8,7 @@ import {
 import { documentFileExists } from "../projects/storage.ts";
 import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
-import { MAX_EDITABLE_FILE_BYTES } from "../projects/content-limits.ts";
+import { assertProjectStorageAvailable, StorageQuotaError } from "../projects/storage-quota.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
@@ -20,9 +19,12 @@ import {
 	releaseAwarenessClients,
 	sanitizeAwarenessUpdate,
 } from "./awareness.ts";
-
-const SMALL_UPDATE_BYTES = 64 * 1024;
-const DOCUMENT_TOO_LARGE_REASON = "Document is too large";
+import {
+	assertUpdateWithinLimits,
+	readMessageUpdate,
+	RejectedUpdateError,
+	summarizeUpdate,
+} from "./update-limits.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);
@@ -111,22 +113,26 @@ export const collabServer = new Hocuspocus({
 			connection.webSocket.close();
 		}
 	},
-	// oxlint-disable-next-line require-await
-	async beforeHandleMessage({ document, documentName, update }) {
-		if (isProjectPresenceDocument(documentName)) {
+	async beforeHandleMessage({ document, documentName, update: message }) {
+		const parsed = parseProjectDocumentName(documentName);
+		if (!parsed || parsed.fileId === PROJECT_PRESENCE_DOCUMENT_ID) {
 			return;
 		}
-		// The WebSocket frame limit bounds a single update, not how far a document grows. Editable
-		// files are capped at MAX_EDITABLE_FILE_BYTES; past that, only small edits (like deleting)
-		// are accepted, and nothing past twice the cap, so a client cannot exhaust memory or disk.
-		const length = document.getText(DOCUMENT_CONTENT_KEY).length;
-		if (
-			length > 2 * MAX_EDITABLE_FILE_BYTES ||
-			(length > MAX_EDITABLE_FILE_BYTES && update.length > SMALL_UPDATE_BYTES)
-		) {
-			throw Object.assign(new Error(DOCUMENT_TOO_LARGE_REASON), {
-				reason: DOCUMENT_TOO_LARGE_REASON,
-			});
+		const update = readMessageUpdate(message);
+		if (!update) {
+			return;
+		}
+		const summary = summarizeUpdate(update);
+		assertUpdateWithinLimits(document, summary);
+		if (summary.insertedCharacters > 0) {
+			try {
+				await assertProjectStorageAvailable(parsed.projectId);
+			} catch (error) {
+				if (error instanceof StorageQuotaError) {
+					throw new RejectedUpdateError(error.message);
+				}
+				throw error;
+			}
 		}
 	},
 	// oxlint-disable-next-line require-await

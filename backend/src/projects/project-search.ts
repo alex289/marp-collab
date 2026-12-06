@@ -5,6 +5,7 @@ import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import { DOCUMENT_STATE_SUFFIX } from "./document-state-path.ts";
 import { listProjectContent } from "./project-content.ts";
 import { withProjectWrite } from "./project-operations.ts";
+import { assertProjectStorageAvailable } from "./storage-quota.ts";
 import { documentFileExists, getProjectFileSize, isValidProjectFileLocation } from "./storage.ts";
 import {
 	computeMinimalSplice,
@@ -15,6 +16,7 @@ import {
 import {
 	findTextMatches,
 	isCurrentTextMatch,
+	replaceTextMatches,
 	type TextSearchMatch,
 } from "../../../shared/text-search.ts";
 
@@ -203,6 +205,9 @@ export async function replaceProjectMatch(
 		if (!(await documentFileExists(documentName))) {
 			throw new ProjectSearchError("File not found.", 404);
 		}
+		if (input.replacement.length > input.match.matchedText.length) {
+			await assertProjectStorageAvailable(projectId);
+		}
 
 		const connection = await collabServer.openDirectConnection(documentName, { userId });
 		try {
@@ -257,6 +262,9 @@ export async function replaceAllProjectMatches(
 
 	return await withSearchWriteLock(projectId, async () => {
 		input.verifyWriteAccess?.();
+		if (input.replacement.length > input.query.length) {
+			await assertProjectStorageAvailable(projectId);
+		}
 		const targetFileIds =
 			input.fileId !== undefined ? [input.fileId] : await listEditableProjectFileIds(projectId);
 
@@ -293,26 +301,25 @@ export async function replaceAllProjectMatches(
 					input.verifyWriteAccess?.();
 					const text = document.getText(DOCUMENT_CONTENT_KEY);
 					const current = text.toJSON();
-					const matches = findTextMatches(current, input.query, { caseSensitive });
-					if (matches.length === 0) {
+					const replaced = replaceTextMatches(
+						current,
+						input.query,
+						input.replacement,
+						caseSensitive,
+					);
+					if (replaced.count === 0) {
 						return;
 					}
-
-					const removedChars = matches.reduce(
-						(sum, match) => sum + (match.endOffset - match.startOffset),
-						0,
-					);
-					const nextLength =
-						current.length - removedChars + matches.length * input.replacement.length;
-					if (nextLength > MAX_SEARCH_FILE_CHARACTERS) {
+					if (replaced.text.length > MAX_SEARCH_FILE_CHARACTERS) {
 						throw new ProjectSearchError(
 							`Replacement in ${fileId} would exceed the maximum file size.`,
 							400,
 						);
 					}
 
-					if (matches.length <= MAX_GRANULAR_REPLACEMENTS) {
+					if (replaced.count <= MAX_GRANULAR_REPLACEMENTS) {
 						// Separate edits keep concurrent typing between matches intact.
+						const matches = findTextMatches(current, input.query, { caseSensitive });
 						for (let index = matches.length - 1; index >= 0; index -= 1) {
 							const match = matches[index]!;
 							text.delete(match.startOffset, match.endOffset - match.startOffset);
@@ -320,20 +327,13 @@ export async function replaceAllProjectMatches(
 						}
 					} else {
 						// One Yjs edit per match is quadratic: 100k matches blocked the server for a minute.
-						let next = "";
-						let copied = 0;
-						for (const match of matches) {
-							next += current.slice(copied, match.startOffset) + input.replacement;
-							copied = match.endOffset;
-						}
-						next += current.slice(copied);
-						const splice = computeMinimalSplice(current, next);
+						const splice = computeMinimalSplice(current, replaced.text);
 						if (splice) {
 							text.delete(splice.index, splice.deleteCount);
 							text.insert(splice.index, splice.insert);
 						}
 					}
-					fileReplacements = matches.length;
+					fileReplacements = replaced.count;
 				});
 
 				if (fileReplacements > 0 && (await documentFileExists(documentName))) {

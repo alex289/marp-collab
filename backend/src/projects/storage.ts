@@ -128,6 +128,7 @@ export async function getDeckFiles(projectId: string): Promise<DeckFile[]> {
 export type ProjectContentUsage = {
 	/** Files and folders, which both count toward the project's entry limit. */
 	fileCount: number;
+	/** Includes saved collaboration state, which grows with edit history. */
 	totalBytes: number;
 	/** Size of each existing file by project-relative id. */
 	fileBytes: Map<string, number>;
@@ -148,7 +149,7 @@ export async function getProjectContentUsage(projectId: string): Promise<Project
 			folderCount++;
 			continue;
 		}
-		if (!dirent.isFile() || extname(dirent.name).toLowerCase() === DOCUMENT_STATE_SUFFIX) {
+		if (!dirent.isFile()) {
 			continue;
 		}
 		const fullPath = join(dirent.parentPath, dirent.name);
@@ -158,8 +159,11 @@ export async function getProjectContentUsage(projectId: string): Promise<Project
 		} catch {
 			// The file disappeared while counting.
 		}
-		fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
 		totalBytes += size;
+		// Saved collaboration state takes disk space but is not a project entry.
+		if (extname(dirent.name).toLowerCase() !== DOCUMENT_STATE_SUFFIX) {
+			fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
+		}
 	}
 	return { fileCount: fileBytes.size + folderCount, totalBytes, fileBytes };
 }

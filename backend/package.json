@@ -24,6 +24,7 @@
 		"better-sqlite3": "^13.2.0",
 		"hono": "^4.13.23",
 		"isomorphic-git": "^1.44.20",
+		"lib0": "^0.2.119",
 		"node-diff3": "^4.0.0",
 		"pino": "^10.4.0",
 		"pino-pretty": "^13.2.0",

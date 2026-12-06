@@ -45,6 +45,8 @@ async function withRenderSlot<T>(run: () => Promise<T>): Promise<T> {
 		runningRenders--;
 	}
 }
+/** Aborting a finished download does nothing, so this timer needs no clearing. */
+const PDF_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
 const SCREENSHOT_JPEG_QUALITY = "85";
 
 function buildStages(rendered: RenderedPdfInput): string {
@@ -160,7 +162,9 @@ async function requestPdf(projectId: string, rendered: RenderedPdfInput): Promis
 	form.append("nativeBookmarks", "true");
 	form.append("stages", buildStages(rendered));
 
-	// Bound the render, not the download: the body streams to the client at its own pace.
+	// The render slot is released once headers arrive and the body streams to the client at its
+	// own pace, so the download gets a separate, longer bound than the render. Otherwise slow
+	// readers could hold any number of Gotenberg responses open.
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), PDF_TIMEOUT_MS);
 	try {
@@ -171,6 +175,7 @@ async function requestPdf(projectId: string, rendered: RenderedPdfInput): Promis
 		});
 	} finally {
 		clearTimeout(timer);
+		setTimeout(() => controller.abort(), PDF_DOWNLOAD_TIMEOUT_MS).unref();
 	}
 }
 

@@ -42,7 +42,7 @@ async function assertWithinLimits(
 	dir: string,
 	files: string[],
 	intoProject: boolean,
-): Promise<void> {
+): Promise<number> {
 	if (files.length > MAX_PROJECT_FILE_COUNT) {
 		throw new ProjectGitContentError(
 			`Git sync supports at most ${MAX_PROJECT_FILE_COUNT} files per project`,
@@ -81,6 +81,15 @@ async function assertWithinLimits(
 			}
 		}
 	}
+	return total;
+}
+
+async function totalSize(dir: string, files: string[]): Promise<number> {
+	let total = 0;
+	for (const path of files) {
+		total += (await stat(join(dir, path))).size;
+	}
+	return total;
 }
 
 async function removeEmptiedParents(root: string, path: string): Promise<void> {
@@ -149,14 +158,23 @@ async function assertNothingInTheWay(
 export async function syncSupportedFiles(
 	source: string,
 	destination: string,
-	{ intoProject = false }: { intoProject?: boolean } = {},
+	{
+		intoProject = false,
+		checkStorage,
+	}: {
+		intoProject?: boolean;
+		/** Called with the bytes to copy and the bytes of supported files they replace. */
+		checkStorage?: (incomingBytes: number, replacedBytes: number) => Promise<void>;
+	} = {},
 ): Promise<void> {
 	await mkdir(source, { recursive: true });
 	await mkdir(destination, { recursive: true });
 	const sourceFiles = await supportedFiles(source);
-	await assertWithinLimits(source, sourceFiles, intoProject);
+	const incomingBytes = await assertWithinLimits(source, sourceFiles, intoProject);
+	const destinationFiles = await supportedFiles(destination);
+	await checkStorage?.(incomingBytes, await totalSize(destination, destinationFiles));
 	const files = new Set(sourceFiles);
-	const removedFiles = (await supportedFiles(destination)).filter((path) => !files.has(path));
+	const removedFiles = destinationFiles.filter((path) => !files.has(path));
 	const removed = new Set(removedFiles);
 	if (intoProject) {
 		for (const path of removedFiles) {

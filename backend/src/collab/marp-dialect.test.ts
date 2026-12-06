@@ -37,3 +37,26 @@ test("parses hostile theme comments in linear time", () => {
 	new Marp().themeSet.add(prepareMarpTheme("evil.css", css));
 	ok(performance.now() - started < 2000);
 });
+
+test("stays linear when the comment scan and PostCSS disagree", () => {
+	const lines = "!\n".repeat(100_000);
+	const cases = [
+		`/* @theme evil\r${"!\r".repeat(100_000)}x */`,
+		`/* @theme evil ${"! ".repeat(100_000)}x */`,
+		`a{content:"x\n"} /* @theme evil \n${lines}x */`,
+		`a\\"{} /* @theme evil \n${lines}x */`,
+		`a{background:url(a"b)} /* @theme evil \n${lines}x */`,
+	];
+	for (const css of cases) {
+		const started = performance.now();
+		new Marp().themeSet.add(prepareMarpTheme("evil.css", css));
+		ok(performance.now() - started < 2000);
+	}
+});
+
+test("keeps line breaks that carry meaning", () => {
+	const css = 'h1{content:"a\\\r\nb"}\n\n\n\n/*\n * @theme spaced\n */';
+	const prepared = prepareMarpTheme("t.css", css);
+	ok(prepared.includes('"a\\\r\nb"'));
+	equal(new Marp().themeSet.add(prepared).name, "spaced");
+});

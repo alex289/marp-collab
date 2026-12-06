@@ -206,14 +206,15 @@ describe("project storage", () => {
 	});
 
 	describe("getProjectContentUsage", () => {
-		test("counts visible files and ignores collaboration state", async () => {
+		test("counts collaboration state as bytes but not as entries", async () => {
 			await files.saveDocumentContent("project/usage-proj/slides.md", "12345");
 			await files.saveDocumentBinary("project/usage-proj/slides.md", new Uint8Array(100));
 			await files.saveProjectFile("usage-proj", "img/a.png", new Uint8Array(10));
 			const usage = await files.getProjectContentUsage("usage-proj");
 			equal(usage.fileCount, 3);
-			equal(usage.totalBytes, 15);
+			equal(usage.totalBytes, 115);
 			equal(usage.fileBytes.get("img/a.png"), 10);
+			equal(usage.fileBytes.has("slides.md.yjs"), false);
 		});
 	});
 

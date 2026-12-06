@@ -62,7 +62,7 @@ describe("awareness sanitizing", () => {
 		);
 		const presentation = states.get(1)?.presentation as Record<string, unknown>;
 		equal(presentation.userId, "user-1");
-		ok((presentation.updatedAt as number) <= now + 60_000);
+		ok((presentation.updatedAt as number) <= now + 5_000);
 		releaseAwarenessClients("project/p/deck.md", "s1");
 	});
 
