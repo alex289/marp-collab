@@ -77,6 +77,17 @@ test("leaves inline, indented and fenced examples untouched", async () => {
 	);
 });
 
+test("parses include markers in linear time", () => {
+	equal(hasMarkdownIncludes(`<!-- @include: a${" ".repeat(200_000)}`), false);
+	equal(hasMarkdownIncludes(`<!--${" ".repeat(200_000)}@include: a`), false);
+	const started = performance.now();
+	equal(hasMarkdownIncludes(`<!-- @include: a${" ".repeat(200_000)}\n`.repeat(5)), false);
+	ok(performance.now() - started < 500);
+	equal(hasMarkdownIncludes("<!-- @include: a.md -->  \r"), true);
+	equal(hasMarkdownIncludes("<!-- @include:-->"), false);
+	equal(hasMarkdownIncludes("<!-- @include: a.md --> trailing"), false);
+});
+
 test("bounds depth, breadth and total expanded size", async () => {
 	let reads = 0;
 	const depth = await expandMarkdownIncludes(include("0.md"), "main.md", async () =>
