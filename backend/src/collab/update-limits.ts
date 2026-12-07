@@ -39,10 +39,13 @@ export class RejectedUpdateError extends Error {
 	/** Hocuspocus forwards only `reason` to the client. */
 	readonly reason: string;
 
-	constructor(reason: string) {
+	/**
+	 * With `resync`, the client keeps its edits and reconnects, and the handshake sends everything
+	 * the server lacks. Otherwise the client recognizes the prefix, drops its edits and reloads.
+	 */
+	constructor(reason: string, { resync = false }: { resync?: boolean } = {}) {
 		super(reason);
-		// The client recognizes the prefix, drops the refused edit and reloads the document.
-		this.reason = REJECTED_UPDATE_REASON_PREFIX + reason;
+		this.reason = resync ? reason : REJECTED_UPDATE_REASON_PREFIX + reason;
 	}
 }
 
@@ -86,13 +89,21 @@ function countDeleteSplits(
 }
 
 /**
+ * An honest client gets here after the server lost some of its updates (a restart before saving,
+ * a connection that died with messages in flight) and it sends an edit before the handshake.
+ */
+function missingChanges(): RejectedUpdateError {
+	return new RejectedUpdateError("Update depends on missing changes", { resync: true });
+}
+
+/**
  * Walks a V1 update against the document without integrating it, and throws if it holds anything
  * a well-behaved editor never sends:
  * - Content other than plain strings in the `content` text (other root types, nested types,
  *   embeds, formatting, JSON or binary content). None of it counts toward the text length.
  * - Structs or deletes Yjs could not apply yet because something they depend on is missing.
  *   Yjs queues those, compressed and uncounted, and a later update can release them all at once.
- *   Clients send over an ordered connection, so they never depend on something the server lacks.
+ *   The client is asked to resync instead.
  */
 export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummary {
 	const { store } = document;
@@ -153,7 +164,7 @@ export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummar
 				}
 			}
 			if (clock > end) {
-				throw new RejectedUpdateError("Update depends on missing changes");
+				throw missingChanges();
 			}
 			clock += length;
 			end = Math.max(end, clock);
@@ -162,7 +173,7 @@ export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummar
 	}
 	for (let index = 0; index < origins.length; index += 2) {
 		if (origins[index + 1]! >= endOf(origins[index]!)) {
-			throw new RejectedUpdateError("Update depends on missing changes");
+			throw missingChanges();
 		}
 	}
 
@@ -177,7 +188,7 @@ export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummar
 			const clock = decoder.readDsClock();
 			const clockEnd = clock + decoder.readDsLen();
 			if (clockEnd > endOf(client)) {
-				throw new RejectedUpdateError("Update depends on missing changes");
+				throw missingChanges();
 			}
 			if (clockEnd > clock) {
 				summary.structs += countDeleteSplits(structs, state, clock, clockEnd);

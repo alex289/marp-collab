@@ -83,6 +83,7 @@ export const useCollabDocument = (
 		const undoManager = new Y.UndoManager(yText);
 		let gitSyncing = false;
 		let refused = false;
+		let writable = false;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		const retryDocument = () => {
 			clearTimeout(retryTimer);
@@ -103,11 +104,17 @@ export const useCollabDocument = (
 				}));
 			},
 			onClose: ({ event }) => {
+				// The server's answer to our own detach in `retryDocument`. The connection attached
+				// right after it is open, and retrying again would loop every second.
+				if (event.reason === "provider_initiated") {
+					return;
+				}
 				if (event.reason?.startsWith(REJECTED_UPDATE_REASON_PREFIX)) {
 					// Reconnecting would send the refused edit again. Drop the local copy instead.
 					if (!refused) {
 						refused = true;
-						toast.error("Your last change was not saved", {
+						toast.error("Your recent changes were not saved", {
+							id: "collab-refused",
 							description: event.reason.slice(REJECTED_UPDATE_REASON_PREFIX.length),
 						});
 						setRefusals((count) => count + 1);
@@ -136,15 +143,15 @@ export const useCollabDocument = (
 					...current,
 					status: "connected",
 					synced: true,
+					readOnly: !writable,
 				}));
 			},
 			onAuthenticated: ({ scope }) => {
 				gitSyncing = false;
 				clearTimeout(retryTimer);
-				setState((current) => ({
-					...current,
-					readOnly: scope === "readonly",
-				}));
+				// Stay read-only until synced. An edit sent before the handshake can depend on changes
+				// the server lost, and the server would refuse it.
+				writable = scope !== "readonly";
 			},
 		});
 

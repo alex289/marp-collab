@@ -99,9 +99,12 @@ describe("collaborative update limits", () => {
 			text.delete(0, 1);
 		});
 		const target = new Y.Doc();
-		// The insert and the delete both depend on the first update.
-		throws(() => inspectUpdate(target, updates[1]!), RejectedUpdateError);
-		throws(() => inspectUpdate(target, updates[2]!), RejectedUpdateError);
+		// The insert and the delete both depend on the first update. The client resyncs, keeping its edits.
+		const resync = (error: unknown) =>
+			error instanceof RejectedUpdateError &&
+			!error.reason.startsWith(REJECTED_UPDATE_REASON_PREFIX);
+		throws(() => inspectUpdate(target, updates[1]!), resync);
+		throws(() => inspectUpdate(target, updates[2]!), resync);
 		Y.applyUpdate(target, updates[0]!);
 		inspectUpdate(target, updates[1]!);
 		inspectUpdate(target, updates[2]!);
