@@ -87,9 +87,11 @@ export const useCollabDocument = (
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		const retryDocument = () => {
 			clearTimeout(retryTimer);
+			// Reconnect the socket instead of detaching and attaching the provider. A detach sends a
+			// Close message the server queues for the next connection under this name, which then
+			// closes the new connection right after it authenticates. The socket reconnects by itself.
 			retryTimer = setTimeout(() => {
-				provider.detach();
-				provider.attach();
+				provider.configuration.websocketProvider.webSocket?.close();
 			}, 1000);
 		};
 
@@ -104,11 +106,6 @@ export const useCollabDocument = (
 				}));
 			},
 			onClose: ({ event }) => {
-				// The server's answer to our own detach in `retryDocument`. The connection attached
-				// right after it is open, and retrying again would loop every second.
-				if (event.reason === "provider_initiated") {
-					return;
-				}
 				if (event.reason?.startsWith(REJECTED_UPDATE_REASON_PREFIX)) {
 					// Reconnecting would send the refused edit again. Drop the local copy instead.
 					if (!refused) {
@@ -121,6 +118,7 @@ export const useCollabDocument = (
 					}
 					return;
 				}
+				writable = false;
 				setState((current) => ({
 					...current,
 					status: gitSyncing ? "syncing" : "disconnected",
@@ -132,6 +130,7 @@ export const useCollabDocument = (
 				}
 			},
 			onAuthenticationFailed: ({ reason }) => {
+				writable = false;
 				gitSyncing = reason === GIT_SYNC_REJECTION_REASON;
 				if (gitSyncing) {
 					retryDocument();
