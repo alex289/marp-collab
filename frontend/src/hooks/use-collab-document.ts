@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { HocuspocusProvider } from "@hocuspocus/provider";
+import { toast } from "sonner";
 import type { Awareness } from "y-protocols/awareness.js";
 import * as Y from "yjs";
 import { API_URL } from "@/lib/config";
@@ -8,6 +9,7 @@ import {
 	DOCUMENT_CONTENT_KEY,
 	GIT_SYNC_REJECTION_REASON,
 	PROJECT_PRESENCE_DOCUMENT_ID,
+	REJECTED_UPDATE_REASON_PREFIX,
 	toDocumentName,
 } from "../../../shared/collaboration.ts";
 
@@ -67,6 +69,8 @@ export const useCollabDocument = (
 ): CollabState => {
 	const sessionUserId = sessionUser?.id;
 	const [state, setState] = useState<CollabState>(defaultState);
+	// Bumped when the server refuses an edit, to start over from the server's copy.
+	const [refusals, setRefusals] = useState(0);
 
 	useEffect(() => {
 		// The cleanup of the previous document already reset the state.
@@ -78,6 +82,7 @@ export const useCollabDocument = (
 		const yText = yDoc.getText(DOCUMENT_CONTENT_KEY);
 		const undoManager = new Y.UndoManager(yText);
 		let gitSyncing = false;
+		let refused = false;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		const retryDocument = () => {
 			clearTimeout(retryTimer);
@@ -98,6 +103,17 @@ export const useCollabDocument = (
 				}));
 			},
 			onClose: ({ event }) => {
+				if (event.reason?.startsWith(REJECTED_UPDATE_REASON_PREFIX)) {
+					// Reconnecting would send the refused edit again. Drop the local copy instead.
+					if (!refused) {
+						refused = true;
+						toast.error("Your last change was not saved", {
+							description: event.reason.slice(REJECTED_UPDATE_REASON_PREFIX.length),
+						});
+						setRefusals((count) => count + 1);
+					}
+					return;
+				}
 				setState((current) => ({
 					...current,
 					status: gitSyncing ? "syncing" : "disconnected",
@@ -156,7 +172,7 @@ export const useCollabDocument = (
 			yDoc.destroy();
 			setState(defaultState);
 		};
-	}, [documentName, reloadKey, user, sessionUserId]);
+	}, [documentName, reloadKey, refusals, user, sessionUserId]);
 
 	return state;
 };

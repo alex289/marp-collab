@@ -19,7 +19,7 @@ Harden the server against denial of service, cross-site requests and spoofed pre
 - Uploads, imports and new files and folders count toward the per-project limit of 5,000 entries and 1 GB, and toward the owner's storage quota.
 - Markdown and CSS files are limited to 10 MB.
 - Once a project or its owner is at the storage limit, edits that add text (live editing, search and replace, MCP edits) and Git pulls that add data are refused. Deleting text still works.
-- Live documents accept only plain text, and very long edit histories are refused.
+- Live documents accept only plain text, and very long edit histories are refused. When the server refuses an edit, the editor says why and reloads the document; the refused change is discarded.
 - Only one import runs at a time per user.
 - Collaborator search is limited to 30 queries a minute.
 - PDF exports, imports and Git syncs return "busy" when the server is at capacity.

@@ -1,8 +1,11 @@
 import { describe, test } from "node:test";
-import { equal, throws } from "node:assert/strict";
+import { equal, ok, throws } from "node:assert/strict";
 import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
-import { DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
+import {
+	DOCUMENT_CONTENT_KEY,
+	REJECTED_UPDATE_REASON_PREFIX,
+} from "../../../shared/collaboration.ts";
 import { MAX_EDITABLE_FILE_BYTES } from "../projects/content-limits.ts";
 import {
 	inspectUpdate,
@@ -120,6 +123,36 @@ describe("collaborative update limits", () => {
 					...small,
 					insertedCharacters: MAX_EDITABLE_FILE_BYTES + 100,
 				}),
+			RejectedUpdateError,
+		);
+	});
+
+	test("marks refusals so the client drops the refused edit", () => {
+		ok(
+			new RejectedUpdateError("Document is too large").reason.startsWith(
+				REJECTED_UPDATE_REASON_PREFIX,
+			),
+		);
+	});
+
+	test("lets updates that add nothing through when the document is over a limit", () => {
+		const document = new Y.Doc();
+		document.getText(DOCUMENT_CONTENT_KEY).insert(0, "x".repeat(2 * MAX_EDITABLE_FILE_BYTES + 1));
+		// Deleting text from a document over the text cap.
+		reserveUpdate(document, new Uint8Array(1), { structs: 2, insertedCharacters: 0 });
+		throws(
+			() => reserveUpdate(document, new Uint8Array(1), { structs: 2, insertedCharacters: 1 }),
+			RejectedUpdateError,
+		);
+		const full = new Y.Doc();
+		reserveUpdate(full, new Uint8Array(1), {
+			structs: MAX_DOCUMENT_STRUCTS,
+			insertedCharacters: 0,
+		});
+		// The client's half of the handshake, or a delete that splits nothing.
+		reserveUpdate(full, new Uint8Array(1), { structs: 0, insertedCharacters: 0 });
+		throws(
+			() => reserveUpdate(full, new Uint8Array(1), { structs: 1, insertedCharacters: 0 }),
 			RejectedUpdateError,
 		);
 	});

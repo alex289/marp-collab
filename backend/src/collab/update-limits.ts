@@ -1,6 +1,9 @@
 import * as decoding from "lib0/decoding";
 import * as Y from "yjs";
-import { DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
+import {
+	DOCUMENT_CONTENT_KEY,
+	REJECTED_UPDATE_REASON_PREFIX,
+} from "../../../shared/collaboration.ts";
 import { MAX_EDITABLE_FILE_BYTES } from "../projects/content-limits.ts";
 
 // Hocuspocus message types and y-protocols sync steps that carry a Yjs update.
@@ -38,7 +41,8 @@ export class RejectedUpdateError extends Error {
 
 	constructor(reason: string) {
 		super(reason);
-		this.reason = reason;
+		// The client recognizes the prefix, drops the refused edit and reloads the document.
+		this.reason = REJECTED_UPDATE_REASON_PREFIX + reason;
 	}
 }
 
@@ -214,19 +218,23 @@ const reservations = new WeakMap<Uint8Array, { document: Y.Doc; summary: UpdateS
  */
 export function reserveUpdate(document: Y.Doc, message: Uint8Array, summary: UpdateSummary): void {
 	const pending = reserved.get(document) ?? { structs: 0, insertedCharacters: 0 };
+	// Updates that add nothing (the client's half of the handshake, already applied deletes) always
+	// pass, so a document that is already over a limit still opens and can shrink.
 	const length =
 		document.getText(DOCUMENT_CONTENT_KEY).length +
 		pending.insertedCharacters +
 		summary.insertedCharacters;
 	if (
-		length > 2 * MAX_EDITABLE_FILE_BYTES ||
-		(length > MAX_EDITABLE_FILE_BYTES && summary.insertedCharacters > SMALL_INSERT_CHARACTERS)
+		summary.insertedCharacters > 0 &&
+		(length > 2 * MAX_EDITABLE_FILE_BYTES ||
+			(length > MAX_EDITABLE_FILE_BYTES && summary.insertedCharacters > SMALL_INSERT_CHARACTERS))
 	) {
 		throw new RejectedUpdateError("Document is too large");
 	}
 	if (
-		countStructs(document) + pending.structs + summary.structs > MAX_DOCUMENT_STRUCTS ||
-		pendingBytes(document) > MAX_PENDING_BYTES
+		summary.structs > 0 &&
+		(countStructs(document) + pending.structs + summary.structs > MAX_DOCUMENT_STRUCTS ||
+			pendingBytes(document) > MAX_PENDING_BYTES)
 	) {
 		throw new RejectedUpdateError("Document has too much edit history");
 	}
