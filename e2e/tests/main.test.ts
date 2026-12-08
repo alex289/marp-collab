@@ -1803,9 +1803,16 @@ test.describe("Editor: outline panel", () => {
 		const slideTestUser = overview.getByRole("img", { name: "Presenter: Test User" });
 		const slideBob = overview.getByRole("img", { name: "Presenter: Bob" });
 		await expect(slideTestUser).toBeVisible();
+		// Matches the 1x1 data-URI avatar fixture configured in e2e/global-setup.ts.
 		await expect(slideTestUser).toHaveClass(/has-image/);
 		await expect(slideBob).toBeVisible();
 		await expect(overview.locator(".thumb-presenter")).toHaveCount(2);
+		await expect(
+			overview.getByRole("button", { name: "Jump to slide 2", exact: true }),
+		).toHaveAttribute("aria-describedby", "thumb-presenter-1");
+		await expect(
+			overview.getByRole("button", { name: "Jump to slide 3", exact: true }),
+		).not.toHaveAttribute("aria-describedby");
 
 		await slideBob.hover();
 		await expect(page.getByText("Presenter: Bob", { exact: true })).toBeVisible();
@@ -1814,6 +1821,76 @@ test.describe("Editor: outline panel", () => {
 			overview.getByRole("button", { name: "Jump to slide 2", exact: true }),
 		).toHaveAttribute("aria-current", "true");
 		await expect(page.getByText("Presenter: Bob", { exact: true })).toBeHidden();
+	});
+
+	test("updates slide presenter badges when collaborators load late and falls back on broken avatars", async ({
+		page,
+	}) => {
+		const validAvatar = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+		const brokenAvatar = "https://invalid.example/broken-avatar.png";
+		let releaseCollaborators!: () => void;
+		const collaboratorsGate = new Promise<void>((resolve) => {
+			releaseCollaborators = resolve;
+		});
+
+		await page.route(brokenAvatar, (route) => route.abort("failed"));
+		await page.route("**/api/v1/projects/*/collaborators", async (route) => {
+			if (route.request().method() !== "GET") {
+				await route.continue();
+				return;
+			}
+			await collaboratorsGate;
+			await route.fulfill({
+				json: {
+					owner: { userId: "owner-1", userName: "Test User", userImage: validAvatar },
+					collaborators: [
+						{
+							projectId: "proj-1",
+							userId: "user-2",
+							readOnly: false,
+							sharedAt: new Date().toISOString(),
+							userName: "Bob",
+							userImage: validAvatar,
+						},
+						{
+							projectId: "proj-1",
+							userId: "user-3",
+							readOnly: false,
+							sharedAt: new Date().toISOString(),
+							userName: "Carol",
+							userImage: brokenAvatar,
+						},
+					],
+				},
+			});
+		});
+
+		await page.reload();
+		await waitForSidebar(page);
+		const editor = page.locator(".cm-content");
+		await expect(editor).toBeVisible({ timeout: 10_000 });
+		await editor.fill(
+			"<!-- presenter: Bob -->\n\n# First\n\n---\n\n<!-- presenter: Carol -->\n\n# Second",
+		);
+
+		await page
+			.getByRole("button", { name: /^Slides \(/ })
+			.first()
+			.click();
+		const overview = page.frameLocator('iframe[title="Slide overview"]');
+		const slideBob = overview.getByRole("img", { name: "Presenter: Bob" });
+		const slideCarol = overview.getByRole("img", { name: "Presenter: Carol" });
+
+		// Before collaborators resolve, Bob renders initials without an avatar image.
+		await expect(slideBob).toBeVisible();
+		await expect(slideBob).not.toHaveClass(/has-image/);
+		await expect(slideCarol).toBeVisible();
+
+		// Release /collaborators without editing the deck to exercise overview-set-presenters.
+		releaseCollaborators();
+		await expect(slideBob).toHaveClass(/has-image/, { timeout: 5_000 });
+		await expect(slideCarol).not.toHaveClass(/has-image/);
+		await expect(slideCarol.locator("img")).toHaveCount(0);
 	});
 });
 

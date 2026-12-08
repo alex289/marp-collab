@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Marp } from "@marp-team/marp-core";
+import { expandMarkdownIncludes } from "../../../shared/markdown-include.ts";
+import { SourceMappedMarp } from "./marp.ts";
 import { parseMarkdownOutline } from "./outline.ts";
 
 test("extracts headings and skips fenced code and closed YAML front matter", () => {
@@ -106,6 +107,54 @@ test("ignores presenter comments in code and non-divider hyphens in fallback par
 	]);
 });
 
+test("splits slides on dividers directly after lists, blockquotes, and tables and ignores indented code comments", () => {
+	const markdown = [
+		"    <!-- presenter: IndentedCode -->",
+		"\t<!-- presenter: TabCode -->",
+		"",
+		"<!-- presenter: Alice -->",
+		"- one",
+		"- two",
+		"---",
+		"# After list",
+		"",
+		"<!-- presenter: Bob -->",
+		"> quote",
+		"---",
+		"# After quote",
+		"",
+		"<!-- presenter: Carol -->",
+		"| a | b |",
+		"| - | - |",
+		"| 1 | 2 |",
+		"---",
+		"# After table",
+		"",
+		"---",
+		"- item",
+		"    <!-- presenter: ListPresenter -->",
+		"",
+		"# In list slide",
+	].join("\n");
+
+	const expected = [
+		{ level: 1, text: "After list", line: 8, presenter: "Bob" },
+		{ level: 1, text: "After quote", line: 13, presenter: "Carol" },
+		{ level: 1, text: "After table", line: 20, presenter: null },
+		{ level: 1, text: "In list slide", line: 26, presenter: "ListPresenter" },
+	];
+
+	assert.deepEqual(parseMarkdownOutline(markdown), expected);
+	const rendered = new SourceMappedMarp().renderWithSourceMap(markdown);
+	assert.deepEqual(
+		parseMarkdownOutline(markdown, {
+			startLines: rendered.slideSource.startLines,
+			comments: rendered.comments,
+		}),
+		expected,
+	);
+});
+
 test("keeps headings visible while an HTML comment is still unclosed", () => {
 	const markdown = [
 		"<!-- presenter: Alice -->",
@@ -142,27 +191,56 @@ test("uses Marp slide boundaries for headingDivider decks when slideContext is p
 		"## Part 2",
 	].join("\n");
 
-	class TestMarp extends Marp {
-		renderSlideContext(source: string) {
-			const rendered = this.render(source);
-			const slides = (this.lastSlideTokens ?? []) as Array<
-				Array<{ type: string; map: [number, number] | null }>
-			>;
-			return {
-				startLines: slides.map(
-					(slide) => slide.find((token) => token.type === "marpit_slide_open")?.map?.[0] ?? 0,
-				),
-				comments: rendered.comments,
-			};
-		}
-	}
+	const rendered = new SourceMappedMarp().renderWithSourceMap(markdown);
 
-	const slideContext = new TestMarp().renderSlideContext(markdown);
+	assert.deepEqual(
+		parseMarkdownOutline(markdown, {
+			startLines: rendered.slideSource.startLines,
+			comments: rendered.comments,
+		}),
+		[
+			{ level: 1, text: "Title", line: 6, presenter: "Alice" },
+			{ level: 2, text: "Part 1", line: 9, presenter: "Bob" },
+			{ level: 3, text: "Detail", line: 12, presenter: "Bob" },
+			{ level: 2, text: "Part 2", line: 14, presenter: null },
+		],
+	);
+});
 
-	assert.deepEqual(parseMarkdownOutline(markdown, slideContext), [
-		{ level: 1, text: "Title", line: 6, presenter: "Alice" },
-		{ level: 2, text: "Part 1", line: 9, presenter: "Bob" },
-		{ level: 3, text: "Detail", line: 12, presenter: "Bob" },
-		{ level: 2, text: "Part 2", line: 14, presenter: null },
-	]);
+test("maps expanded @include slides back to source outline headings via sourceLines", async () => {
+	const mainMarkdown = [
+		"<!-- presenter: Alice -->",
+		"# Intro",
+		"",
+		"<!-- @include: part.md -->",
+		"",
+		"# After include",
+		"<!-- presenter: Bob -->",
+	].join("\n");
+
+	let sourceLines: number[] = [];
+	const expanded = await expandMarkdownIncludes(
+		mainMarkdown,
+		"presentation.md",
+		(fileId) =>
+			Promise.resolve(
+				fileId === "part.md" ? "# Included slide 1\n\n---\n\nIncluded slide 2" : undefined,
+			),
+		(lines) => {
+			sourceLines = lines;
+		},
+	);
+	const rendered = new SourceMappedMarp().renderWithSourceMap(expanded);
+
+	assert.deepEqual(
+		parseMarkdownOutline(mainMarkdown, {
+			startLines: rendered.slideSource.startLines,
+			comments: rendered.comments,
+			sourceLines,
+		}),
+		[
+			{ level: 1, text: "Intro", line: 2, presenter: "Alice" },
+			{ level: 1, text: "After include", line: 6, presenter: "Bob" },
+		],
+	);
 });

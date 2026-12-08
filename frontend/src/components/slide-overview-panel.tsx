@@ -11,7 +11,6 @@ import type { SlideChecks, SlideDisplay } from "@/lib/marp";
 import {
 	parseSlidePresenterComments,
 	resolvePresenterBadge,
-	resolveSafePresenterImageUrl,
 	type PresenterUser,
 } from "@/lib/presenter-comments";
 import {
@@ -91,13 +90,34 @@ const staticSrcDoc = `<!doctype html>
         post({ type: 'overview-presenter-leave' });
       }
 
+      function showPresenterTooltip(index) {
+        var badge = presenterBadges[index];
+        if (!badge || dragging) return;
+        var rect = badge.getBoundingClientRect();
+        hoveredPresenter = index;
+        post({
+          type: 'overview-presenter-hover',
+          index: index,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        });
+      }
+
       function createPresenterBadge(index, presenter) {
         var badge = document.createElement('span');
+        badge.id = 'thumb-presenter-' + index;
         badge.className = 'thumb-presenter';
         badge.setAttribute('role', 'img');
         badge.setAttribute('aria-label', 'Presenter: ' + presenter.name);
         badge.setAttribute('data-index', String(index));
         badge.style.backgroundColor = presenter.color;
+
+        var srText = document.createElement('span');
+        srText.className = 'sr-only';
+        srText.textContent = 'Presenter: ' + presenter.name;
+        badge.appendChild(srText);
 
         var initials = document.createElement('span');
         initials.className = 'thumb-presenter-initials';
@@ -125,17 +145,7 @@ const staticSrcDoc = `<!doctype html>
         }
 
         badge.addEventListener('pointerenter', function () {
-          if (dragging) return;
-          var rect = badge.getBoundingClientRect();
-          hoveredPresenter = index;
-          post({
-            type: 'overview-presenter-hover',
-            index: index,
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
-          });
+          showPresenterTooltip(index);
         });
         badge.addEventListener('pointerleave', function () {
           if (hoveredPresenter === index) clearPresenterHover();
@@ -150,14 +160,17 @@ const staticSrcDoc = `<!doctype html>
         metas.forEach(function (meta, index) {
           var existing = meta.querySelector('.thumb-presenter');
           if (existing) existing.remove();
+          var label = labels[index];
           var presenter = presenters && presenters[index];
           if (!presenter) {
             presenterBadges.push(null);
+            if (label) label.removeAttribute('aria-describedby');
             return;
           }
           var badge = createPresenterBadge(index, presenter);
           meta.appendChild(badge);
           presenterBadges.push(badge);
+          if (label) label.setAttribute('aria-describedby', badge.id);
         });
       }
 
@@ -207,6 +220,12 @@ const staticSrcDoc = `<!doctype html>
           label.textContent = String(index + 1);
           label.addEventListener('click', function (e) {
             if (e.detail === 0) activate(index, e.shiftKey);
+          });
+          label.addEventListener('focus', function () {
+            if (label.matches(':focus-visible')) showPresenterTooltip(index);
+          });
+          label.addEventListener('blur', function () {
+            if (hoveredPresenter === index) clearPresenterHover();
           });
           meta.appendChild(label);
           metas.push(meta);
@@ -417,6 +436,7 @@ const staticSrcDoc = `<!doctype html>
       document.addEventListener('lostpointercapture', cancelPointer);
       document.addEventListener('pointerleave', clearPresenterHover);
       window.addEventListener('scroll', clearPresenterHover, { passive: true });
+      window.addEventListener('resize', clearPresenterHover);
       window.addEventListener('blur', function () {
         clearDrag();
         clearPresenterHover();
@@ -531,14 +551,7 @@ export const SlideOverviewPanel = ({
 			rendered
 				? rendered.comments.map((comments) => {
 						const presenter = parseSlidePresenterComments(comments).presenter;
-						const badge = resolvePresenterBadge(presenter, presenterUsers);
-						if (!badge) {
-							return null;
-						}
-						return {
-							...badge,
-							image: resolveSafePresenterImageUrl(badge.image, baseUrl),
-						};
+						return resolvePresenterBadge(presenter, presenterUsers, baseUrl);
 					})
 				: [],
 		[rendered, presenterUsers, baseUrl],
@@ -933,6 +946,17 @@ export const SlideOverviewPanel = ({
         box-shadow: 0 0 0 1px ${badgeRing};
       }
       .thumb-presenter-initials { pointer-events: none; }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
       .thumb-presenter-image {
         position: absolute;
         inset: 0;
@@ -957,6 +981,7 @@ export const SlideOverviewPanel = ({
       }
       .thumb-label.is-active { color: ${accent}; font-weight: 600; }
       body.can-reorder .thumb-label { cursor: grab; touch-action: none; }
+      body.can-reorder .thumb-presenter { cursor: grab; }
       body.is-dragging, body.is-dragging .thumb-label, body.is-dragging .thumb-presenter { cursor: grabbing; }
     `,
 		});
@@ -1053,7 +1078,12 @@ export const SlideOverviewPanel = ({
 							}}
 						>
 							{currentPresenterTooltip ? (
-								<TooltipContent anchor={presenterTooltipAnchor} side="right" sideOffset={6}>
+								<TooltipContent
+									anchor={presenterTooltipAnchor}
+									side="bottom"
+									align="start"
+									sideOffset={6}
+								>
 									Presenter: {currentPresenterTooltip.name}
 								</TooltipContent>
 							) : null}

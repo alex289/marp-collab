@@ -13,11 +13,18 @@ export type OutlineSlideContext = {
 	startLines: readonly number[];
 	/** Per-slide HTML comments, as reported by Marp. */
 	comments: readonly (readonly string[])[];
+	/**
+	 * Optional map from 0-based expanded line index to 1-based source line number
+	 * (for decks expanded with `<!-- @include: ... -->`).
+	 */
+	sourceLines?: readonly number[];
 };
 
 const thematicBreak = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const setextH2Underline = /^ {0,3}-+[ \t]*$/;
 const atxHeading = /^\s{0,3}(#{1,6})\s+(.*)$/;
+const nonParagraphLine = /^(?:\s{0,3}(?:#{1,6}(?:\s|$)|>|(?:[-*+]|[0-9]{1,9}[.)])(?:\s|$))|\s*\|)/;
+const indentedCodeLine = /^(?: {4}|\t)/;
 
 function findFrontMatterEnd(lines: readonly { text: string }[]): number {
 	if (lines[0]?.text.trim() !== "---") {
@@ -148,7 +155,30 @@ function resolveFallbackSlidePresenters(
 	contentStartLine: number,
 	fencedLines: ReadonlySet<number>,
 ): { startLines: number[]; presenters: Array<string | null> } {
-	const maskedLines = lines.map((entry, index) => (fencedLines.has(index) ? "" : entry.text));
+	const indentedCodeLines = new Set<number>();
+	for (let index = contentStartLine; index < lines.length; index += 1) {
+		if (fencedLines.has(index) || !indentedCodeLine.test(lines[index].text)) {
+			continue;
+		}
+		if (index === contentStartLine) {
+			indentedCodeLines.add(index);
+			continue;
+		}
+		const previous = lines[index - 1].text;
+		if (
+			previous.trim().length === 0 ||
+			fencedLines.has(index - 1) ||
+			indentedCodeLines.has(index - 1) ||
+			atxHeading.test(previous) ||
+			thematicBreak.test(previous)
+		) {
+			indentedCodeLines.add(index);
+		}
+	}
+
+	const maskedLines = lines.map((entry, index) =>
+		fencedLines.has(index) || indentedCodeLines.has(index) ? "" : entry.text,
+	);
 	const comments = scanClosedComments(maskedLines, contentStartLine);
 	const commentLines = new Set<number>();
 	for (const comment of comments) {
@@ -161,7 +191,7 @@ function resolveFallbackSlidePresenters(
 	const dividerLines = new Set<number>();
 
 	for (let index = contentStartLine; index < lines.length; index += 1) {
-		if (fencedLines.has(index) || commentLines.has(index)) {
+		if (fencedLines.has(index) || indentedCodeLines.has(index) || commentLines.has(index)) {
 			continue;
 		}
 		const line = lines[index].text;
@@ -173,9 +203,10 @@ function resolveFallbackSlidePresenters(
 			const previousIsParagraph =
 				previous.trim().length > 0 &&
 				!fencedLines.has(index - 1) &&
+				!indentedCodeLines.has(index - 1) &&
 				!commentLines.has(index - 1) &&
 				!dividerLines.has(index - 1) &&
-				!atxHeading.test(previous);
+				!nonParagraphLine.test(previous);
 			if (previousIsParagraph) {
 				continue;
 			}
@@ -247,18 +278,37 @@ export function parseMarkdownOutline(
 		return [];
 	}
 
-	const slideData =
-		slideContext && slideContext.startLines.length > 0
-			? {
-					startLines: slideContext.startLines,
-					presenters: slideContext.startLines.map(
-						(_, index) => parseSlidePresenterComments(slideContext.comments[index] ?? []).presenter,
-					),
+	if (slideContext && slideContext.startLines.length > 0) {
+		const presenters = slideContext.startLines.map(
+			(_, index) => parseSlidePresenterComments(slideContext.comments[index] ?? []).presenter,
+		);
+		let sourceToExpanded: Map<number, number> | null = null;
+		if (slideContext.sourceLines && slideContext.sourceLines.length > 0) {
+			sourceToExpanded = new Map();
+			for (let index = 0; index < slideContext.sourceLines.length; index += 1) {
+				const sourceLine = slideContext.sourceLines[index];
+				if (!sourceToExpanded.has(sourceLine)) {
+					sourceToExpanded.set(sourceLine, index);
 				}
-			: resolveFallbackSlidePresenters(lines, contentStartLine, fencedLines);
+			}
+		}
+
+		return headings.map((heading) => {
+			const lineIndex = sourceToExpanded ? sourceToExpanded.get(heading.line) : heading.line - 1;
+			if (lineIndex === undefined) {
+				return { ...heading, presenter: null };
+			}
+			return {
+				...heading,
+				presenter: presenters[findSlideIndex(slideContext.startLines, lineIndex)] ?? null,
+			};
+		});
+	}
+
+	const fallback = resolveFallbackSlidePresenters(lines, contentStartLine, fencedLines);
 
 	return headings.map((heading) => ({
 		...heading,
-		presenter: slideData.presenters[findSlideIndex(slideData.startLines, heading.line - 1)] ?? null,
+		presenter: fallback.presenters[findSlideIndex(fallback.startLines, heading.line - 1)] ?? null,
 	}));
 }

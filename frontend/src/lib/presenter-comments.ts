@@ -8,7 +8,6 @@ type SlidePresenterComments = {
 export type PresenterUser = {
 	name: string;
 	image: string | null;
-	color?: string;
 };
 
 export type PresenterBadge = {
@@ -27,6 +26,19 @@ const USER_COLOR_PALETTE = [
 	"#ca8a04",
 ] as const;
 
+/** Darker Tailwind 700 tones so white initials pass WCAG AA (>= 4.5:1) contrast. */
+const PRESENTER_BADGE_PALETTE = [
+	"#c2410c",
+	"#15803d",
+	"#0369a1",
+	"#be123c",
+	"#0e7490",
+	"#a16207",
+] as const;
+
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const pictographicPattern = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+
 function hashString(value: string): number {
 	let hash = 0;
 	for (let index = 0; index < value.length; index += 1) {
@@ -40,19 +52,45 @@ export function getUserColor(seed: string): string {
 	return USER_COLOR_PALETTE[hashString(seed) % USER_COLOR_PALETTE.length] ?? "#0ea5e9";
 }
 
+export function getPresenterBadgeColor(name: string): string {
+	const normalized = name.trim().toLowerCase();
+	return (
+		PRESENTER_BADGE_PALETTE[hashString(normalized) % PRESENTER_BADGE_PALETTE.length] ?? "#0369a1"
+	);
+}
+
+function firstGrapheme(value: string): string {
+	for (const { segment } of graphemeSegmenter.segment(value)) {
+		return segment;
+	}
+	return "";
+}
+
+function singleInitial(word: string): string {
+	const grapheme = firstGrapheme(word);
+	if (!grapheme) {
+		return "";
+	}
+	if (pictographicPattern.test(grapheme)) {
+		return grapheme;
+	}
+	// Take the first grapheme after uppercasing so ligatures like ß -> SS stay a single letter.
+	return firstGrapheme(grapheme.toUpperCase());
+}
+
 export function getPresenterInitials(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean);
 	if (parts.length === 0) {
 		return "";
 	}
 
-	const first = Array.from(parts[0])[0] ?? "";
-	if (parts.length === 1) {
-		return first.toUpperCase();
+	const first = singleInitial(parts[0]);
+	if (parts.length === 1 || pictographicPattern.test(first)) {
+		return first;
 	}
 
-	const last = Array.from(parts.at(-1) ?? "")[0] ?? "";
-	return `${first}${last}`.toUpperCase();
+	const last = singleInitial(parts.at(-1) ?? "");
+	return pictographicPattern.test(last) ? first : `${first}${last}`;
 }
 
 /**
@@ -132,26 +170,20 @@ export function findPresenterImage(
 export function resolvePresenterBadge(
 	presenter: string | null,
 	users: readonly PresenterUser[],
+	baseUrl?: string,
 ): PresenterBadge | null {
 	const name = presenter?.trim();
 	if (!name) {
 		return null;
 	}
 
-	const matches = users.filter(
-		(user) => user.name.localeCompare(name, undefined, { sensitivity: "base" }) === 0,
-	);
-	const image = matches.find((user) => user.image)?.image ?? null;
-	const matchedColor = matches.find(
-		(user) => user.color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(user.color),
-	)?.color;
-	const color = matchedColor ?? getUserColor(name.toLowerCase());
+	const rawImage = findPresenterImage(name, users);
 
 	return {
 		name,
 		initials: getPresenterInitials(name),
-		image,
-		color,
+		image: resolveSafePresenterImageUrl(rawImage, baseUrl),
+		color: getPresenterBadgeColor(name),
 	};
 }
 

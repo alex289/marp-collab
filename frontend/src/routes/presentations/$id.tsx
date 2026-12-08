@@ -33,7 +33,6 @@ import type { TextSearchMatch } from "@/lib/text-search";
 import { OutlinePanel } from "@/components/outline-panel";
 import { SlideOverviewPanel } from "@/components/slide-overview-panel";
 import { parseMarkdownOutline } from "@/lib/outline";
-import { getUserColor } from "@/lib/presenter-comments";
 import { countMarpSlides, getLineForSlideIndex, getSlideIndexForLine } from "@/lib/slide-count";
 import {
 	getEditableSlideDeck,
@@ -318,26 +317,16 @@ function PresentationWorkspace({ id }: { id: string }) {
 		const otherUsers = selectedFile ? (presenceByFileId.get(selectedFile.id) ?? []) : [];
 
 		return [
-			{ name: presenceUser.userName, image: presenceUser.image, color: presenceUser.color },
-			...otherUsers.map((user) => ({ name: user.name, image: user.image, color: user.color })),
-			...(projectOwner
-				? [
-						{
-							name: projectOwner.userName,
-							image: projectOwner.userImage,
-							color: getUserColor(projectOwner.userId),
-						},
-					]
-				: []),
+			{ name: presenceUser.userName, image: presenceUser.image },
+			...otherUsers.map((user) => ({ name: user.name, image: user.image })),
+			...(projectOwner ? [{ name: projectOwner.userName, image: projectOwner.userImage }] : []),
 			...(storedCollaborators ?? []).map((user) => ({
 				name: user.userName,
 				image: user.userImage,
-				color: getUserColor(user.userId),
 			})),
 		];
 	}, [
 		presenceByFileId,
-		presenceUser.color,
 		presenceUser.image,
 		presenceUser.userName,
 		projectOwner,
@@ -561,10 +550,16 @@ function PresentationWorkspace({ id }: { id: string }) {
 	});
 	const outlineSlideContext = useMemo(
 		() =>
-			!hasIncludes && isEditingPreviewFile && "slideSource" in slides
-				? { startLines: slides.slideSource.startLines, comments: slides.comments }
+			isEditingPreviewFile &&
+			"slideSource" in slides &&
+			(!hasIncludes || included.sourceLinesInSync)
+				? {
+						startLines: slides.slideSource.startLines,
+						comments: slides.comments,
+						sourceLines: hasIncludes ? included.sourceLines : undefined,
+					}
 				: undefined,
-		[hasIncludes, isEditingPreviewFile, slides],
+		[hasIncludes, included.sourceLines, included.sourceLinesInSync, isEditingPreviewFile, slides],
 	);
 	const outlineItems = useMemo(
 		() => parseMarkdownOutline(markdown, outlineSlideContext),

@@ -39,7 +39,7 @@ export type SlideChecks = {
 
 type SlideRender = ReturnType<Marp["render"]> & SlideChecks & { slideSource: SlideSource };
 
-class SourceMappedMarp extends Marp {
+export class SourceMappedMarp extends Marp {
 	tailwindEnabled = false;
 
 	renderWithSourceMap(markdown: string): SlideRender {
