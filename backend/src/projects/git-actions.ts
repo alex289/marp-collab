@@ -29,6 +29,7 @@ import {
 	resolveProjectGitSettings,
 	type ProjectGitSettings,
 } from "./git-sync.ts";
+import { defaultGitCommitMessage } from "./git-tasks.ts";
 import { beginProjectRepositoryOperation, beginProjectSync } from "./project-operations.ts";
 
 class ProjectDeletedError extends Error {}
@@ -94,10 +95,12 @@ export function classifyGitError(error: unknown): ProjectGitFailure | null {
 }
 
 /** Deleting a project holds its Git lock, so a deletion has finished if the project is gone now. */
-function assertProjectExists(projectId: string): void {
-	if (!getProjectById(projectId)) {
+function requireExistingProject(projectId: string) {
+	const project = getProjectById(projectId);
+	if (!project) {
 		throw new ProjectDeletedError("Project not found");
 	}
+	return project;
 }
 
 function assertWriteAccess(projectId: string, userId: string): void {
@@ -124,7 +127,7 @@ async function withProjectRepository<T>(projectId: string, run: () => Promise<T>
 		throw new ProjectGitBusyError("This project is already syncing");
 	}
 	try {
-		assertProjectExists(projectId);
+		requireExistingProject(projectId);
 		return await run();
 	} finally {
 		release();
@@ -166,7 +169,7 @@ async function withProjectSyncLock<T>(projectId: string, run: () => Promise<T>):
 		throw new ProjectGitBusyError("This project is already syncing");
 	}
 	try {
-		assertProjectExists(projectId);
+		requireExistingProject(projectId);
 		await sync.writesDrained;
 		return await run();
 	} finally {
@@ -201,15 +204,17 @@ export async function syncProjectWithGit(
 			// closing everyone's documents.
 			assertWriteAccess(projectId, userId);
 			await assertGitConfigured(projectId);
+			const project = requireExistingProject(projectId);
+			const message = action.message ?? defaultGitCommitMessage(project.name);
 			await flushAndCloseProjectDocuments(projectId);
 			return action.type === "pull"
 				? pullProjectFromGit({
 						projectId,
 						author,
 						resolutions: action.resolutions,
-						message: action.message,
+						message,
 					})
-				: pushProjectToGit({ projectId, author, message: action.message });
+				: pushProjectToGit({ projectId, author, message });
 		}),
 	);
 }
