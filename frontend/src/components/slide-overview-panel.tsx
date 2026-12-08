@@ -6,7 +6,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LayoutGrid } from "lucide-react";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent } from "@/components/ui/tooltip";
 import type { SlideChecks, SlideDisplay } from "@/lib/marp";
+import {
+	parseSlidePresenterComments,
+	resolvePresenterBadge,
+	type PresenterUser,
+} from "@/lib/presenter-comments";
 import {
 	editSlideDeck,
 	getEditableSlideDeck,
@@ -24,6 +30,7 @@ type SlideOverviewPanelProps = {
 	markdown: string;
 	slides: SlideDisplay;
 	deckFileId: string | null;
+	presenterUsers?: readonly PresenterUser[];
 	/** Null when another file is open. */
 	activeLine: number | null;
 	canEdit: boolean;
@@ -56,8 +63,11 @@ const staticSrcDoc = `<!doctype html>
       var activeIndex = -1;
       var selected = null;
       var slides = [];
+      var metas = [];
       var labels = [];
+      var presenterBadges = [];
       var sectionHeaders = [];
+      var hoveredPresenter = -1;
       var pressIndex = -1;
       var pointerId = null;
       var pressTarget = null;
@@ -74,7 +84,97 @@ const staticSrcDoc = `<!doctype html>
         post({ type: selected ? 'overview-slide-select' : 'overview-slide-click', index: index, range: range });
       }
 
-      function build(html, sections) {
+      function clearPresenterHover() {
+        if (hoveredPresenter === -1) return;
+        hoveredPresenter = -1;
+        post({ type: 'overview-presenter-leave' });
+      }
+
+      function showPresenterTooltip(index) {
+        var badge = presenterBadges[index];
+        if (!badge || dragging) return;
+        var rect = badge.getBoundingClientRect();
+        hoveredPresenter = index;
+        post({
+          type: 'overview-presenter-hover',
+          index: index,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        });
+      }
+
+      function createPresenterBadge(index, presenter) {
+        var badge = document.createElement('span');
+        badge.id = 'thumb-presenter-' + index;
+        badge.className = 'thumb-presenter';
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', 'Presenter: ' + presenter.name);
+        badge.setAttribute('data-index', String(index));
+        badge.style.backgroundColor = presenter.color;
+
+        var srText = document.createElement('span');
+        srText.className = 'sr-only';
+        srText.textContent = 'Presenter: ' + presenter.name;
+        badge.appendChild(srText);
+
+        var initials = document.createElement('span');
+        initials.className = 'thumb-presenter-initials';
+        initials.setAttribute('aria-hidden', 'true');
+        initials.textContent = presenter.initials;
+        badge.appendChild(initials);
+
+        if (presenter.image) {
+          var img = document.createElement('img');
+          img.className = 'thumb-presenter-image';
+          img.alt = '';
+          img.referrerPolicy = 'no-referrer';
+          img.draggable = false;
+          img.addEventListener('load', function () {
+            badge.classList.add('has-image');
+          });
+          img.addEventListener('error', function () {
+            img.remove();
+          });
+          img.src = presenter.image;
+          if (img.complete && img.naturalWidth > 0) {
+            badge.classList.add('has-image');
+          }
+          badge.appendChild(img);
+        }
+
+        badge.addEventListener('pointerenter', function () {
+          showPresenterTooltip(index);
+        });
+        badge.addEventListener('pointerleave', function () {
+          if (hoveredPresenter === index) clearPresenterHover();
+        });
+
+        return badge;
+      }
+
+      function paintPresenters(presenters) {
+        clearPresenterHover();
+        presenterBadges = [];
+        metas.forEach(function (meta, index) {
+          var existing = meta.querySelector('.thumb-presenter');
+          if (existing) existing.remove();
+          var label = labels[index];
+          var presenter = presenters && presenters[index];
+          if (!presenter) {
+            presenterBadges.push(null);
+            if (label) label.removeAttribute('aria-describedby');
+            return;
+          }
+          var badge = createPresenterBadge(index, presenter);
+          meta.appendChild(badge);
+          presenterBadges.push(badge);
+          if (label) label.setAttribute('aria-describedby', badge.id);
+        });
+      }
+
+      function build(html, sections, presenters) {
         var stage = document.getElementById('stage');
         stage.innerHTML = html;
 
@@ -82,7 +182,9 @@ const staticSrcDoc = `<!doctype html>
         grid.classList.add('thumb-grid');
 
         slides = Array.from(grid.querySelectorAll(':scope > svg[data-marpit-svg], :scope > section'));
+        metas = [];
         labels = [];
+        presenterBadges = [];
         sectionHeaders = [];
 
         slides.forEach(function (slide, index) {
@@ -108,6 +210,8 @@ const staticSrcDoc = `<!doctype html>
           slide.addEventListener('click', function (event) { event.preventDefault(); });
           slide.classList.add('thumb-slide');
           slide.setAttribute('data-index', String(index));
+          var meta = document.createElement('div');
+          meta.className = 'thumb-meta';
           var label = document.createElement('button');
           label.type = 'button';
           label.className = 'thumb-label';
@@ -117,9 +221,18 @@ const staticSrcDoc = `<!doctype html>
           label.addEventListener('click', function (e) {
             if (e.detail === 0) activate(index, e.shiftKey);
           });
+          label.addEventListener('focus', function () {
+            if (label.matches(':focus-visible')) showPresenterTooltip(index);
+          });
+          label.addEventListener('blur', function () {
+            if (hoveredPresenter === index) clearPresenterHover();
+          });
+          meta.appendChild(label);
+          metas.push(meta);
           labels.push(label);
-          grid.insertBefore(label, slide);
+          grid.insertBefore(meta, slide);
         });
+        paintPresenters(presenters);
       }
 
       function paintActive() {
@@ -167,7 +280,12 @@ const staticSrcDoc = `<!doctype html>
       function elementWithIndex(node) {
         while (node && node !== document.body) {
           var index = node.getAttribute && node.getAttribute('data-index');
-          if (index !== null && (slides[index] === node || labels[index] === node)) return node;
+          if (
+            index !== null &&
+            (slides[index] === node || labels[index] === node || presenterBadges[index] === node)
+          ) {
+            return node;
+          }
           node = node.parentNode;
         }
         return null;
@@ -229,6 +347,9 @@ const staticSrcDoc = `<!doctype html>
           slide.classList.remove('drop-before', 'drop-after', 'is-dragged');
           slide.style.removeProperty('--drag-offset');
         });
+        metas.forEach(function (meta) {
+          meta.classList.remove('is-dragged-meta');
+        });
         labels.forEach(function (label) {
           label.classList.remove('is-dragged-label');
         });
@@ -243,6 +364,7 @@ const staticSrcDoc = `<!doctype html>
       }
 
       document.addEventListener('pointerdown', function (e) {
+        clearPresenterHover();
         if (!e.isPrimary || e.button !== 0 || pointerId !== null) return;
 
         var element = elementWithIndex(e.target);
@@ -271,6 +393,7 @@ const staticSrcDoc = `<!doctype html>
             dragging = true;
             document.body.classList.add('is-dragging');
             slides[pressIndex].classList.add('is-dragged');
+            metas[pressIndex].classList.add('is-dragged-meta');
             labels[pressIndex].classList.add('is-dragged-label');
           }
 
@@ -311,7 +434,13 @@ const staticSrcDoc = `<!doctype html>
 
       document.addEventListener('pointercancel', cancelPointer);
       document.addEventListener('lostpointercapture', cancelPointer);
-      window.addEventListener('blur', clearDrag);
+      document.addEventListener('pointerleave', clearPresenterHover);
+      window.addEventListener('scroll', clearPresenterHover, { passive: true });
+      window.addEventListener('resize', clearPresenterHover);
+      window.addEventListener('blur', function () {
+        clearDrag();
+        clearPresenterHover();
+      });
 
       // Native image dragging would intercept the slide reorder gesture.
       document.addEventListener('dragstart', function (e) {
@@ -342,16 +471,22 @@ const staticSrcDoc = `<!doctype html>
         if (!e.data) return;
 
         if (e.data.type === 'overview-update') {
-          clearDrag();
           revision = e.data.revision;
+          clearDrag();
+          clearPresenterHover();
           canReorder = e.data.canReorder;
           activeIndex = e.data.activeIndex;
           selected = e.data.selected;
           document.getElementById('overview-styles').textContent = e.data.css;
           document.body.classList.toggle('can-reorder', canReorder);
-          build(e.data.html, e.data.sections);
+          build(e.data.html, e.data.sections, e.data.presenters);
           paintActive();
           revealActive();
+          return;
+        }
+
+        if (e.data.type === 'overview-set-presenters' && e.data.revision === revision) {
+          paintPresenters(e.data.presenters);
           return;
         }
 
@@ -379,6 +514,7 @@ export const SlideOverviewPanel = ({
 	markdown,
 	slides,
 	deckFileId,
+	presenterUsers = [],
 	activeLine,
 	canEdit,
 	editHint,
@@ -388,6 +524,7 @@ export const SlideOverviewPanel = ({
 	const { resolvedTheme } = useTheme();
 	const iframeRef = useRef<HTMLIFrameElement>(null);
 	const revision = useRef(0);
+	const lastSentPresentersKey = useRef("");
 	const [selection, setSelection] = useState<{
 		key: string;
 		indices: number[];
@@ -396,9 +533,30 @@ export const SlideOverviewPanel = ({
 	const [thumbnailMenu, setThumbnailMenu] = useState<(ThumbnailMenu & { key: string }) | null>(
 		null,
 	);
+	const [presenterTooltip, setPresenterTooltip] = useState<{
+		key: string;
+		index: number;
+		name: string;
+		x: number;
+		y: number;
+		width: number;
+		height: number;
+	} | null>(null);
 
 	const isMarkdown = deckFileId !== null;
 	const rendered = "slideSource" in slides ? slides : null;
+	const baseUrl = typeof window === "undefined" ? undefined : window.location.href;
+	const slidePresenters = useMemo(
+		() =>
+			rendered
+				? rendered.comments.map((comments) => {
+						const presenter = parseSlidePresenterComments(comments).presenter;
+						return resolvePresenterBadge(presenter, presenterUsers, baseUrl);
+					})
+				: [],
+		[rendered, presenterUsers, baseUrl],
+	);
+	const slidePresentersKey = useMemo(() => JSON.stringify(slidePresenters), [slidePresenters]);
 
 	const deck = useMemo(
 		() => rendered && getEditableSlideDeck(markdown, rendered.slideSource),
@@ -433,6 +591,29 @@ export const SlideOverviewPanel = ({
 	if (thumbnailMenu && !currentThumbnailMenu) {
 		setThumbnailMenu(null);
 	}
+	const currentPresenterTooltip =
+		presenterTooltip &&
+		!currentThumbnailMenu?.open &&
+		presenterTooltip.key ===
+			`${deckFileId}:${presenterTooltip.index}:${slidePresenters[presenterTooltip.index]?.name ?? ""}`
+			? presenterTooltip
+			: null;
+	if (presenterTooltip && !currentPresenterTooltip) {
+		setPresenterTooltip(null);
+	}
+	const presenterTooltipAnchor = useMemo(
+		() =>
+			currentPresenterTooltip && {
+				getBoundingClientRect: () =>
+					new DOMRect(
+						currentPresenterTooltip.x,
+						currentPresenterTooltip.y,
+						currentPresenterTooltip.width,
+						currentPresenterTooltip.height,
+					),
+			},
+		[currentPresenterTooltip],
+	);
 
 	function changeSelection(indices: number[] | null, anchor: number | null = null) {
 		setSelection(indices && { key: slideKey(indices), indices, anchor });
@@ -457,10 +638,20 @@ export const SlideOverviewPanel = ({
 		}
 	}
 
-	const frameState = useRef({ activeIndex, selected });
+	const frameState = useRef({
+		activeIndex,
+		selected,
+		presenters: slidePresenters,
+		presentersKey: slidePresentersKey,
+	});
 	useEffect(() => {
-		frameState.current = { activeIndex, selected };
-	}, [activeIndex, selected]);
+		frameState.current = {
+			activeIndex,
+			selected,
+			presenters: slidePresenters,
+			presentersKey: slidePresentersKey,
+		};
+	}, [activeIndex, selected, slidePresenters, slidePresentersKey]);
 
 	const { port, load, connect } = useSlideFrameBridge((event) => {
 		const payload = event.data;
@@ -469,6 +660,11 @@ export const SlideOverviewPanel = ({
 		}
 
 		if (dispatchSlideFrameKey(payload)) {
+			return;
+		}
+
+		if (payload.type === "overview-presenter-leave") {
+			setPresenterTooltip(null);
 			return;
 		}
 
@@ -488,7 +684,42 @@ export const SlideOverviewPanel = ({
 			return;
 		}
 
+		if (payload.type === "overview-presenter-hover") {
+			const frame = iframeRef.current;
+			const presenter = slidePresenters[index];
+			const { left, top, width, height } = payload;
+			if (
+				!frame ||
+				!presenter ||
+				!Number.isFinite(left) ||
+				!Number.isFinite(top) ||
+				!Number.isFinite(width) ||
+				!Number.isFinite(height) ||
+				width <= 0 ||
+				height <= 0 ||
+				left + width < 0 ||
+				top + height < 0 ||
+				left > frame.clientWidth ||
+				top > frame.clientHeight
+			) {
+				setPresenterTooltip(null);
+				return;
+			}
+			const rect = frame.getBoundingClientRect();
+			setPresenterTooltip({
+				key: `${deckFileId}:${index}:${presenter.name}`,
+				index,
+				name: presenter.name,
+				x: rect.left + left,
+				y: rect.top + top,
+				width,
+				height,
+			});
+			return;
+		}
+
 		if (payload.type === "overview-slide-contextmenu") {
+			setPresenterTooltip(null);
 			const frame = iframeRef.current;
 			const { x, y } = payload;
 			if (
@@ -574,11 +805,21 @@ export const SlideOverviewPanel = ({
 		const liftShadow = isDark ? "0 10px 24px rgb(0 0 0 / 0.7)" : "0 10px 24px rgb(0 0 0 / 0.35)";
 		const accent = isDark ? "oklch(0.72 0.15 250)" : "oklch(0.52 0.18 255)";
 		const muted = isDark ? "oklch(0.65 0 0)" : "oklch(0.45 0 0)";
+		const badgeRing = isDark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.12)";
+		const {
+			activeIndex: frameActiveIndex,
+			selected: frameSelected,
+			presenters,
+			presentersKey,
+		} = frameState.current;
+		lastSentPresentersKey.current = presentersKey;
 
 		port.current.postMessage({
 			type: "overview-update",
 			revision: ++revision.current,
-			...frameState.current,
+			activeIndex: frameActiveIndex,
+			selected: frameSelected,
+			presenters,
 			canReorder: editable,
 			sections: Object.fromEntries(
 				sections.filter(({ name }) => name).map((section) => [section.start, section]),
@@ -644,9 +885,9 @@ export const SlideOverviewPanel = ({
         outline-color: ${accent};
         box-shadow: ${liftShadow};
       }
-      body.is-dragging .thumb-label { opacity: 0.45; }
+      body.is-dragging .thumb-meta { opacity: 0.45; }
+      body.is-dragging .thumb-meta.is-dragged-meta { opacity: 1; }
       body.is-dragging .thumb-label.is-dragged-label {
-        opacity: 1;
         color: ${accent};
         font-weight: 600;
       }
@@ -670,8 +911,15 @@ export const SlideOverviewPanel = ({
         font-weight: 650;
         overflow-wrap: anywhere;
       }
-      .thumb-label {
+      .thumb-meta {
         grid-column: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+      }
+      .thumb-label {
         display: grid;
         place-items: center;
         min-height: 24px;
@@ -681,6 +929,44 @@ export const SlideOverviewPanel = ({
         font-size: 10px;
         font-variant-numeric: tabular-nums;
       }
+      .thumb-presenter {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 9999px;
+        overflow: hidden;
+        color: #fff;
+        font-size: 9px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        cursor: pointer;
+        box-shadow: 0 0 0 1px ${badgeRing};
+      }
+      .thumb-presenter-initials { pointer-events: none; }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .thumb-presenter-image {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .thumb-presenter.has-image .thumb-presenter-image { opacity: 1; }
       .thumb-label[aria-pressed] {
         border: 1px solid color-mix(in srgb, ${muted} 50%, transparent);
       }
@@ -695,10 +981,23 @@ export const SlideOverviewPanel = ({
       }
       .thumb-label.is-active { color: ${accent}; font-weight: 600; }
       body.can-reorder .thumb-label { cursor: grab; touch-action: none; }
-      body.is-dragging, body.is-dragging .thumb-label { cursor: grabbing; }
+      body.can-reorder .thumb-presenter { cursor: grab; }
+      body.is-dragging, body.is-dragging .thumb-label, body.is-dragging .thumb-presenter { cursor: grabbing; }
     `,
 		});
 	}, [load, rendered, resolvedTheme, editable, sections, port]);
+
+	useEffect(() => {
+		if (!load || !rendered || lastSentPresentersKey.current === slidePresentersKey) {
+			return;
+		}
+		lastSentPresentersKey.current = slidePresentersKey;
+		port.current?.postMessage({
+			type: "overview-set-presenters",
+			revision: revision.current,
+			presenters: frameState.current.presenters,
+		});
+	}, [load, rendered, slidePresentersKey, port]);
 
 	useEffect(() => {
 		if (!load) {
@@ -769,6 +1068,26 @@ export const SlideOverviewPanel = ({
 							sandbox="allow-scripts"
 							onLoad={connect}
 						/>
+						<Tooltip
+							open={currentPresenterTooltip !== null}
+							disableHoverablePopup
+							onOpenChange={(open) => {
+								if (!open) {
+									setPresenterTooltip(null);
+								}
+							}}
+						>
+							{currentPresenterTooltip ? (
+								<TooltipContent
+									anchor={presenterTooltipAnchor}
+									side="bottom"
+									align="start"
+									sideOffset={6}
+								>
+									Presenter: {currentPresenterTooltip.name}
+								</TooltipContent>
+							) : null}
+						</Tooltip>
 						<p className="shrink-0 px-2 pt-2 text-xs text-center text-muted-foreground">
 							{!canEdit
 								? editHint

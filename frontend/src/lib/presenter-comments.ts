@@ -10,6 +10,89 @@ export type PresenterUser = {
 	image: string | null;
 };
 
+export type PresenterBadge = {
+	name: string;
+	initials: string;
+	image: string | null;
+	color: string;
+};
+
+const USER_COLOR_PALETTE = [
+	"#f97316",
+	"#16a34a",
+	"#0ea5e9",
+	"#e11d48",
+	"#0891b2",
+	"#ca8a04",
+] as const;
+
+/** Darker Tailwind 700 tones so white initials pass WCAG AA (>= 4.5:1) contrast. */
+const PRESENTER_BADGE_PALETTE = [
+	"#c2410c",
+	"#15803d",
+	"#0369a1",
+	"#be123c",
+	"#0e7490",
+	"#a16207",
+] as const;
+
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const pictographicPattern = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+
+function hashString(value: string): number {
+	let hash = 0;
+	for (let index = 0; index < value.length; index += 1) {
+		hash = (hash << 5) - hash + value.charCodeAt(index);
+		hash |= 0;
+	}
+	return Math.abs(hash);
+}
+
+export function getUserColor(seed: string): string {
+	return USER_COLOR_PALETTE[hashString(seed) % USER_COLOR_PALETTE.length] ?? "#0ea5e9";
+}
+
+export function getPresenterBadgeColor(name: string): string {
+	const normalized = name.trim().toLowerCase();
+	return (
+		PRESENTER_BADGE_PALETTE[hashString(normalized) % PRESENTER_BADGE_PALETTE.length] ?? "#0369a1"
+	);
+}
+
+function firstGrapheme(value: string): string {
+	for (const { segment } of graphemeSegmenter.segment(value)) {
+		return segment;
+	}
+	return "";
+}
+
+function singleInitial(word: string): string {
+	const grapheme = firstGrapheme(word);
+	if (!grapheme) {
+		return "";
+	}
+	if (pictographicPattern.test(grapheme)) {
+		return grapheme;
+	}
+	// Take the first grapheme after uppercasing so ligatures like ß -> SS stay a single letter.
+	return firstGrapheme(grapheme.toUpperCase());
+}
+
+export function getPresenterInitials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean);
+	if (parts.length === 0) {
+		return "";
+	}
+
+	const first = singleInitial(parts[0]);
+	if (parts.length === 1 || pictographicPattern.test(first)) {
+		return first;
+	}
+
+	const last = singleInitial(parts.at(-1) ?? "");
+	return pictographicPattern.test(last) ? first : `${first}${last}`;
+}
+
 /**
  * Only the first line of a demo marker is shown to the audience. Any remaining
  * lines in that comment stay in the speaker notes.
@@ -82,4 +165,45 @@ export function findPresenterImage(
 				user.image && user.name.localeCompare(presenter, undefined, { sensitivity: "base" }) === 0,
 		)?.image ?? null
 	);
+}
+
+export function resolvePresenterBadge(
+	presenter: string | null,
+	users: readonly PresenterUser[],
+	baseUrl?: string,
+): PresenterBadge | null {
+	const name = presenter?.trim();
+	if (!name) {
+		return null;
+	}
+
+	const rawImage = findPresenterImage(name, users);
+
+	return {
+		name,
+		initials: getPresenterInitials(name),
+		image: resolveSafePresenterImageUrl(rawImage, baseUrl),
+		color: getPresenterBadgeColor(name),
+	};
+}
+
+export function resolveSafePresenterImageUrl(
+	image: string | null,
+	baseUrl?: string,
+): string | null {
+	const trimmed = image?.trim();
+	if (!trimmed) {
+		return null;
+	}
+
+	if (/^data:image\//i.test(trimmed)) {
+		return trimmed;
+	}
+
+	try {
+		const resolved = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
+		return resolved.protocol === "https:" || resolved.protocol === "http:" ? resolved.href : null;
+	} catch {
+		return null;
+	}
 }

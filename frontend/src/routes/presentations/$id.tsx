@@ -475,7 +475,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const isPresentation = search.mode === "present" || search.mode === "viewer";
 	const isViewer = search.mode === "viewer";
 	const autoFullscreen = search.fullscreen === true;
-	const outlineItems = useMemo(() => parseMarkdownOutline(markdown), [markdown]);
 	// Editing another file, such as the theme, must not move the preview.
 	const isEditingPreviewFile =
 		isMarkdownDeckFile(selectedFile) && selectedFile.id === previewFile?.id;
@@ -549,6 +548,23 @@ function PresentationWorkspace({ id }: { id: string }) {
 		markdown: renderedMarkdown,
 		deckFileId: previewFile?.id ?? null,
 	});
+	const outlineSlideContext = useMemo(
+		() =>
+			isEditingPreviewFile &&
+			"slideSource" in slides &&
+			(!hasIncludes || included.sourceLinesInSync)
+				? {
+						startLines: slides.slideSource.startLines,
+						comments: slides.comments,
+						sourceLines: hasIncludes ? included.sourceLines : undefined,
+					}
+				: undefined,
+		[hasIncludes, included.sourceLines, included.sourceLinesInSync, isEditingPreviewFile, slides],
+	);
+	const outlineItems = useMemo(
+		() => parseMarkdownOutline(markdown, outlineSlideContext),
+		[markdown, outlineSlideContext],
+	);
 
 	const currentTheme = useMemo(() => getMarkdownTheme(markdown) ?? "default", [markdown]);
 	const themeText = isMarkdownDeckFile(selectedFile) && !collab.readOnly ? syncedYText : null;
@@ -1500,6 +1516,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 						<OutlinePanel
 							items={outlineItems}
 							isMarkdown={isMarkdownDeckFile(selectedFile)}
+							presenterUsers={presenterUsers}
 							onSelectLine={(line) => editorPaneRef.current?.jumpToLine(line)}
 						/>
 					}
@@ -1508,6 +1525,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 							markdown={renderedMarkdown}
 							slides={slides}
 							deckFileId={previewFile?.id ?? null}
+							presenterUsers={presenterUsers}
 							activeLine={isEditingPreviewFile ? expandedLine || cursorLine : null}
 							canEdit={canEditSlides}
 							editHint={slideEditHint}

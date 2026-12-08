@@ -1,6 +1,6 @@
 # Slide overview
 
-Open **Slides** in the workspace sidebar. Click a thumbnail or press Enter on its number to jump to the slide in the editor. Drag a thumbnail to reorder it. Right-click a thumbnail or press Shift+F10 on its number to open its actions. The panel header has **Add slide**, which adds a slide after the active one, and **Select slides**.
+Open **Slides** in the workspace sidebar. Click a thumbnail or press Enter on its number to jump to the slide in the editor. Slides with a `<!-- presenter: Name -->` comment show a presenter avatar or initials badge beneath their slide number (and next to their headings in **Outline**); hover a badge to see the presenter's full name. Drag a thumbnail to reorder it. Right-click a thumbnail or press Shift+F10 on its number to open its actions. The panel header has **Add slide**, which adds a slide after the active one, and **Select slides**.
 
 Choose **Select slides** to select several thumbnails. Shift-click selects a range, and clicking a section name selects its slides. While you select, the panel header shows the count with buttons to move the selection up or down or delete it. Drag a selected thumbnail to move the selection together, or right-click a selected thumbnail for the same actions. Undo in the editor reverses the whole action.
 
