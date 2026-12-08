@@ -7,6 +7,11 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { FileSidebar } from "@/components/file-sidebar";
 import { ProjectGitControls } from "@/components/project-git-setting";
 import {
+	GIT_SYNC_TOAST_ID,
+	stepGitSyncNotification,
+	type GitSyncNotificationState,
+} from "@/lib/git-sync-notification";
+import {
 	useCollabDocument,
 	usePresenceUser,
 	useProjectPresence,
@@ -333,26 +338,44 @@ function PresentationWorkspace({ id }: { id: string }) {
 		selectedFile,
 		storedCollaborators,
 	]);
+	const collabDocumentName =
+		selectedFile?.type === "markdown" ? (selectedFile.documentName ?? null) : null;
+	const hasCollabDocument = Boolean(collabDocumentName);
 	const collab = useCollabDocument(
-		selectedFile?.type === "markdown" ? (selectedFile.documentName ?? null) : null,
+		collabDocumentName,
 		session?.user ?? null,
 		presenceUser,
 		collabRevision,
 	);
-	const wasGitSyncingRef = useRef(false);
+	const [localGitSyncActive, setLocalGitSyncActive] = useState(false);
+	const gitSyncNotificationRef = useRef<GitSyncNotificationState>("idle");
 	useEffect(() => {
-		if (collab.status === "syncing") {
-			if (!wasGitSyncingRef.current) {
-				wasGitSyncingRef.current = true;
-				toast.info("This project is syncing with Git. Reconnecting once it's done…");
+		const next = stepGitSyncNotification(gitSyncNotificationRef.current, {
+			localSyncActive: localGitSyncActive,
+			status: collab.status,
+			hasDocument: hasCollabDocument,
+		});
+		gitSyncNotificationRef.current = next.state;
+		if (next.toast === "syncing") {
+			toast.info("This project is syncing with Git. Reconnecting once it's done…", {
+				id: GIT_SYNC_TOAST_ID,
+			});
+		} else if (next.toast === "reconnected") {
+			toast.success("Git sync finished. You're reconnected.", {
+				id: GIT_SYNC_TOAST_ID,
+			});
+		} else if (next.toast === "dismiss") {
+			toast.dismiss(GIT_SYNC_TOAST_ID);
+		}
+	}, [collab.status, hasCollabDocument, localGitSyncActive]);
+	useEffect(
+		() => () => {
+			if (gitSyncNotificationRef.current === "remote-syncing") {
+				toast.dismiss(GIT_SYNC_TOAST_ID);
 			}
-			return;
-		}
-		if (wasGitSyncingRef.current && collab.status === "connected") {
-			wasGitSyncingRef.current = false;
-			toast.success("Git sync finished. You're reconnected.");
-		}
-	}, [collab.status]);
+		},
+		[],
+	);
 	const [previewFile, setPreviewFile] = useState<DeckFile | null>(null);
 	const [sidebarOpen, setSidebarOpen] = useState(true);
 	const [sidebarWidth, setSidebarWidth] = useState(
@@ -1465,6 +1488,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 							projectId={id}
 							canWrite={!readOnly}
 							onSynced={() => void projectFiles.reload()}
+							onSyncStateChange={setLocalGitSyncActive}
 						/>
 						<PresenceAvatars
 							awareness={projectPresenceAwareness}
