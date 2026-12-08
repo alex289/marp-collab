@@ -979,6 +979,18 @@ test("pulls from and pushes to the project's Git repository with a commit messag
 	ok(!(await call("push_to_git", { projectId: "training" })).isError);
 	equal(run(remote, "log", "-1", "--format=%s"), "Add pulled deck");
 
+	ok(
+		!(
+			await call("create_presentation", {
+				projectId: "training",
+				fileId: "default-message.md",
+				content: "# Default commit message",
+			})
+		).isError,
+	);
+	ok(!(await call("push_to_git", { projectId: "training" })).isError);
+	equal(run(remote, "log", "-1", "--format=%s"), "Sync project files: Training");
+
 	for (const message of [
 		"Fix typo\n\nCo-authored-by: Someone <a@example.com>",
 		"Hide\u202etext",

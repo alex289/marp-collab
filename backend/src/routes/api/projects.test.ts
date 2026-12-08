@@ -1,6 +1,7 @@
 import { describe, test, before, after, mock } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Readable } from "node:stream";
@@ -1019,6 +1020,92 @@ describe("projects routes", () => {
 			await gitActions.disconnectProjectGit("upload-proj");
 			collabServer.documents.delete(document.name);
 			document.destroy();
+		}
+	});
+
+	test("includes the presentation name in default Git push and pull commits", async (t) => {
+		const remote = join(tempDir, "commit-message-remote");
+		await mkdir(remote, { recursive: true });
+		const run = (dir: string, ...args: string[]) =>
+			execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+		run(remote, "init", "-b", "main");
+		run(remote, "config", "receive.denyCurrentBranch", "ignore");
+
+		t.mock.method(git, "listServerRefs", () => {
+			try {
+				const oid = run(remote, "rev-parse", "--verify", "--quiet", "refs/heads/main");
+				return Promise.resolve([{ ref: "refs/heads/main", oid }]);
+			} catch {
+				return Promise.resolve([]);
+			}
+		});
+		t.mock.method(git, "fetch", ({ dir }: { dir: string }) => {
+			run(dir, "fetch", remote, "+main:refs/remotes/origin/main");
+			return Promise.resolve();
+		});
+		t.mock.method(git, "push", ({ dir }: { dir: string }) => {
+			run(dir, "push", remote, "main");
+			return Promise.resolve();
+		});
+
+		const created = await app.request("/", {
+			method: "POST",
+			headers: { "content-type": "application/json", "x-test-user-id": "user-1" },
+			body: JSON.stringify({ name: "Roadmap Deck" }),
+		});
+		equal(created.status, 200);
+		const { projectId } = (await created.json()) as { projectId: string };
+
+		try {
+			const configure = await app.request(`/${projectId}/git`, {
+				method: "PUT",
+				headers: { "content-type": "application/json", "x-test-user-id": "user-1" },
+				body: JSON.stringify({
+					remoteUrl: "https://example.com/slides.git",
+					branch: "main",
+					folder: "roadmap",
+				}),
+			});
+			equal(configure.status, 200);
+
+			const push = await app.request(`/${projectId}/git/push`, {
+				method: "POST",
+				headers: { "x-test-user-id": "user-1" },
+			});
+			equal(push.status, 200);
+			equal(run(remote, "log", "-1", "--format=%s"), "Sync project files: Roadmap Deck");
+
+			const rename = await app.request(`/${projectId}`, {
+				method: "PATCH",
+				headers: { "content-type": "application/json", "x-test-user-id": "user-1" },
+				body: JSON.stringify({ name: "Q4 Roadmap" }),
+			});
+			equal(rename.status, 200);
+
+			await files.saveDocumentContent(`project/${projectId}/slides.md`, "# Q4 Roadmap\n");
+			const pull = await app.request(`/${projectId}/git/pull`, {
+				method: "POST",
+				headers: { "x-test-user-id": "user-1" },
+			});
+			equal(pull.status, 200);
+
+			const secondPush = await app.request(`/${projectId}/git/push`, {
+				method: "POST",
+				headers: { "x-test-user-id": "user-1" },
+			});
+			equal(secondPush.status, 200);
+			const secondPushBody = (await secondPush.json()) as {
+				committed: boolean;
+				pushed: boolean;
+			};
+			equal(secondPushBody.committed, false);
+			equal(secondPushBody.pushed, true);
+			equal(run(remote, "log", "-1", "--format=%s"), "Sync project files: Q4 Roadmap");
+		} finally {
+			await app.request(`/${projectId}`, {
+				method: "DELETE",
+				headers: { "x-test-user-id": "user-1" },
+			});
 		}
 	});
 
