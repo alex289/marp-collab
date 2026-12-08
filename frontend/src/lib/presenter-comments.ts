@@ -8,7 +8,52 @@ type SlidePresenterComments = {
 export type PresenterUser = {
 	name: string;
 	image: string | null;
+	color?: string;
 };
+
+export type PresenterBadge = {
+	name: string;
+	initials: string;
+	image: string | null;
+	color: string;
+};
+
+const USER_COLOR_PALETTE = [
+	"#f97316",
+	"#16a34a",
+	"#0ea5e9",
+	"#e11d48",
+	"#0891b2",
+	"#ca8a04",
+] as const;
+
+function hashString(value: string): number {
+	let hash = 0;
+	for (let index = 0; index < value.length; index += 1) {
+		hash = (hash << 5) - hash + value.charCodeAt(index);
+		hash |= 0;
+	}
+	return Math.abs(hash);
+}
+
+export function getUserColor(seed: string): string {
+	return USER_COLOR_PALETTE[hashString(seed) % USER_COLOR_PALETTE.length] ?? "#0ea5e9";
+}
+
+export function getPresenterInitials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean);
+	if (parts.length === 0) {
+		return "";
+	}
+
+	const first = Array.from(parts[0])[0] ?? "";
+	if (parts.length === 1) {
+		return first.toUpperCase();
+	}
+
+	const last = Array.from(parts.at(-1) ?? "")[0] ?? "";
+	return `${first}${last}`.toUpperCase();
+}
 
 /**
  * Only the first line of a demo marker is shown to the audience. Any remaining
@@ -82,4 +127,51 @@ export function findPresenterImage(
 				user.image && user.name.localeCompare(presenter, undefined, { sensitivity: "base" }) === 0,
 		)?.image ?? null
 	);
+}
+
+export function resolvePresenterBadge(
+	presenter: string | null,
+	users: readonly PresenterUser[],
+): PresenterBadge | null {
+	const name = presenter?.trim();
+	if (!name) {
+		return null;
+	}
+
+	const matches = users.filter(
+		(user) => user.name.localeCompare(name, undefined, { sensitivity: "base" }) === 0,
+	);
+	const image = matches.find((user) => user.image)?.image ?? null;
+	const matchedColor = matches.find(
+		(user) => user.color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(user.color),
+	)?.color;
+	const color = matchedColor ?? getUserColor(name.toLowerCase());
+
+	return {
+		name,
+		initials: getPresenterInitials(name),
+		image,
+		color,
+	};
+}
+
+export function resolveSafePresenterImageUrl(
+	image: string | null,
+	baseUrl?: string,
+): string | null {
+	const trimmed = image?.trim();
+	if (!trimmed) {
+		return null;
+	}
+
+	if (/^data:image\//i.test(trimmed)) {
+		return trimmed;
+	}
+
+	try {
+		const resolved = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
+		return resolved.protocol === "https:" || resolved.protocol === "http:" ? resolved.href : null;
+	} catch {
+		return null;
+	}
 }

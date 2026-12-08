@@ -3,7 +3,11 @@ import test from "node:test";
 import {
 	findPresenterImage,
 	getNextPresenterChange,
+	getPresenterInitials,
+	getUserColor,
 	parseSlidePresenterComments,
+	resolvePresenterBadge,
+	resolveSafePresenterImageUrl,
 } from "./presenter-comments.ts";
 
 test("uses an explicit presenter comment as metadata", () => {
@@ -96,4 +100,66 @@ test("finds an image belonging to the named presenter", () => {
 test("returns no presenter image when the user has none or is unknown", () => {
 	assert.equal(findPresenterImage("Alice", [{ name: "Alice", image: null }]), null);
 	assert.equal(findPresenterImage("Alice", [{ name: "Bob", image: "bob.png" }]), null);
+});
+
+test("derives compact initials for presenter badges", () => {
+	assert.equal(getPresenterInitials("Alice"), "A");
+	assert.equal(getPresenterInitials("Test User"), "TU");
+	assert.equal(getPresenterInitials("Jean Luc Picard"), "JP");
+	assert.equal(getPresenterInitials("  alex  "), "A");
+	assert.equal(getPresenterInitials("😀 Alice"), "😀A");
+	assert.equal(getPresenterInitials("   "), "");
+});
+
+test("resolves presenter badge image and color from matching users or deterministically", () => {
+	assert.deepEqual(
+		resolvePresenterBadge("ALICE", [
+			{ name: "Alice", image: null, color: "#16a34a" },
+			{ name: "Alice", image: "https://example.com/alice.png" },
+		]),
+		{
+			name: "ALICE",
+			initials: "A",
+			image: "https://example.com/alice.png",
+			color: "#16a34a",
+		},
+	);
+
+	const lower = resolvePresenterBadge("bob smith", []);
+	const upper = resolvePresenterBadge("Bob Smith", []);
+	assert.ok(lower && upper);
+	assert.equal(lower.initials, "BS");
+	assert.equal(lower.image, null);
+	assert.equal(lower.color, upper.color);
+	assert.equal(lower.color, getUserColor("bob smith"));
+
+	const sanitized = resolvePresenterBadge("Alice", [
+		{ name: "Alice", image: null, color: "red; background: url(evil)" },
+	]);
+	assert.equal(sanitized?.color, getUserColor("alice"));
+
+	assert.equal(resolvePresenterBadge(null, []), null);
+	assert.equal(resolvePresenterBadge("   ", []), null);
+});
+
+test("allows only safe http, https, and data image URLs for presenter avatars", () => {
+	assert.equal(
+		resolveSafePresenterImageUrl("https://example.com/avatar.png"),
+		"https://example.com/avatar.png",
+	);
+	assert.equal(
+		resolveSafePresenterImageUrl("/avatars/alice.png", "https://slides.example/presentations/1"),
+		"https://slides.example/avatars/alice.png",
+	);
+	assert.equal(
+		resolveSafePresenterImageUrl("data:image/png;base64,AAAA"),
+		"data:image/png;base64,AAAA",
+	);
+	assert.equal(
+		resolveSafePresenterImageUrl("javascript:alert(1)", "https://slides.example/"),
+		null,
+	);
+	assert.equal(resolveSafePresenterImageUrl("data:text/html,<script>alert(1)</script>"), null);
+	assert.equal(resolveSafePresenterImageUrl("/relative.png"), null);
+	assert.equal(resolveSafePresenterImageUrl(null), null);
 });

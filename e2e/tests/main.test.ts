@@ -1769,6 +1769,52 @@ test.describe("Editor: outline panel", () => {
 		await expect(page.getByRole("button", { name: "Background" })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Conclusion" })).toBeVisible();
 	});
+
+	test("shows presenter badges and tooltips in outline and slide overview", async ({ page }) => {
+		await waitForSidebar(page);
+		const editor = page.locator(".cm-content");
+		await expect(editor).toBeVisible({ timeout: 10_000 });
+		await editor.fill(
+			"<!-- presenter: Test User -->\n\n# Opening\n\n---\n\n<!-- presenter: Bob -->\n\n# Demo\n\n---\n\n# Closing",
+		);
+
+		await page
+			.getByRole("button", { name: /^Outline/ })
+			.first()
+			.click();
+		const opening = page.getByRole("button", { name: /Opening/ });
+		const demo = page.getByRole("button", { name: /Demo/ });
+		const closing = page.getByRole("button", { name: /Closing/ });
+
+		await expect(opening.getByRole("img", { name: "Presenter: Test User" })).toBeVisible({
+			timeout: 5_000,
+		});
+		const outlineBob = demo.getByRole("img", { name: "Presenter: Bob" });
+		await expect(outlineBob).toBeVisible();
+		await expect(closing.getByRole("img")).toHaveCount(0);
+		await outlineBob.hover();
+		await expect(page.getByText("Presenter: Bob", { exact: true })).toBeVisible();
+
+		await page
+			.getByRole("button", { name: /^Slides \(/ })
+			.first()
+			.click();
+		const overview = page.frameLocator('iframe[title="Slide overview"]');
+		const slideTestUser = overview.getByRole("img", { name: "Presenter: Test User" });
+		const slideBob = overview.getByRole("img", { name: "Presenter: Bob" });
+		await expect(slideTestUser).toBeVisible();
+		await expect(slideTestUser).toHaveClass(/has-image/);
+		await expect(slideBob).toBeVisible();
+		await expect(overview.locator(".thumb-presenter")).toHaveCount(2);
+
+		await slideBob.hover();
+		await expect(page.getByText("Presenter: Bob", { exact: true })).toBeVisible();
+		await slideBob.click();
+		await expect(
+			overview.getByRole("button", { name: "Jump to slide 2", exact: true }),
+		).toHaveAttribute("aria-current", "true");
+		await expect(page.getByText("Presenter: Bob", { exact: true })).toBeHidden();
+	});
 });
 
 test.describe("Editor: search panel", () => {

@@ -1,15 +1,24 @@
 import { ListTree } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { OutlineItem } from "@/lib/outline";
+import { resolvePresenterBadge, type PresenterUser } from "@/lib/presenter-comments";
 import { Button } from "./ui/button";
 
 type OutlinePanelProps = {
 	items: OutlineItem[];
 	isMarkdown: boolean;
+	presenterUsers?: readonly PresenterUser[];
 	onSelectLine: (line: number) => void;
 };
 
-export const OutlinePanel = ({ items, isMarkdown, onSelectLine }: OutlinePanelProps) => {
+export const OutlinePanel = ({
+	items,
+	isMarkdown,
+	presenterUsers = [],
+	onSelectLine,
+}: OutlinePanelProps) => {
 	return (
 		<SidebarGroup className="h-full">
 			<SidebarGroupLabel className="flex items-center gap-2 pb-2 pl-0">
@@ -25,21 +34,50 @@ export const OutlinePanel = ({ items, isMarkdown, onSelectLine }: OutlinePanelPr
 					<p className="px-2 text-xs text-muted-foreground">No headings in this file.</p>
 				) : (
 					<div className="grid min-w-0 gap-1">
-						{items.map((item) => (
-							<Button
-								key={`${item.line}:${item.text}`}
-								type="button"
-								variant="ghost"
-								onClick={() => onSelectLine(item.line)}
-								className="flex min-w-0 justify-start gap-2 px-2 py-1.5 text-xs"
-								style={{
-									paddingLeft: `${1 + (item.level - 1) * 0.75}rem`,
-								}}
-							>
-								<span className="min-w-6 shrink-0 text-muted-foreground">{item.line}</span>
-								<span className="truncate text-foreground">{item.text}</span>
-							</Button>
-						))}
+						{items.map((item) => {
+							const presenter = resolvePresenterBadge(item.presenter, presenterUsers);
+							return (
+								<Button
+									key={`${item.line}:${item.text}`}
+									type="button"
+									variant="ghost"
+									onClick={() => onSelectLine(item.line)}
+									className="flex min-w-0 justify-start gap-2 px-2 py-1.5 text-xs"
+									style={{
+										paddingLeft: `${1 + (item.level - 1) * 0.75}rem`,
+									}}
+								>
+									<span className="min-w-6 shrink-0 text-muted-foreground">{item.line}</span>
+									<span className="min-w-0 flex-1 truncate text-left text-foreground">
+										{item.text}
+									</span>
+									{presenter ? (
+										<Tooltip>
+											<TooltipTrigger
+												render={
+													<Avatar
+														key={presenter.image ?? "fallback"}
+														role="img"
+														aria-label={`Presenter: ${presenter.name}`}
+														className="size-5 shrink-0 ring-1 ring-border/50 after:border-0"
+													>
+														{presenter.image ? <AvatarImage src={presenter.image} alt="" /> : null}
+														<AvatarFallback
+															aria-hidden
+															className="text-[9px] font-semibold text-white"
+															style={{ backgroundColor: presenter.color }}
+														>
+															{presenter.initials}
+														</AvatarFallback>
+													</Avatar>
+												}
+											/>
+											<TooltipContent side="right">Presenter: {presenter.name}</TooltipContent>
+										</Tooltip>
+									) : null}
+								</Button>
+							);
+						})}
 					</div>
 				)}
 			</SidebarGroupContent>
