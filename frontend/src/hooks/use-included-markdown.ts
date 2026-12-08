@@ -6,6 +6,7 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 	const [resolved, setResolved] = useState<{
 		projectId: string;
 		fileId: string | null;
+		sourceMarkdown: string;
 		result: string;
 		sourceLines: number[];
 	} | null>(null);
@@ -28,7 +29,7 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 					},
 				);
 				if (!controller.signal.aborted) {
-					setResolved({ projectId, fileId, result, sourceLines });
+					setResolved({ projectId, fileId, sourceMarkdown: markdown, result, sourceLines });
 				}
 			} catch {
 				if (!controller.signal.aborted) {
@@ -39,6 +40,7 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 							: {
 									projectId,
 									fileId,
+									sourceMarkdown: markdown,
 									sourceLines: [],
 									result: `${markdown}\n\n> ⚠️ **Include error:** Could not load included Markdown. Retrying…`,
 								},
@@ -57,9 +59,12 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 		};
 	}, [markdown, projectId, fileId]);
 	// Keep the last expansion while typing; never reuse another file or project.
-	return hasMarkdownIncludes(markdown) &&
-		resolved?.projectId === projectId &&
-		resolved.fileId === fileId
-		? { markdown: resolved.result, sourceLines: resolved.sourceLines }
-		: { markdown, sourceLines: [] };
+	const hasIncludes = hasMarkdownIncludes(markdown);
+	return hasIncludes && resolved?.projectId === projectId && resolved.fileId === fileId
+		? {
+				markdown: resolved.result,
+				sourceLines: resolved.sourceLines,
+				sourceLinesInSync: resolved.sourceMarkdown === markdown,
+			}
+		: { markdown, sourceLines: [], sourceLinesInSync: !hasIncludes };
 }

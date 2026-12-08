@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { Awareness } from "y-protocols/awareness.js";
 import * as Y from "yjs";
 import { API_URL } from "@/lib/config";
+import { getUserColor } from "@/lib/presenter-comments";
 import type { PresenceUser, SessionUser } from "@/lib/types";
 import {
 	DOCUMENT_CONTENT_KEY,
@@ -34,28 +35,16 @@ const defaultState: CollabState = {
 	documentName: null,
 };
 
-const palette = ["#f97316", "#16a34a", "#0ea5e9", "#e11d48", "#0891b2", "#ca8a04"];
-
-const hashString = (value: string): number => {
-	let hash = 0;
-	for (let index = 0; index < value.length; index += 1) {
-		hash = (hash << 5) - hash + value.charCodeAt(index);
-		hash |= 0;
-	}
-	return Math.abs(hash);
-};
-
 export const usePresenceUser = (sessionUser: SessionUser | null): PresenceUser => {
 	const { id, email, name, image } = sessionUser ?? {};
 	return useMemo(() => {
 		if (!id) {
 			return { userId: "", userName: "", color: "#0ea5e9", image: null };
 		}
-		const seed = id;
 		return {
 			userId: id,
 			userName: name || email || "",
-			color: palette[hashString(seed) % palette.length] ?? "#0ea5e9",
+			color: getUserColor(id),
 			image: image ?? null,
 		};
 	}, [id, email, name, image]);

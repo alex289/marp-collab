@@ -22,7 +22,7 @@
 		"archiver": "^8.0.0",
 		"better-auth": "^1.7.29",
 		"better-sqlite3": "^13.2.0",
-		"hono": "^4.13.23",
+		"hono": "^5.0.0",
 		"isomorphic-git": "^1.44.20",
 		"lib0": "^0.2.119",
 		"node-diff3": "^4.0.0",
