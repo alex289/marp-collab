@@ -101,7 +101,6 @@ describe("presentation sync", () => {
 
 	test("preserves local blanking and demo state when WebSocket disconnects", () => {
 		const fileId = "presentation.md";
-		let presenterClock = createPresentationSyncClock();
 		const presenterSnapshot = baseSnapshot({ slideIndex: 4, blanked: true, demo: true });
 
 		const blankUpdate = createLocalPresentationUpdate({
@@ -109,11 +108,10 @@ describe("presentation sync", () => {
 			userId: "u1",
 			isViewer: false,
 			snapshot: presenterSnapshot,
-			clock: presenterClock,
+			clock: createPresentationSyncClock(),
 			changed: { blanked: true, demo: true },
 			now: 2_000,
 		});
-		presenterClock = blankUpdate.clock;
 
 		// Clean screen receives state over BroadcastChannel.
 		const channelApplied = mergeIncomingChannelMessage(
