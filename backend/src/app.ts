@@ -10,14 +10,24 @@ import { HTTPException } from "hono/http-exception";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { extname } from "node:path";
 import { isDev } from "./helpers/isDev.ts";
+import { authSecretProblem } from "./helpers/auth-secret.ts";
 import type { HonoVariables } from "./types.ts";
 import { WebSocketServer } from "ws";
 import { logger } from "./helpers/logger.ts";
 import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
+import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
+
+const authSecretError = authSecretProblem(process.env.AUTH_SECRET);
+if (authSecretError) {
+	if (!isDev()) {
+		throw new Error(`${authSecretError}. Generate one with: openssl rand -base64 32`);
+	}
+	logger.warn(`${authSecretError}. This is refused outside development.`);
+}
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
@@ -59,6 +69,7 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 	return auth.handler(c.req.raw);
 });
 
+app.use("/api/*", sameOriginMiddleware(process.env.URL ?? "http://localhost:5173"));
 app.use("/api/*", apiAuthMiddleware);
 
 app.route("/api/v1", apiRouter);

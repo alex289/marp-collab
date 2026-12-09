@@ -59,10 +59,10 @@ All settings are configured via environment variables.
 
 #### Basic
 
-| Variable      | Default | Description                                                                                                       |
-| ------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| `URL`         | —       | Public base URL of the app (e.g. `https://example.com`). Used by Better Auth as the trusted origin. **Required.** |
-| `AUTH_SECRET` | —       | Random secret used by Better Auth to sign sessions. **Required.**                                                 |
+| Variable      | Default | Description                                                                                                                                                                                        |
+| ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `URL`         | —       | Public base URL of the app (e.g. `https://example.com`). Used by Better Auth as the trusted origin. **Required.**                                                                                  |
+| `AUTH_SECRET` | —       | Random secret of at least 32 characters (e.g. `openssl rand -base64 32`) used to sign sessions. The server refuses to start with a shorter or placeholder value outside development. **Required.** |
 
 PDF export and MCP slide previews require Gotenberg 9 with Chromium. The Compose files use `gotenberg/gotenberg:9.4.0-chromium`. Update the image tag in your existing Compose file to use the smaller renderer.
 

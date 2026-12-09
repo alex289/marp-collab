@@ -54,6 +54,11 @@ describe("Project Access Middleware", () => {
 					: null,
 			);
 			c.set("session", null);
+			const tokenUserId = c.req.header("x-test-asset-token-user-id");
+			if (tokenUserId) {
+				c.set("assetTokenProjectId", "middleware-project");
+				c.set("assetTokenUserId", tokenUserId);
+			}
 			await next();
 		});
 		app.use("/:projectId/*", middleware.requireProjectAccess);
@@ -70,6 +75,19 @@ describe("Project Access Middleware", () => {
 		db.close();
 		await rm(tempDir, { recursive: true, force: true });
 		delete process.env.DATA_PATH;
+	});
+
+	test("re-checks the asset token user's project access", async () => {
+		const member = await app.request("/middleware-project/files", {
+			headers: { "x-test-asset-token-user-id": "middleware-reader" },
+		});
+		equal(member.status, 200);
+		deepEqual(await member.json(), { isOwner: false, readOnly: true });
+
+		const removed = await app.request("/middleware-project/files", {
+			headers: { "x-test-asset-token-user-id": "middleware-outsider" },
+		});
+		equal(removed.status, 403);
 	});
 
 	test("rejects missing users and project access before handlers", async () => {

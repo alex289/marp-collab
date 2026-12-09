@@ -7,6 +7,8 @@ import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { MCP_SCOPES, mcpResource } from "./mcp/config.ts";
 import { getAuthProviders, loadAuthIpAddressConfig } from "./auth/config.ts";
 
+const allowDynamicClientRegistration = process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true";
+
 export const auth = betterAuth({
 	baseURL: process.env.URL ?? "http://localhost:5173",
 	secret: process.env.AUTH_SECRET,
@@ -51,9 +53,12 @@ export const auth = betterAuth({
 			scopes: MCP_SCOPES,
 			grantTypes: ["authorization_code", "refresh_token"],
 			refreshTokenReuseInterval: 0,
-			allowDynamicClientRegistration: process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true",
-			allowUnauthenticatedClientRegistration:
-				process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true",
+			allowDynamicClientRegistration,
+			allowUnauthenticatedClientRegistration: allowDynamicClientRegistration,
+			// Without this hook every signed-in user could create, list and edit OAuth clients through
+			// /oauth2/create-client and friends, regardless of the registration setting. Clients come
+			// from CIMD, or from registration when an operator enables it.
+			clientPrivileges: ({ action }) => action === "create" && allowDynamicClientRegistration,
 			clientRegistrationDefaultApplicationType: "infer",
 			clientRegistrationDefaultScopes: MCP_SCOPES,
 		}),

@@ -78,13 +78,22 @@ export const collabServer = new Hocuspocus({
 		}
 	},
 	// oxlint-disable-next-line require-await
-	async connected({ socketId, documentName, context, connection }) {
+	async connected({ socketId, documentName, context, connection, connectionConfig }) {
 		registerProjectConnection({
 			socketId,
 			documentName,
 			userId: context.userId,
 			connection: connection.webSocket,
 		});
+		// Access can change while the document loads, before the connection was registered for
+		// revocation above. Re-check it now that later changes will close this connection.
+		const parsed = parseProjectDocumentName(documentName);
+		const authorization = parsed
+			? getProjectAuthorization(parsed.projectId, context.userId, "read")
+			: undefined;
+		if (!authorization?.allowed || (authorization.access.readOnly && !connectionConfig.readOnly)) {
+			connection.webSocket.close();
+		}
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
