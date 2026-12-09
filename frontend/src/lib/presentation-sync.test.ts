@@ -319,6 +319,138 @@ describe("presentation sync", () => {
 		equal(viewerAfterRelease.changed.blanked, true);
 	});
 
+	test("keeps per-field awareness timestamps separate so blanking during a demo never revokes local demo ownership", () => {
+		const fileId = "presentation.md";
+		let presenterSnapshot = baseSnapshot({ demo: true });
+		let presenterClock = createPresentationSyncClock();
+
+		const demoUpdate = createLocalPresentationUpdate({
+			fileId,
+			userId: "u1",
+			isViewer: false,
+			snapshot: presenterSnapshot,
+			clock: presenterClock,
+			changed: { demo: true },
+			now: 1_000,
+		});
+		presenterClock = demoUpdate.clock;
+
+		// Audience receives the demo start over BroadcastChannel, then awareness.
+		let audienceSnapshot = baseSnapshot();
+		let audienceClock = createPresentationSyncClock();
+		const audienceDemoChannel = mergeIncomingChannelMessage(
+			demoUpdate.channelMessage,
+			fileId,
+			audienceSnapshot,
+			audienceClock,
+		);
+		audienceSnapshot = audienceDemoChannel.snapshot;
+		audienceClock = audienceDemoChannel.clock;
+
+		const audienceDemoAwareness = mergeIncomingAwarenessStates(
+			[demoUpdate.awarenessState],
+			fileId,
+			audienceSnapshot,
+			audienceClock,
+			{ connected: true },
+		);
+		audienceSnapshot = audienceDemoAwareness.snapshot;
+		audienceClock = audienceDemoAwareness.clock;
+		equal(audienceClock.demoSource, "channel");
+		equal(audienceClock.demoUpdatedAt, 1_000);
+
+		// Presenter blanks the screen at a later timestamp while the demo stays active.
+		presenterSnapshot = { ...presenterSnapshot, blanked: true };
+		const blankUpdate = createLocalPresentationUpdate({
+			fileId,
+			userId: "u1",
+			isViewer: false,
+			snapshot: presenterSnapshot,
+			clock: presenterClock,
+			changed: { blanked: true },
+			now: 2_000,
+		});
+		presenterClock = blankUpdate.clock;
+		equal(blankUpdate.awarenessState.blankedUpdatedAt, 2_000);
+		equal(blankUpdate.awarenessState.demoUpdatedAt, 1_000);
+		equal(blankUpdate.awarenessState.viewUpdatedAt, 0);
+
+		const audienceBlankChannel = mergeIncomingChannelMessage(
+			blankUpdate.channelMessage,
+			fileId,
+			audienceSnapshot,
+			audienceClock,
+		);
+		audienceSnapshot = audienceBlankChannel.snapshot;
+		audienceClock = audienceBlankChannel.clock;
+
+		const audienceBlankAwareness = mergeIncomingAwarenessStates(
+			[blankUpdate.awarenessState],
+			fileId,
+			audienceSnapshot,
+			audienceClock,
+			{ connected: true },
+		);
+		audienceSnapshot = audienceBlankAwareness.snapshot;
+		audienceClock = audienceBlankAwareness.clock;
+		equal(audienceClock.demoUpdatedAt, 1_000);
+		equal(audienceClock.demoSource, "channel");
+		equal(audienceClock.blankedUpdatedAt, 2_000);
+		equal(audienceClock.blankedSource, "channel");
+
+		// A new window requests a snapshot; audience replies over BroadcastChannel and
+		// presenter also hears that reply without losing demo ownership.
+		const snapshotReply = createSyncSnapshotChannelMessage(
+			fileId,
+			"u1",
+			audienceSnapshot,
+			audienceClock,
+		);
+		equal(snapshotReply?.demoUpdatedAt, 1_000);
+		equal(snapshotReply?.demoOrigin, "local");
+
+		const presenterAfterEcho = mergeIncomingChannelMessage(
+			snapshotReply!,
+			fileId,
+			presenterSnapshot,
+			presenterClock,
+		);
+		equal(presenterAfterEcho.supersededLocalControl, false);
+		equal(presenterAfterEcho.clock.hasLocalDemo, true);
+		equal(presenterAfterEcho.snapshot.demo, true);
+	});
+
+	test("upgrades equal-timestamp awareness provenance to channel when a same-device peer confirms local ownership", () => {
+		const fileId = "presentation.md";
+		const demoUpdate = createLocalPresentationUpdate({
+			fileId,
+			userId: "u1",
+			isViewer: false,
+			snapshot: baseSnapshot({ demo: true }),
+			clock: createPresentationSyncClock(),
+			changed: { demo: true },
+			now: 3_000,
+		});
+
+		// Suppose WebSocket awareness arrived before the BroadcastChannel reply.
+		const viaAwareness = mergeIncomingAwarenessStates(
+			[demoUpdate.awarenessState],
+			fileId,
+			baseSnapshot(),
+			createPresentationSyncClock(),
+			{ connected: true },
+		);
+		equal(viaAwareness.clock.demoSource, "awareness");
+
+		const viaChannel = mergeIncomingChannelMessage(
+			demoUpdate.channelMessage,
+			fileId,
+			viaAwareness.snapshot,
+			viaAwareness.clock,
+		);
+		equal(viaChannel.clock.demoSource, "channel");
+	});
+
 	test("validates sync state and channel messages", () => {
 		const state = parsePresentationSyncState({
 			fileId: "presentation.md",

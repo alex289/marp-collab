@@ -28,6 +28,9 @@ export type PresentationSyncState = {
 	blanked?: boolean;
 	demo?: boolean;
 	updatedAt: number;
+	viewUpdatedAt?: number;
+	blankedUpdatedAt?: number;
+	demoUpdatedAt?: number;
 	userId: string;
 	zoom: number;
 	zoomOriginX: number;
@@ -160,12 +163,31 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		return null;
 	}
 
+	const viewUpdatedAt =
+		payload.viewUpdatedAt === undefined
+			? undefined
+			: parseNonNegativeTimestamp(payload.viewUpdatedAt);
+	const blankedUpdatedAt =
+		payload.blankedUpdatedAt === undefined
+			? undefined
+			: parseNonNegativeTimestamp(payload.blankedUpdatedAt);
+	const demoUpdatedAt =
+		payload.demoUpdatedAt === undefined
+			? undefined
+			: parseNonNegativeTimestamp(payload.demoUpdatedAt);
+	if (viewUpdatedAt === null || blankedUpdatedAt === null || demoUpdatedAt === null) {
+		return null;
+	}
+
 	return {
 		fileId: payload.fileId,
 		slideIndex: Math.max(0, Math.trunc(payload.slideIndex)),
 		blanked: typeof payload.blanked === "boolean" ? payload.blanked : undefined,
 		demo: typeof payload.demo === "boolean" ? payload.demo : undefined,
 		updatedAt: payload.updatedAt,
+		...(viewUpdatedAt !== undefined ? { viewUpdatedAt } : {}),
+		...(blankedUpdatedAt !== undefined ? { blankedUpdatedAt } : {}),
+		...(demoUpdatedAt !== undefined ? { demoUpdatedAt } : {}),
 		userId: payload.userId,
 		zoom: payload.zoom,
 		zoomOriginX: payload.zoomOriginX,
@@ -255,6 +277,9 @@ export function buildAwarenessPresentationState(
 		...(clock.hasLocalBlanking ? { blanked: snapshot.blanked } : {}),
 		...(!isViewer && clock.hasLocalDemo ? { demo: snapshot.demo } : {}),
 		updatedAt,
+		viewUpdatedAt: clock.viewUpdatedAt,
+		...(clock.hasLocalBlanking ? { blankedUpdatedAt: clock.blankedUpdatedAt } : {}),
+		...(!isViewer && clock.hasLocalDemo ? { demoUpdatedAt: clock.demoUpdatedAt } : {}),
 		userId,
 		zoom: snapshot.zoomState.zoom,
 		zoomOriginX: snapshot.zoomState.originX,
@@ -450,6 +475,15 @@ export function mergeIncomingChannelMessage(
 			nextSnapshot.blanked = message.state.blanked;
 			changed.blanked = true;
 		}
+	} else if (
+		message.state.blanked !== undefined &&
+		message.blankedUpdatedAt > 0 &&
+		message.blankedUpdatedAt === clock.blankedUpdatedAt &&
+		message.blankedOrigin === "local" &&
+		clock.blankedSource === "awareness"
+	) {
+		// Same-device provenance beats an earlier awareness delivery of the same update.
+		nextClock.blankedSource = "channel";
 	}
 
 	if (message.state.demo !== undefined && message.demoUpdatedAt > clock.demoUpdatedAt) {
@@ -463,6 +497,15 @@ export function mergeIncomingChannelMessage(
 			nextSnapshot.demo = message.state.demo;
 			changed.demo = true;
 		}
+	} else if (
+		message.state.demo !== undefined &&
+		message.demoUpdatedAt > 0 &&
+		message.demoUpdatedAt === clock.demoUpdatedAt &&
+		message.demoOrigin === "local" &&
+		clock.demoSource === "awareness"
+	) {
+		// Same-device provenance beats an earlier awareness delivery of the same update.
+		nextClock.demoSource = "channel";
 	}
 
 	return {
@@ -537,25 +580,34 @@ export function mergeIncomingAwarenessStates(
 	clock: PresentationSyncClock,
 	options: { connected: boolean },
 ): PresentationMergeResult {
-	let newestView: PresentationSyncState | null = null;
-	let newestBlanked: PresentationSyncState | null = null;
-	let newestDemo: PresentationSyncState | null = null;
+	let newestView: { state: PresentationSyncState; updatedAt: number } | null = null;
+	let newestBlanked: { state: PresentationSyncState; updatedAt: number } | null = null;
+	let newestDemo: { state: PresentationSyncState; updatedAt: number } | null = null;
+	let maxPeerUpdatedAt = 0;
 
 	for (const state of peerStates) {
 		if (state.fileId !== fileId) {
 			continue;
 		}
-		if (!newestView || state.updatedAt > newestView.updatedAt) {
-			newestView = state;
+		maxPeerUpdatedAt = Math.max(maxPeerUpdatedAt, state.updatedAt);
+
+		const stateViewUpdatedAt = state.viewUpdatedAt ?? state.updatedAt;
+		if (!newestView || stateViewUpdatedAt > newestView.updatedAt) {
+			newestView = { state, updatedAt: stateViewUpdatedAt };
 		}
-		if (
-			state.blanked !== undefined &&
-			(!newestBlanked || state.updatedAt > newestBlanked.updatedAt)
-		) {
-			newestBlanked = state;
+
+		if (state.blanked !== undefined) {
+			const stateBlankedUpdatedAt = state.blankedUpdatedAt ?? state.updatedAt;
+			if (!newestBlanked || stateBlankedUpdatedAt > newestBlanked.updatedAt) {
+				newestBlanked = { state, updatedAt: stateBlankedUpdatedAt };
+			}
 		}
-		if (state.demo !== undefined && (!newestDemo || state.updatedAt > newestDemo.updatedAt)) {
-			newestDemo = state;
+
+		if (state.demo !== undefined) {
+			const stateDemoUpdatedAt = state.demoUpdatedAt ?? state.updatedAt;
+			if (!newestDemo || stateDemoUpdatedAt > newestDemo.updatedAt) {
+				newestDemo = { state, updatedAt: stateDemoUpdatedAt };
+			}
 		}
 	}
 
@@ -564,6 +616,7 @@ export function mergeIncomingAwarenessStates(
 		...clock,
 		maxTimestamp: Math.max(
 			clock.maxTimestamp,
+			maxPeerUpdatedAt,
 			newestView?.updatedAt ?? 0,
 			newestBlanked?.updatedAt ?? 0,
 			newestDemo?.updatedAt ?? 0,
@@ -582,15 +635,15 @@ export function mergeIncomingAwarenessStates(
 	if (newestView && newestView.updatedAt > clock.viewUpdatedAt) {
 		nextClock.viewUpdatedAt = newestView.updatedAt;
 
-		if (newestView.slideIndex !== snapshot.slideIndex) {
-			nextSnapshot.slideIndex = newestView.slideIndex;
+		if (newestView.state.slideIndex !== snapshot.slideIndex) {
+			nextSnapshot.slideIndex = newestView.state.slideIndex;
 			changed.slideIndex = true;
 		}
 
 		const nextZoom: PresentationZoomState = {
-			zoom: newestView.zoom,
-			originX: newestView.zoomOriginX,
-			originY: newestView.zoomOriginY,
+			zoom: newestView.state.zoom,
+			originX: newestView.state.zoomOriginX,
+			originY: newestView.state.zoomOriginY,
 		};
 		if (!isSameZoomState(snapshot.zoomState, nextZoom)) {
 			nextSnapshot.zoomState = nextZoom;
@@ -598,9 +651,9 @@ export function mergeIncomingAwarenessStates(
 		}
 
 		const nextLaser: PresentationLaserState = {
-			active: newestView.laserActive,
-			xPercent: newestView.laserXPercent,
-			yPercent: newestView.laserYPercent,
+			active: newestView.state.laserActive,
+			xPercent: newestView.state.laserXPercent,
+			yPercent: newestView.state.laserYPercent,
 		};
 		if (!isSameLaserState(snapshot.laserState, nextLaser)) {
 			nextSnapshot.laserState = nextLaser;
@@ -615,8 +668,8 @@ export function mergeIncomingAwarenessStates(
 			nextClock.hasLocalBlanking = false;
 			supersededLocalControl = true;
 		}
-		if (newestBlanked.blanked !== snapshot.blanked) {
-			nextSnapshot.blanked = newestBlanked.blanked === true;
+		if (newestBlanked.state.blanked !== snapshot.blanked) {
+			nextSnapshot.blanked = newestBlanked.state.blanked === true;
 			changed.blanked = true;
 		}
 	} else if (
@@ -637,8 +690,8 @@ export function mergeIncomingAwarenessStates(
 			nextClock.hasLocalDemo = false;
 			supersededLocalControl = true;
 		}
-		if (newestDemo.demo !== snapshot.demo) {
-			nextSnapshot.demo = newestDemo.demo === true;
+		if (newestDemo.state.demo !== snapshot.demo) {
+			nextSnapshot.demo = newestDemo.state.demo === true;
 			changed.demo = true;
 		}
 	} else if (
