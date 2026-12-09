@@ -101,13 +101,14 @@ export const useCollabDocument = (
 		const retryDocument = () => {
 			clearTimeout(retryTimer);
 			retryTimer = setTimeout(() => {
-				// Only re-attach over an already-open socket (e.g. Git sync close/rejection).
-				// Detaching while disconnected queues a CloseMessage that kills the next reconnect.
+				// A closed socket is already reconnecting.
 				if (websocketProvider.status !== WebSocketStatus.Connected) {
 					return;
 				}
-				provider.detach();
-				provider.attach();
+				// Reconnect the socket instead of detaching and attaching the provider. After the server
+				// closed this document, a detach sends a Close the server queues for the next connection
+				// under this name, which then closes that connection right after it authenticates.
+				websocketProvider.webSocket?.close();
 			}, 1000);
 		};
 
