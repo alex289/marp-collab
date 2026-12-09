@@ -224,12 +224,6 @@ const staticSrcDoc = `<!doctype html>
 
         function apply(index) {
           var next = clamp(index);
-          var zoomReset = next !== active;
-          if (zoomReset) {
-            zoom = 1;
-            zoomOriginX = 50;
-            zoomOriginY = 50;
-          }
           active = next;
           slides.forEach(function (slide, i) {
             if (i === active) {
@@ -244,7 +238,6 @@ const staticSrcDoc = `<!doctype html>
             }
           });
           report();
-          if (zoomReset) reportZoom();
         }
 
         function collectKeyframes(rules, found) {
@@ -414,11 +407,7 @@ const staticSrcDoc = `<!doctype html>
           }
           content.innerHTML = html;
           slides = collectSlides();
-          zoom = 1;
-          zoomOriginX = 50;
-          zoomOriginY = 50;
           apply(desired);
-          reportZoom();
         }
 
         window.addEventListener('resize', function () {
@@ -467,6 +456,7 @@ const staticSrcDoc = `<!doctype html>
         var laserActive = false;
         var laserX = -1;
         var laserY = -1;
+        var lastReportedLaserVisible = false;
         var lastLaserReportTime = 0;
         var laserReportTimer = null;
         var LASER_REPORT_INTERVAL_MS = 50;
@@ -482,6 +472,8 @@ const staticSrcDoc = `<!doctype html>
         function sendLaserReport() {
           if (!port) return;
           var visible = laserActive && laserX >= 0;
+          if (!visible && !lastReportedLaserVisible) return;
+          lastReportedLaserVisible = visible;
           var xPercent = -1;
           var yPercent = -1;
           var slide = slides[active];
@@ -521,14 +513,18 @@ const staticSrcDoc = `<!doctype html>
           laserY = e.clientY;
           laserActive = e.shiftKey;
           updateLaser();
-          reportLaser();
+          if (laserActive || lastReportedLaserVisible) {
+            reportLaser();
+          }
         });
 
         document.addEventListener('mouseleave', function () {
           laserX = -1;
           laserY = -1;
           updateLaser();
-          sendLaserReport();
+          if (lastReportedLaserVisible) {
+            sendLaserReport();
+          }
         });
 
         function handlePortMessage(event) {
@@ -575,7 +571,13 @@ const staticSrcDoc = `<!doctype html>
           if (data.type !== 'presentation-set-slide') {
             return;
           }
-          desired = Number(data.index) || 0;
+          var nextDesired = Number(data.index) || 0;
+          if (nextDesired !== desired) {
+            zoom = 1;
+            zoomOriginX = 50;
+            zoomOriginY = 50;
+          }
+          desired = nextDesired;
           navigate(desired);
         }
 

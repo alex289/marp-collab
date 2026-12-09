@@ -34,7 +34,8 @@ function gitSyncRejection(): Error {
 }
 
 export const collabServer = new Hocuspocus({
-	timeout: 30_000,
+	timeout: 60_000,
+	authenticationTimeout: 30_000,
 	async onAuthenticate({
 		requestHeaders,
 		documentName,
