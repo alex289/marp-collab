@@ -28,6 +28,11 @@ import {
 	isValidProjectFileLocation,
 	openProjectFile,
 } from "../../../projects/storage.ts";
+import {
+	MAX_EDITABLE_FILE_BYTES,
+	MAX_PROJECT_FILE_BYTES,
+} from "../../../projects/content-limits.ts";
+import { assertProjectWriteWithinLimits } from "../../../projects/storage-quota.ts";
 import { toDocumentName } from "../../../../../shared/collaboration.ts";
 import { getCurrentDocumentContent } from "../../../collab/document-content.ts";
 import {
@@ -79,6 +84,7 @@ app.post("/:projectId/files", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
+	await assertProjectWriteWithinLimits(projectId, parseResult.data.name, 0);
 	return c.json({ file: await createEditableProjectFile(projectId, parseResult.data.name) });
 });
 
@@ -91,6 +97,8 @@ app.post("/:projectId/folders", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
+	// Folders are not files, but each one costs an inode; count it against the same limit.
+	await assertProjectWriteWithinLimits(projectId, `${parseResult.data.name}/`, 0);
 	await createProjectFolder(projectId, parseResult.data.name);
 
 	return c.json({ success: true });
@@ -145,6 +153,16 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 	if (!isValidProjectFileLocation(projectId, fileId)) {
 		return c.json({ error: "Invalid upload destination" }, 400);
 	}
+
+	// Editable files become in-memory collaborative documents, so they get a much smaller cap.
+	const maxFileBytes = isEditable ? MAX_EDITABLE_FILE_BYTES : MAX_PROJECT_FILE_BYTES;
+	if (uploadedFile.size > maxFileBytes) {
+		return c.json(
+			{ error: `File is too large (limit: ${Math.floor(maxFileBytes / 1024 / 1024)} MB)` },
+			413,
+		);
+	}
+	await assertProjectWriteWithinLimits(projectId, fileId, uploadedFile.size);
 
 	if (isEditable) {
 		const content = await uploadedFile.text();

@@ -296,6 +296,39 @@ async function resetBranch({ repository: dir, branch, commit }: Repository & { c
 	return undefined;
 }
 
+/**
+ * A fetch stores the received pack before its tree can be checked, and nothing collects garbage
+ * later. When the fetch or the check fails, remove the new packs and restore the remote-tracking
+ * ref, so that repeatedly pulling an oversized branch cannot fill the disk.
+ */
+async function fetchWithinLimits(
+	dir: string,
+	remoteRef: string,
+	sizes: BlobSizes,
+	fetch: () => Promise<unknown>,
+): Promise<void> {
+	const packDir = join(dir, ".git", "objects", "pack");
+	const packsBefore = new Set(await readdir(packDir).catch(() => [] as string[]));
+	const remoteBefore = await git.resolveRef({ fs, dir, ref: remoteRef }).catch(() => undefined);
+	try {
+		await fetch();
+		await assertTreeWithinLimits(dir, remoteRef, sizes);
+	} catch (error) {
+		const packsAfter = await readdir(packDir).catch(() => [] as string[]);
+		await Promise.all(
+			packsAfter
+				.filter((name) => !packsBefore.has(name))
+				.map((name) => rm(join(packDir, name), { force: true })),
+		);
+		if (remoteBefore) {
+			await git.writeRef({ fs, dir, ref: remoteRef, value: remoteBefore, force: true });
+		} else {
+			await git.deleteRef({ fs, dir, ref: remoteRef }).catch(() => undefined);
+		}
+		throw error;
+	}
+}
+
 /** Fetches and merges the remote branch into the repository, leaving the project's files alone. */
 async function pullRemote({
 	author,
@@ -309,18 +342,19 @@ async function pullRemote({
 	let overlapping: string[] = [];
 
 	if (await getRemoteBranch(remote)) {
-		await git.fetch({
-			fs,
-			http,
-			dir,
-			remote: PROJECT_GIT_REMOTE,
-			ref: branch,
-			singleBranch: true,
-			tags: false,
-			...authOptions(credentials),
-		});
 		const sizes: BlobSizes = new Map();
-		await assertTreeWithinLimits(dir, remoteRef, sizes);
+		await fetchWithinLimits(dir, remoteRef, sizes, () =>
+			git.fetch({
+				fs,
+				http,
+				dir,
+				remote: PROJECT_GIT_REMOTE,
+				ref: branch,
+				singleBranch: true,
+				tags: false,
+				...authOptions(credentials),
+			}),
+		);
 
 		const commit = await git.resolveRef({ fs, dir, ref });
 		let checkingOut = false;

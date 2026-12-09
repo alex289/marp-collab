@@ -925,12 +925,15 @@ test("pulls from and pushes to the project's Git repository with a commit messag
 		return Promise.resolve();
 	});
 	const { configureProjectGit, syncProjectWithGit } = await import("../projects/git-actions.ts");
-	await configureProjectGit({
-		projectId: "training",
-		remoteUrl: "https://example.com/slides.git",
-		branch: "main",
-		credentials: {},
-	});
+	await configureProjectGit(
+		{
+			projectId: "training",
+			remoteUrl: "https://example.com/slides.git",
+			branch: "main",
+			credentials: {},
+		},
+		"owner",
+	);
 
 	const listedWithGit = await call("list_projects", {}, readToken);
 	equal(

@@ -44,6 +44,9 @@ export function provisionProjectFromTemplate(
 export function provisionProjectFromZip(
 	project: ProjectToProvision,
 	zipData: Uint8Array,
+	maxTotalBytes?: number,
 ): Promise<string> {
-	return provisionProject(project, (stagingId) => importProjectFromZip(stagingId, zipData));
+	return provisionProject(project, (stagingId) =>
+		importProjectFromZip(stagingId, zipData, maxTotalBytes),
+	);
 }

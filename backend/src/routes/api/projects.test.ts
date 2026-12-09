@@ -1007,12 +1007,15 @@ describe("projects routes", () => {
 			equal((await push()).status, 409);
 			equal(messages.length, 0);
 
-			await gitActions.configureProjectGit({
-				projectId: "upload-proj",
-				remoteUrl: "https://example.com/slides.git",
-				branch: "main",
-				credentials: {},
-			});
+			await gitActions.configureProjectGit(
+				{
+					projectId: "upload-proj",
+					remoteUrl: "https://example.com/slides.git",
+					branch: "main",
+					credentials: {},
+				},
+				"owner",
+			);
 			t.mock.method(git, "listServerRefs", () => Promise.reject(new Error("offline")));
 			ok((await push()).status >= 400);
 			ok(messages.includes("git-sync-finished"));

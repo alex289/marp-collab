@@ -88,3 +88,10 @@ test("merges live active file matches into server project search results", () =>
 	);
 	assert.equal(cleared.totalMatches, 1);
 });
+
+test("replaces every match literally and counts them", async () => {
+	const { replaceTextMatches } = await import("../../../shared/text-search.ts");
+	assert.deepEqual(replaceTextMatches("a+b A+B x", "a+b", "$&!"), { text: "$&! $&! x", count: 2 });
+	assert.deepEqual(replaceTextMatches("a+b A+B", "a+b", "c", true), { text: "c A+B", count: 1 });
+	assert.deepEqual(replaceTextMatches("abc", "", "x"), { text: "abc", count: 0 });
+});

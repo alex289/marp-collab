@@ -103,14 +103,29 @@ function requireExistingProject(projectId: string) {
 	return project;
 }
 
+/**
+ * isomorphic-git writes `name <email>` into the commit header without escaping. Display names are
+ * user-editable, so angle brackets or newlines could forge another author or inject header lines.
+ */
+export function gitAuthor(name: string, email: string): { name: string; email: string } {
+	const clean = (value: string) =>
+		value
+			// oxlint-disable-next-line no-control-regex -- control characters are what this strips.
+			.replace(/[\u0000-\u001f\u007f<>]/g, " ")
+			.replace(/\s+/g, " ")
+			.trim();
+	const safeEmail = clean(email).replace(/\s/g, "");
+	return { name: clean(name) || safeEmail || "Marp Collab", email: safeEmail };
+}
+
 function assertWriteAccess(projectId: string, userId: string): void {
 	if (!getProjectAuthorization(projectId, userId, "write").allowed) {
 		throw new ProjectGitAccessError("You do not have write access to this project");
 	}
 }
 
-async function withGitOperation<T>(run: () => Promise<T>): Promise<T> {
-	const release = beginGitOperation();
+async function withGitOperation<T>(userId: string, run: () => Promise<T>): Promise<T> {
+	const release = beginGitOperation(userId);
 	if (!release) {
 		throw new ProjectGitServerBusyError("Too many Git syncs are running. Try again shortly.");
 	}
@@ -134,8 +149,8 @@ async function withProjectRepository<T>(projectId: string, run: () => Promise<T>
 	}
 }
 
-export function configureProjectGit(settings: ProjectGitSettings) {
-	return withGitOperation(async () => {
+export function configureProjectGit(settings: ProjectGitSettings, userId: string) {
+	return withGitOperation(userId, async () => {
 		const resolved = await withProjectRepository(settings.projectId, () =>
 			resolveProjectGitSettings(settings),
 		);
@@ -197,8 +212,8 @@ export async function syncProjectWithGit(
 	}
 	// Syncing makes every editor reconnect, so do not start one that cannot succeed.
 	await assertGitConfigured(projectId);
-	const author = { name: user.name || user.email, email: user.email };
-	return withGitOperation(() =>
+	const author = gitAuthor(user.name || user.email, user.email);
+	return withGitOperation(userId, () =>
 		withProjectSyncLock(projectId, async () => {
 			// Access or settings may have changed while earlier writes finished; check again before
 			// closing everyone's documents.

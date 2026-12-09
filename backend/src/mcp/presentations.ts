@@ -13,7 +13,12 @@ import {
 	createDocumentContent,
 	documentFileExists,
 	getDocumentContent,
+	getProjectFileSize,
 } from "../projects/storage.ts";
+import {
+	assertProjectStorageAvailable,
+	assertProjectWriteWithinLimits,
+} from "../projects/storage-quota.ts";
 
 export class PresentationToolError extends Error {}
 
@@ -68,6 +73,7 @@ export function writePresentation(
 	return withProjectToolWrite(projectId, userId, async () => {
 		const documentName = toDocumentName(projectId, fileId);
 		if (expectedRevision === undefined) {
+			await assertProjectWriteWithinLimits(projectId, fileId, Buffer.byteLength(content));
 			try {
 				await createDocumentContent(documentName, content);
 			} catch (error) {
@@ -86,6 +92,9 @@ export function writePresentation(
 		} else {
 			if (!(await documentFileExists(documentName))) {
 				throw new PresentationToolError("File not found.");
+			}
+			if (Buffer.byteLength(content) > ((await getProjectFileSize(projectId, fileId)) ?? 0)) {
+				await assertProjectStorageAvailable(projectId);
 			}
 			// Loading through Hocuspocus preserves the persisted CRDT and joins any live editors.
 			const connection = await collabServer.openDirectConnection(documentName, { userId });

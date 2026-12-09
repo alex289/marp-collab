@@ -10,7 +10,8 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { createReadStream, type Stats } from "node:fs";
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { ZipArchive } from "archiver";
@@ -117,6 +118,49 @@ export async function getDeckFiles(projectId: string): Promise<DeckFile[]> {
 			return { id, label: id, type: getFileType(id) ?? ("asset" as const) };
 		})
 		.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export type ProjectContentUsage = {
+	/** Files and folders, which both count toward the project's entry limit. */
+	fileCount: number;
+	/** Includes saved collaboration state, which grows with edit history. */
+	totalBytes: number;
+	/** Size of each existing file by project-relative id. */
+	fileBytes: Map<string, number>;
+};
+
+/** Counts the user-visible files of a project for upload quotas; collaboration state is excluded. */
+export async function getProjectContentUsage(projectId: string): Promise<ProjectContentUsage> {
+	const projectDir = await getProjectDirectory(projectId);
+	const fileBytes = new Map<string, number>();
+	let totalBytes = 0;
+	let folderCount = 0;
+	for await (const dirent of glob("**/*", {
+		cwd: projectDir,
+		withFileTypes: true,
+		exclude: (entry) => entry.name.startsWith("."),
+	})) {
+		if (dirent.isDirectory()) {
+			folderCount++;
+			continue;
+		}
+		if (!dirent.isFile()) {
+			continue;
+		}
+		const fullPath = join(dirent.parentPath, dirent.name);
+		let size = 0;
+		try {
+			size = (await lstat(fullPath)).size;
+		} catch {
+			// The file disappeared while counting.
+		}
+		totalBytes += size;
+		// Saved collaboration state takes disk space but is not a project entry.
+		if (extname(dirent.name).toLowerCase() !== DOCUMENT_STATE_SUFFIX) {
+			fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
+		}
+	}
+	return { fileCount: fileBytes.size + folderCount, totalBytes, fileBytes };
 }
 
 type ZipSourceEntry = {
@@ -413,6 +457,21 @@ export async function saveProjectFile(
 
 	await mkdir(dirname(filePath), { recursive: true });
 	await writeFile(filePath, data, { flag });
+}
+
+export async function saveProjectFileFromStream(
+	projectId: string,
+	fileId: string,
+	source: Readable,
+): Promise<void> {
+	const filePath = resolveProjectFilePath(projectId, fileId);
+	if (!filePath) {
+		source.destroy();
+		throw new Error(`Invalid project file path: ${fileId}`);
+	}
+
+	await mkdir(dirname(filePath), { recursive: true });
+	await pipeline(source, createWriteStream(filePath));
 }
 
 export async function relocateProjectEntry(
