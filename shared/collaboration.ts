@@ -3,6 +3,8 @@ export const DOCUMENT_CONTENT_KEY = "content";
 export const FILES_CHANGED = "files-changed";
 export const GIT_SYNC_FINISHED = "git-sync-finished";
 export const GIT_SYNC_REJECTION_REASON = "Project is syncing with Git";
+/** Starts the close reason when the server refuses an edit. The client must drop its local copy. */
+export const REJECTED_UPDATE_REASON_PREFIX = "Change not saved: ";
 
 type ProjectDocumentIdentity = {
 	projectId: string;

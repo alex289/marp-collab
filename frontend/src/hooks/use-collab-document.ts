@@ -4,6 +4,7 @@ import {
 	HocuspocusProviderWebsocket,
 	WebSocketStatus,
 } from "@hocuspocus/provider";
+import { toast } from "sonner";
 import type { Awareness } from "y-protocols/awareness.js";
 import * as Y from "yjs";
 import { API_URL } from "@/lib/config";
@@ -13,6 +14,7 @@ import {
 	DOCUMENT_CONTENT_KEY,
 	GIT_SYNC_REJECTION_REASON,
 	PROJECT_PRESENCE_DOCUMENT_ID,
+	REJECTED_UPDATE_REASON_PREFIX,
 	toDocumentName,
 } from "../../../shared/collaboration.ts";
 
@@ -85,6 +87,8 @@ export const useCollabDocument = (
 ): CollabState => {
 	const sessionUserId = sessionUser?.id;
 	const [state, setState] = useState<CollabState>(defaultState);
+	// Bumped when the server refuses an edit, to start over from the server's copy.
+	const [refusals, setRefusals] = useState(0);
 
 	useEffect(() => {
 		// The cleanup of the previous document already reset the state.
@@ -97,17 +101,20 @@ export const useCollabDocument = (
 		const undoManager = new Y.UndoManager(yText);
 		const websocketProvider = createCollabWebSocket();
 		let gitSyncing = false;
+		let refused = false;
+		let writable = false;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		const retryDocument = () => {
 			clearTimeout(retryTimer);
 			retryTimer = setTimeout(() => {
-				// Only re-attach over an already-open socket (e.g. Git sync close/rejection).
-				// Detaching while disconnected queues a CloseMessage that kills the next reconnect.
+				// A closed socket is already reconnecting.
 				if (websocketProvider.status !== WebSocketStatus.Connected) {
 					return;
 				}
-				provider.detach();
-				provider.attach();
+				// Reconnect the socket instead of detaching and attaching the provider. After the server
+				// closed this document, a detach sends a Close the server queues for the next connection
+				// under this name, which then closes that connection right after it authenticates.
+				websocketProvider.webSocket?.close();
 			}, 1000);
 		};
 
@@ -125,6 +132,19 @@ export const useCollabDocument = (
 				}));
 			},
 			onClose: ({ event }) => {
+				if (event.reason?.startsWith(REJECTED_UPDATE_REASON_PREFIX)) {
+					// Reconnecting would send the refused edit again. Drop the local copy instead.
+					if (!refused) {
+						refused = true;
+						toast.error("Your recent changes were not saved", {
+							id: "collab-refused",
+							description: event.reason.slice(REJECTED_UPDATE_REASON_PREFIX.length),
+						});
+						setRefusals((count) => count + 1);
+					}
+					return;
+				}
+				writable = false;
 				setState((current) => ({
 					...current,
 					status: gitSyncing ? "syncing" : "disconnected",
@@ -136,6 +156,7 @@ export const useCollabDocument = (
 				}
 			},
 			onAuthenticationFailed: ({ reason }) => {
+				writable = false;
 				gitSyncing = reason === GIT_SYNC_REJECTION_REASON;
 				if (gitSyncing) {
 					retryDocument();
@@ -148,15 +169,15 @@ export const useCollabDocument = (
 					...current,
 					status: "connected",
 					synced: true,
+					readOnly: !writable,
 				}));
 			},
 			onAuthenticated: ({ scope }) => {
 				gitSyncing = false;
 				clearTimeout(retryTimer);
-				setState((current) => ({
-					...current,
-					readOnly: scope === "readonly",
-				}));
+				// Stay read-only until synced. An edit sent before the handshake can depend on changes
+				// the server lost, and the server would refuse it.
+				writable = scope !== "readonly";
 			},
 		});
 
@@ -195,7 +216,7 @@ export const useCollabDocument = (
 			yDoc.destroy();
 			setState(defaultState);
 		};
-	}, [documentName, reloadKey, user, sessionUserId]);
+	}, [documentName, reloadKey, refusals, user, sessionUserId]);
 
 	return state;
 };

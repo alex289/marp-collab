@@ -8,11 +8,19 @@ import {
 import { documentFileExists } from "../projects/storage.ts";
 import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
+import { assertProjectStorageAvailable, StorageQuotaError } from "../projects/storage-quota.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
+import {
+	inspectUpdate,
+	readMessageUpdate,
+	RejectedUpdateError,
+	releaseUpdate,
+	reserveUpdate,
+} from "./update-limits.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);
@@ -85,6 +93,35 @@ export const collabServer = new Hocuspocus({
 			userId: context.userId,
 			connection: connection.webSocket,
 		});
+	},
+	async beforeHandleMessage({ connection, document, documentName, update: message }) {
+		const parsed = parseProjectDocumentName(documentName);
+		// Hocuspocus never applies updates from read-only connections.
+		if (!parsed || parsed.fileId === PROJECT_PRESENCE_DOCUMENT_ID || connection.readOnly) {
+			return;
+		}
+		const update = readMessageUpdate(message);
+		if (!update) {
+			return;
+		}
+		let summary = inspectUpdate(document, update);
+		if (summary.insertedCharacters > 0) {
+			try {
+				await assertProjectStorageAvailable(parsed.projectId);
+			} catch (error) {
+				if (error instanceof StorageQuotaError) {
+					throw new RejectedUpdateError(error.message);
+				}
+				throw error;
+			}
+			// Other connections' updates may have been applied while waiting.
+			summary = inspectUpdate(document, update);
+		}
+		reserveUpdate(document, message, summary);
+	},
+	// oxlint-disable-next-line require-await
+	async afterHandleMessage({ update: message }) {
+		releaseUpdate(message);
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
