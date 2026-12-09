@@ -1,8 +1,35 @@
 const MAX_DEPTH = 10;
 const MAX_INCLUDES = 100;
 const MAX_CHARACTERS = 1_000_000;
-const marker = /^ {0,3}<!--\s*@include:[\t ]*([^\r\n]+?)\s*-->[\t ]*\r?$/;
+const markerStart = /^ {0,3}<!--\s*@include:/;
 const frontmatter = /^\uFEFF?---\r?\n(?:[^\r\n]*\r?\n)*?(?:---[\t ]*|\.\.\.)(?:\r?\n|$)/;
+
+function isTabOrSpace(character: string | undefined): boolean {
+	return character === " " || character === "\t";
+}
+
+/**
+ * Parses a standalone `<!-- @include: path -->` line without a backtracking regex:
+ * a lazy path followed by optional whitespace made long unterminated lines quadratic.
+ */
+function includeMarkerPath(line: string): string | undefined {
+	const start = markerStart.exec(line);
+	if (!start) {
+		return;
+	}
+	let end = line.endsWith("\r") ? line.length - 1 : line.length;
+	while (end > start[0].length && isTabOrSpace(line[end - 1])) {
+		end--;
+	}
+	if (!line.startsWith("-->", end - 3)) {
+		return;
+	}
+	const body = line.slice(start[0].length, end - 3);
+	if (!body || /[\r\n]/.test(body)) {
+		return;
+	}
+	return body.trim();
+}
 
 /** Include directives must be standalone and outside fenced code blocks. */
 function includeLines(markdown: string): Map<number, string> {
@@ -23,9 +50,9 @@ function includeLines(markdown: string): Map<number, string> {
 			continue;
 		}
 		if (!fence) {
-			const match = marker.exec(line);
-			if (match) {
-				includes.set(index, match[1]!.trim());
+			const path = includeMarkerPath(line);
+			if (path !== undefined) {
+				includes.set(index, path);
 			}
 		}
 	}

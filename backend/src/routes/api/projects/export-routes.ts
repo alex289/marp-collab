@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { renderMarkdownForPdf } from "../../../collab/marp-render.ts";
 import { getProjectById } from "../../../db/models/project.ts";
-import { renderPdfViaGotenberg } from "../../../helpers/gotenberg.ts";
+import { GotenbergBusyError, renderPdfViaGotenberg } from "../../../helpers/gotenberg.ts";
 import { logger } from "../../../helpers/logger.ts";
 import { getProjectAuthorization } from "../../../projects/access-policy.ts";
 import { createProjectZipStream, isMarkdownFileId } from "../../../projects/storage.ts";
@@ -79,6 +79,9 @@ app.get("/:projectId/export/pdf/:fileId{.+}", async (c) => {
 	try {
 		gotenbergResponse = await renderPdfViaGotenberg(projectId, rendered);
 	} catch (error) {
+		if (error instanceof GotenbergBusyError) {
+			return c.json({ error: error.message }, 429);
+		}
 		logger.error(error, "Failed to reach Service for PDF export");
 		return c.json({ error: "PDF export service is unavailable" }, 502);
 	}
