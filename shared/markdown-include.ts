@@ -107,7 +107,7 @@ export async function expandMarkdownIncludes(
 		for (const [index, path] of includes) {
 			const error = (message: string) => {
 				onIncludeError?.({ source: parent, path, message });
-				return `> ⚠️ **Include error:** ${message}`;
+				return `> **Include error:** ${message}`;
 			};
 			const fileId = resolveIncludePath(parent, path);
 			if (!fileId) {

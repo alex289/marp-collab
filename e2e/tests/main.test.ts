@@ -365,7 +365,7 @@ test.describe("Presentation lifecycle", () => {
 		await expect(page).toHaveURL(/\/presentations\/.+/);
 
 		await waitForSidebar(page);
-		await expect(page).toHaveTitle(`${PRESENTATION_NAME} - MarpCollab`);
+		await expect(page).toHaveTitle(`${PRESENTATION_NAME} - Marp Collab`);
 	});
 
 	test("switches between the project grid and data table", async ({ page }) => {
@@ -1549,6 +1549,89 @@ test.describe("Presentation mode", () => {
 		await page.keyboard.press("Escape");
 		await expect(page).not.toHaveURL(/mode=present/);
 	});
+
+	test("keeps presenter and clean screen synced when the collab WebSocket drops", async ({
+		page,
+		context,
+	}) => {
+		let blockCollabSockets = false;
+		const activeSockets = new Set<{ close: () => void }>();
+		await context.routeWebSocket("**/api/v1/collab", (ws) => {
+			if (blockCollabSockets) {
+				ws.close({ code: 4000 });
+				return;
+			}
+			const server = ws.connectToServer();
+			const entry = {
+				close: () => {
+					ws.close({ code: 4000 });
+					server.close();
+				},
+			};
+			activeSockets.add(entry);
+			ws.onClose(() => {
+				activeSockets.delete(entry);
+			});
+		});
+
+		await page.goto("/");
+		await createPresentation(page, "WebSocket Drop Sync Test");
+		await waitForSidebar(page);
+
+		await page
+			.locator(".cm-content")
+			.fill("# Slide One\n\n---\n\n# Slide Two\n\n---\n\n# Slide Three");
+		await expect(
+			page
+				.frameLocator('iframe[title="Marp preview"]')
+				.getByRole("heading", { name: "Slide Three" }),
+		).toBeAttached({ timeout: 10_000 });
+
+		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await expect(page.getByText("Slide 1/3", { exact: true })).toBeVisible();
+
+		const audienceOpened = page.waitForEvent("popup");
+		await page.getByRole("button", { name: "Open clean screen" }).click();
+		const audience = await audienceOpened;
+		const audienceFrame = audience.frameLocator('iframe[title="Presentation"]');
+		await expect(audienceFrame.getByRole("heading", { name: "Slide One" })).toBeVisible();
+
+		// Cut off every collab WebSocket in this browser context and block reconnects.
+		blockCollabSockets = true;
+		for (const socket of activeSockets) {
+			socket.close();
+		}
+
+		await page.bringToFront();
+		await page.getByRole("button", { name: "Next", exact: true }).click();
+		await expect(page.getByText("Slide 2/3", { exact: true })).toBeVisible();
+		await expect(audienceFrame.getByRole("heading", { name: "Slide Two" })).toBeVisible();
+
+		await audience.bringToFront();
+		await audience.keyboard.press("ArrowRight");
+		await expect(audienceFrame.getByRole("heading", { name: "Slide Three" })).toBeVisible();
+		await expect(page.getByText("Slide 3/3", { exact: true })).toBeVisible();
+
+		// Keep blanking active while opening a second clean screen so the URL cannot supply it,
+		// proving BroadcastChannel sync-request delivers live state without any WebSocket.
+		await page.bringToFront();
+		await page.keyboard.press("b");
+		await expect(audience.getByText("Presentation paused")).toBeVisible();
+
+		const secondAudienceOpened = page.waitForEvent("popup");
+		await page.getByRole("button", { name: "Open clean screen" }).click();
+		const secondAudience = await secondAudienceOpened;
+		await expect(secondAudience.getByText("Presentation paused")).toBeVisible();
+
+		await page.bringToFront();
+		await page.keyboard.press("b");
+		await expect(audience.getByText("Presentation paused")).toHaveCount(0);
+		await expect(secondAudience.getByText("Presentation paused")).toHaveCount(0);
+
+		blockCollabSockets = false;
+		await secondAudience.close();
+		await audience.close();
+	});
 });
 
 test.describe("Dashboard: card actions", () => {
@@ -1749,7 +1832,7 @@ test.describe("Editor: outline panel", () => {
 			.getByRole("button", { name: /^Outline/ })
 			.first()
 			.click();
-		await expect(page.getByText("No headings in this file.")).toBeVisible({ timeout: 5_000 });
+		await expect(page.getByText("No headings in this file")).toBeVisible({ timeout: 5_000 });
 	});
 
 	test("lists headings extracted from the markdown content", async ({ page }) => {

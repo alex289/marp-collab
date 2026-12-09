@@ -29,7 +29,7 @@ test("reports missing files and propagates access failures for retry", async (t)
 	const source = "<!-- @include: missing.md -->";
 	equal(
 		await resolveMarkdownIncludes(source, "project", "main.md"),
-		"> ⚠️ **Include error:** file not found",
+		"> **Include error:** file not found",
 	);
 	status = 403;
 	await rejects(resolveMarkdownIncludes(source, "project", "main.md"), /Could not load/);

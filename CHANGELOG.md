@@ -1,5 +1,15 @@
 # marp-collab
 
+## 0.8.0
+
+### Minor Changes
+
+- [#133](https://github.com/alex289/marp-collab/pull/133) [`606d697`](https://github.com/alex289/marp-collab/commit/606d697b61ef92264c77b49f73fb30dab5cda76a) Thanks [@alex289](https://github.com/alex289)! - Include the presentation name in default Git sync commit messages (`Sync project files: <name>`) so commits from multiple presentations synced to the same repository are easier to distinguish.
+
+### Patch Changes
+
+- [#132](https://github.com/alex289/marp-collab/pull/132) [`de66b7c`](https://github.com/alex289/marp-collab/commit/de66b7c33784bc1bfc096ba803e31d95013a0f93) Thanks [@alex289](https://github.com/alex289)! - Prevent the `Git sync finished. You're reconnected.` toast from appearing on top of Git push/pull error, warning, or result notifications triggered from the current tab.
+
 ## 0.7.0
 
 ### Minor Changes

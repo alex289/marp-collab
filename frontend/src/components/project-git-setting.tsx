@@ -46,10 +46,12 @@ export function ProjectGitControls({
 	projectId,
 	canWrite,
 	onSynced,
+	onSyncStateChange,
 }: {
 	projectId: string;
 	canWrite: boolean;
 	onSynced: () => void;
+	onSyncStateChange?: (syncing: boolean) => void;
 }) {
 	const url = `${API_URL}/projects/${projectId}/git`;
 	const { data } = useSWR<ProjectGitConfig>(canWrite ? url : null, fetcher);
@@ -66,6 +68,7 @@ export function ProjectGitControls({
 		}
 
 		setAction(nextAction);
+		onSyncStateChange?.(true);
 		try {
 			const response = await fetch(`${url}/${nextAction}`, {
 				method: "POST",
@@ -119,6 +122,7 @@ export function ProjectGitControls({
 			toast.error(error instanceof Error ? error.message : `Git ${nextAction} failed`);
 		} finally {
 			setAction(null);
+			onSyncStateChange?.(false);
 		}
 	};
 
@@ -449,8 +453,8 @@ export function ProjectGitSetting({
 					)}
 					<p className="px-1 text-xs text-muted-foreground">
 						{isOwner
-							? "The access token is encrypted and saved for future syncs."
-							: "Only the project owner can configure Git sync."}
+							? "The access token is encrypted and saved for future syncs"
+							: "Only the project owner can configure Git sync"}
 					</p>
 				</>
 			)}

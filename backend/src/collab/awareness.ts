@@ -156,6 +156,12 @@ export function sanitizeAwarenessUpdate(
 			const fields = presentation as Record<string, unknown>;
 			fields.userId = context.userId;
 			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
+			// Presentation windows follow whichever state has the newest of these.
+			for (const key of ["viewUpdatedAt", "blankedUpdatedAt", "demoUpdatedAt"]) {
+				if (key in fields) {
+					fields[key] = clampTimestamp(fields[key], now);
+				}
+			}
 		}
 
 		const activeFile: unknown = state.activeFile;

@@ -77,7 +77,13 @@ export function PresentationTimer() {
 			<Tooltip>
 				<TooltipTrigger
 					render={
-						<Button type="button" variant="secondary" aria-label="Reset timer" onClick={resetTimer}>
+						<Button
+							type="button"
+							variant="secondary"
+							className="font-mono tabular-nums"
+							aria-label="Reset timer"
+							onClick={resetTimer}
+						>
 							{formatElapsed(elapsedMs)}
 						</Button>
 					}

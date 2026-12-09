@@ -210,13 +210,28 @@ async function stageProjectFiles(dir: string): Promise<boolean> {
 	return changed;
 }
 
+export const DEFAULT_GIT_COMMIT_MESSAGE = "Sync project files";
+
+/**
+ * Builds the default single-line commit message for a project sync. Control, format, and
+ * separator characters are normalized out so a project name cannot inject trailers or hide text.
+ */
+export function defaultGitCommitMessage(projectName?: string): string {
+	const name = projectName
+		?.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
+		.replaceAll(/\p{Cf}+/gu, "")
+		.replaceAll(/\s+/g, " ")
+		.trim();
+	return name ? `${DEFAULT_GIT_COMMIT_MESSAGE}: ${name}` : DEFAULT_GIT_COMMIT_MESSAGE;
+}
+
 async function commitProjectFiles({
 	repository: dir,
 	branch,
 	projectDirectory,
 	folder,
 	author,
-	message = "Sync project files",
+	message = DEFAULT_GIT_COMMIT_MESSAGE,
 }: ProjectFiles): Promise<{ commit: string; committed: boolean }> {
 	const ref = branchRef(branch);
 	await configureBranchTracking(dir, branch);

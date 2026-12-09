@@ -55,7 +55,7 @@ test("allows retry after automatic sign-in fails", async ({ page }) => {
 		return route.fulfill({ status: 503, json: { message: "Provider unavailable" } });
 	});
 	await page.goto("/login");
-	await expect(page.getByRole("alert")).toContainText("Unable to sign in.");
+	await expect(page.getByRole("alert")).toContainText("Unable to sign in");
 	const retry = page.getByRole("button", { name: "Sign in with Mock" });
 	await expect(retry).toBeVisible();
 	expect(signInRequests).toBe(1);
@@ -66,7 +66,7 @@ test("allows retry after automatic sign-in fails", async ({ page }) => {
 
 test("does not automatically retry an OAuth callback error", async ({ page }) => {
 	await page.goto("/login?error=access_denied");
-	await expect(page.getByRole("alert")).toContainText("Unable to sign in.");
+	await expect(page.getByRole("alert")).toContainText("Unable to sign in");
 	await expect(page.getByRole("button", { name: "Sign in with Mock" })).toBeVisible();
 	await expect(page).toHaveURL("/login?error=access_denied");
 });
@@ -82,5 +82,5 @@ test("shows provider discovery failures", async ({ page }) => {
 		route.fulfill({ status: 503, body: "Unavailable" }),
 	);
 	await page.goto("/login");
-	await expect(page.getByRole("alert")).toContainText("Error loading authentication providers.");
+	await expect(page.getByRole("alert")).toContainText("Error loading authentication providers");
 });

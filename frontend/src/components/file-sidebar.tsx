@@ -3,10 +3,10 @@ import {
 	Files,
 	LayoutGrid,
 	ListTree,
+	Plug,
 	RotateCcw,
 	Search,
 	Settings,
-	Sparkles,
 	Trash2,
 } from "lucide-react";
 import { useHotkeys } from "@tanstack/react-hotkeys";
@@ -247,7 +247,7 @@ export const FileSidebar = ({
 		<SidebarGroup>
 			<SidebarGroupLabel className="pl-0 pb-2">Not available yet</SidebarGroupLabel>
 			<SidebarGroupContent>
-				<p className="px-2 text-xs text-muted-foreground">This panel is being loaded.</p>
+				<p className="px-2 text-xs text-muted-foreground">This panel is loading</p>
 			</SidebarGroupContent>
 		</SidebarGroup>
 	);
@@ -290,8 +290,8 @@ export const FileSidebar = ({
 					</Select>
 					<p className="px-1 text-xs text-muted-foreground">
 						{themeSelectDisabled
-							? "Select a writable Markdown deck file to change its theme."
-							: "Theme changes update the active deck frontmatter."}
+							? "Select a writable Markdown deck file to change its theme"
+							: "Theme changes update the active deck frontmatter"}
 					</p>
 				</div>
 
@@ -301,13 +301,13 @@ export const FileSidebar = ({
 						projectName={project?.name}
 						trigger={
 							<Button type="button" variant="outline" className="w-full justify-start">
-								<Sparkles />
+								<Plug />
 								Connect AI assistant
 							</Button>
 						}
 					/>
 					<p className="px-1 text-xs text-muted-foreground">
-						Let Claude Code, Codex or another MCP client edit this presentation with you.
+						Let Claude Code, Codex or another MCP client edit this presentation with you
 					</p>
 				</div>
 
@@ -324,7 +324,7 @@ export const FileSidebar = ({
 						Reset panel sizes
 					</Button>
 					<p className="px-1 text-xs text-muted-foreground">
-						Restores the sidebar, editor and preview to their default widths.
+						Restores the sidebar, editor and preview to their default widths
 					</p>
 				</div>
 
@@ -354,8 +354,8 @@ export const FileSidebar = ({
 					)}
 					<p className="px-1 text-xs text-muted-foreground">
 						{isProjectOwner
-							? "Permanently delete this presentation and its files."
-							: "Only the project owner can delete this presentation."}
+							? "Permanently delete this presentation and its files"
+							: "Only the project owner can delete this presentation"}
 					</p>
 				</div>
 			</SidebarGroupContent>

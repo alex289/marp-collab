@@ -158,7 +158,7 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 				<DialogHeader>
 					<DialogTitle>Shortcuts & tips</DialogTitle>
 					<DialogDescription>
-						Everything MarpCollab can do that isn't a button. Press <Kbd>?</Kbd> anywhere to open
+						Everything Marp Collab can do that isn't a button. Press <Kbd>?</Kbd> anywhere to open
 						this again.
 					</DialogDescription>
 				</DialogHeader>
@@ -186,9 +186,7 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 									key={group.title}
 									className={group.title === "Presenting" ? "sm:col-span-2" : undefined}
 								>
-									<h3 className="mb-1.5 text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
-										{group.title}
-									</h3>
+									<h3 className="mb-2 text-xs font-medium text-muted-foreground">{group.title}</h3>
 									<ul
 										className={
 											group.title === "Presenting" ? "grid gap-x-6 sm:grid-cols-2" : "flex flex-col"
@@ -197,7 +195,7 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 										{group.shortcuts.map((shortcut) => (
 											<li
 												key={shortcut.label}
-												className="flex items-center justify-between gap-3 border-b border-border/50 py-1.5"
+												className="flex items-center justify-between gap-3 border-b border-border/50 py-2"
 											>
 												<span>{shortcut.label}</span>
 												<ShortcutKeys keys={shortcut.keys} />
@@ -208,11 +206,11 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 							))}
 						</div>
 					) : (
-						<ul className="grid gap-2 sm:grid-cols-2">
+						<ul className="grid gap-3 sm:grid-cols-2">
 							{SYNTAX_TIPS.map((tip) => (
 								<li
 									key={tip.title}
-									className="flex flex-col gap-1.5 rounded-lg border border-border p-3"
+									className="flex flex-col gap-2 rounded-lg border border-border p-3"
 								>
 									<div className="flex items-center justify-between gap-2">
 										<p className="font-medium">{tip.title}</p>
@@ -248,7 +246,7 @@ function ShortcutKeys({ keys }: { keys: string[][] }) {
 		<span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
 			{keys.map((combo, index) => (
 				<Fragment key={combo.join("+")}>
-					{index > 0 ? <span className="text-[0.625rem]">or</span> : null}
+					{index > 0 ? <span className="text-[11px]">or</span> : null}
 					<KbdGroup>
 						{combo.map((key) => (
 							<Kbd key={key}>{key}</Kbd>

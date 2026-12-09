@@ -38,7 +38,7 @@ import { CollaboratorPicker } from "./collaborator-picker";
 const emailSchema = z.email();
 
 const accessLevelSelectItems = [
-	{ value: "read-only", label: "Read Only" },
+	{ value: "read-only", label: "Read only" },
 	{ value: "full-access", label: "Full access" },
 ];
 
@@ -169,8 +169,8 @@ export function ManageProjectCollaborator({ projectId }: { projectId: string }) 
 			</Tooltip>
 			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>Manage Collaboration</DialogTitle>
-					<DialogDescription>Manage who can view and edit this presentation.</DialogDescription>
+					<DialogTitle>Manage collaboration</DialogTitle>
+					<DialogDescription>Manage who can view and edit this presentation</DialogDescription>
 				</DialogHeader>
 				<Table>
 					<TableHeader>
@@ -286,7 +286,7 @@ export function ManageProjectCollaborator({ projectId }: { projectId: string }) 
 				{error && <ErrorAlert title="Failed to update collaborators" description={error} />}
 				{!isOwner && (
 					<p className="text-xs text-muted-foreground">
-						Only the project owner can invite or manage collaborators.
+						Only the project owner can invite or manage collaborators
 					</p>
 				)}
 			</DialogContent>

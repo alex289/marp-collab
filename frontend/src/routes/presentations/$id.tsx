@@ -3,9 +3,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4-mini";
 import * as Y from "yjs";
 import { toast } from "sonner";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { FileSidebar } from "@/components/file-sidebar";
 import { ProjectGitControls } from "@/components/project-git-setting";
+import {
+	GIT_SYNC_TOAST_ID,
+	stepGitSyncNotification,
+	type GitSyncNotificationState,
+} from "@/lib/git-sync-notification";
 import {
 	useCollabDocument,
 	usePresenceUser,
@@ -22,6 +36,7 @@ import { getProject } from "@/lib/project";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { PresentationFrame } from "@/components/presentation-frame";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PresentationTimer } from "@/components/presentation-timer";
@@ -55,6 +70,29 @@ import {
 	toggleAudienceFullscreen,
 } from "@/lib/demo-share";
 import { DemoAudienceVideo } from "@/components/demo-audience-video";
+import {
+	buildAwarenessPresentationState,
+	createLocalPresentationUpdate,
+	createPresentationSyncClock,
+	createSyncSnapshotChannelMessage,
+	DEFAULT_LASER_STATE,
+	DEFAULT_ZOOM_STATE,
+	isSameLaserState,
+	isSameZoomState,
+	mergeIncomingAwarenessStates,
+	mergeIncomingChannelMessage,
+	mergeIncomingChannelRelease,
+	parsePresentationChannelMessage,
+	parsePresentationSyncState,
+	presentationSyncChannelName,
+	type PresentationChannelMessage,
+	type PresentationLaserState,
+	type PresentationMergeResult,
+	type PresentationSyncClock,
+	type PresentationSyncSnapshot,
+	type PresentationSyncState,
+	type PresentationZoomState,
+} from "@/lib/presentation-sync";
 import { useProjectFilesWorkspace } from "@/features/project-files/use-project-files-workspace";
 import { getImageUploadDestination } from "@/features/project-files/image-upload-paths";
 import { getRelativeProjectFilePath } from "@/lib/project-file-path";
@@ -98,70 +136,6 @@ type PresentationSearch = {
 	slide?: number;
 };
 
-type PresentationAwarenessState = {
-	fileId: string;
-	slideIndex: number;
-	blanked?: boolean;
-	demo?: boolean;
-	updatedAt: number;
-	userId: string;
-	zoom: number;
-	zoomOriginX: number;
-	zoomOriginY: number;
-	laserActive: boolean;
-	laserXPercent: number;
-	laserYPercent: number;
-};
-
-// The server clamps timestamps to 5 s ahead of its clock; allow generous client clock skew.
-const MAX_PRESENTATION_CLOCK_SKEW_MS = 5 * 60_000;
-
-function parsePresentationAwarenessState(data: unknown): PresentationAwarenessState | null {
-	if (!data || typeof data !== "object") {
-		return null;
-	}
-
-	const payload = data as Partial<PresentationAwarenessState>;
-	if (
-		typeof payload.fileId !== "string" ||
-		typeof payload.slideIndex !== "number" ||
-		!Number.isFinite(payload.slideIndex) ||
-		typeof payload.updatedAt !== "number" ||
-		!Number.isFinite(payload.updatedAt) ||
-		// A far-future timestamp would win every "newest state" comparison and lock the presentation.
-		payload.updatedAt > Date.now() + MAX_PRESENTATION_CLOCK_SKEW_MS ||
-		typeof payload.userId !== "string" ||
-		typeof payload.zoom !== "number" ||
-		!Number.isFinite(payload.zoom) ||
-		typeof payload.zoomOriginX !== "number" ||
-		!Number.isFinite(payload.zoomOriginX) ||
-		typeof payload.zoomOriginY !== "number" ||
-		!Number.isFinite(payload.zoomOriginY) ||
-		typeof payload.laserActive !== "boolean" ||
-		typeof payload.laserXPercent !== "number" ||
-		!Number.isFinite(payload.laserXPercent) ||
-		typeof payload.laserYPercent !== "number" ||
-		!Number.isFinite(payload.laserYPercent)
-	) {
-		return null;
-	}
-
-	return {
-		fileId: payload.fileId,
-		slideIndex: Math.max(0, Math.trunc(payload.slideIndex)),
-		blanked: typeof payload.blanked === "boolean" ? payload.blanked : undefined,
-		demo: typeof payload.demo === "boolean" ? payload.demo : undefined,
-		updatedAt: payload.updatedAt,
-		userId: payload.userId,
-		zoom: payload.zoom,
-		zoomOriginX: payload.zoomOriginX,
-		zoomOriginY: payload.zoomOriginY,
-		laserActive: payload.laserActive,
-		laserXPercent: payload.laserXPercent,
-		laserYPercent: payload.laserYPercent,
-	};
-}
-
 async function exitFullscreenQuietly() {
 	try {
 		await document.exitFullscreen();
@@ -198,7 +172,7 @@ export const Route = createFileRoute("/presentations/$id")({
 	},
 	loader: ({ params }) => getProject(params.id),
 	head: ({ loaderData }) => ({
-		meta: loaderData ? [{ title: `${loaderData.project.name} - MarpCollab` }] : undefined,
+		meta: loaderData ? [{ title: `${loaderData.project.name} - Marp Collab` }] : undefined,
 	}),
 	component: RouteComponent,
 });
@@ -338,26 +312,44 @@ function PresentationWorkspace({ id }: { id: string }) {
 		selectedFile,
 		storedCollaborators,
 	]);
+	const collabDocumentName =
+		selectedFile?.type === "markdown" ? (selectedFile.documentName ?? null) : null;
+	const hasCollabDocument = Boolean(collabDocumentName);
 	const collab = useCollabDocument(
-		selectedFile?.type === "markdown" ? (selectedFile.documentName ?? null) : null,
+		collabDocumentName,
 		session?.user ?? null,
 		presenceUser,
 		collabRevision,
 	);
-	const wasGitSyncingRef = useRef(false);
+	const [localGitSyncActive, setLocalGitSyncActive] = useState(false);
+	const gitSyncNotificationRef = useRef<GitSyncNotificationState>("idle");
 	useEffect(() => {
-		if (collab.status === "syncing") {
-			if (!wasGitSyncingRef.current) {
-				wasGitSyncingRef.current = true;
-				toast.info("This project is syncing with Git. Reconnecting once it's done…");
+		const next = stepGitSyncNotification(gitSyncNotificationRef.current, {
+			localSyncActive: localGitSyncActive,
+			status: collab.status,
+			hasDocument: hasCollabDocument,
+		});
+		gitSyncNotificationRef.current = next.state;
+		if (next.toast === "syncing") {
+			toast.info("This project is syncing with Git. Reconnecting once it's done…", {
+				id: GIT_SYNC_TOAST_ID,
+			});
+		} else if (next.toast === "reconnected") {
+			toast.success("Git sync finished. You're reconnected.", {
+				id: GIT_SYNC_TOAST_ID,
+			});
+		} else if (next.toast === "dismiss") {
+			toast.dismiss(GIT_SYNC_TOAST_ID);
+		}
+	}, [collab.status, hasCollabDocument, localGitSyncActive]);
+	useEffect(
+		() => () => {
+			if (gitSyncNotificationRef.current === "remote-syncing") {
+				toast.dismiss(GIT_SYNC_TOAST_ID);
 			}
-			return;
-		}
-		if (wasGitSyncingRef.current && collab.status === "connected") {
-			wasGitSyncingRef.current = false;
-			toast.success("Git sync finished. You're reconnected.");
-		}
-	}, [collab.status]);
+		},
+		[],
+	);
 	const [previewFile, setPreviewFile] = useState<DeckFile | null>(null);
 	const [sidebarOpen, setSidebarOpen] = useState(true);
 	const [sidebarWidth, setSidebarWidth] = useState(
@@ -369,13 +361,10 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const [sidebarResizing, setSidebarResizing] = useState(false);
 	const mainRef = useRef<HTMLElement | null>(null);
 	const [markdown, setMarkdown] = useState("");
-	const [slideIndex, setSlideIndex] = useState(0);
+	const [slideIndex, setSlideIndex] = useState(() => search.slide ?? 0);
 	const [isBlanked, setIsBlanked] = useState(false);
-	const hasChangedBlankingRef = useRef(false);
-	const lastBlankingUpdateRef = useRef(0);
-	const lastDemoUpdateRef = useRef(0);
-	const [zoomState, setZoomState] = useState({ zoom: 1, originX: 50, originY: 50 });
-	const [laserState, setLaserState] = useState({ active: false, xPercent: -1, yPercent: -1 });
+	const [zoomState, setZoomState] = useState<PresentationZoomState>(DEFAULT_ZOOM_STATE);
+	const [laserState, setLaserState] = useState<PresentationLaserState>(DEFAULT_LASER_STATE);
 	const [cursorLine, setCursorLine] = useState(1);
 	const [pendingCursorJump, setPendingCursorJump] = useState<{
 		userId: string;
@@ -383,8 +372,16 @@ function PresentationWorkspace({ id }: { id: string }) {
 	} | null>(null);
 	const editorPaneRef = useRef<EditorPaneHandle | null>(null);
 	const presentationContainerRef = useRef<HTMLDivElement | null>(null);
-	const suppressNextSlideAwarenessUpdateRef = useRef(false);
-	const lastAppliedPresentationUpdateRef = useRef(0);
+	const presentationClockRef = useRef<PresentationSyncClock>(createPresentationSyncClock());
+	const presentationChannelRef = useRef<BroadcastChannel | null>(null);
+	const lastLocalAwarenessStateRef = useRef<PresentationSyncState | null>(null);
+	const presentationSnapshotRef = useRef<PresentationSyncSnapshot>({
+		slideIndex: search.slide ?? 0,
+		blanked: false,
+		demo: false,
+		zoomState: DEFAULT_ZOOM_STATE,
+		laserState: DEFAULT_LASER_STATE,
+	});
 
 	useEffect(() => {
 		localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
@@ -812,6 +809,59 @@ function PresentationWorkspace({ id }: { id: string }) {
 		return next;
 	}
 
+	const presentationFileId = selectedFile?.type === "markdown" ? selectedFile.id : null;
+	const commitLocalPresentationChange = useCallback(
+		(
+			patch: Partial<PresentationSyncSnapshot>,
+			changed: { view?: boolean; blanked?: boolean; demo?: boolean },
+		) => {
+			const previous = presentationSnapshotRef.current;
+			const next: PresentationSyncSnapshot = { ...previous, ...patch };
+			presentationSnapshotRef.current = next;
+
+			if (patch.slideIndex !== undefined && patch.slideIndex !== previous.slideIndex) {
+				setSlideIndex(patch.slideIndex);
+			}
+			if (patch.blanked !== undefined && patch.blanked !== previous.blanked) {
+				setIsBlanked(patch.blanked);
+			}
+			if (patch.zoomState !== undefined && !isSameZoomState(patch.zoomState, previous.zoomState)) {
+				setZoomState(patch.zoomState);
+			}
+			if (
+				patch.laserState !== undefined &&
+				!isSameLaserState(patch.laserState, previous.laserState)
+			) {
+				setLaserState(patch.laserState);
+			}
+
+			if (!isPresentation || !presentationFileId) {
+				return;
+			}
+
+			const update = createLocalPresentationUpdate({
+				fileId: presentationFileId,
+				userId: presenceUser.userId,
+				isViewer,
+				snapshot: next,
+				clock: presentationClockRef.current,
+				changed,
+			});
+			presentationClockRef.current = update.clock;
+			lastLocalAwarenessStateRef.current = update.awarenessState;
+			presentationChannelRef.current?.postMessage(update.channelMessage);
+			collab.awareness?.setLocalStateField("presentation", update.awarenessState);
+		},
+		[collab.awareness, isPresentation, isViewer, presenceUser.userId, presentationFileId],
+	);
+
+	const handleLocalDemoChange = useCallback(
+		(active: boolean) => {
+			commitLocalPresentationChange({ demo: active }, { demo: true });
+		},
+		[commitLocalPresentationChange],
+	);
+
 	const demoDeck = selectedFile?.type === "markdown" ? `${id}/${selectedFile.id}` : null;
 	const {
 		presenterDemoDeck,
@@ -819,33 +869,65 @@ function PresentationWorkspace({ id }: { id: string }) {
 		setIsDemo,
 		isSharingDemo,
 		demoContainer,
-		hasChangedDemoRef,
 		handleHasSpeakerNotesChange,
 		startDemo,
 		endLocalDemo,
-	} = useLiveDemo(demoDeck, search.mode);
+	} = useLiveDemo(demoDeck, search.mode, handleLocalDemoChange);
 	const [wasPresentation, setWasPresentation] = useState(isPresentation);
 	if (wasPresentation !== isPresentation) {
 		setWasPresentation(isPresentation);
 		if (isPresentation) {
+			setSlideIndex(search.slide ?? 0);
 			setIsBlanked(false);
 			setIsDemo(false);
+			setZoomState(DEFAULT_ZOOM_STATE);
+			setLaserState(DEFAULT_LASER_STATE);
 		}
 	}
 
 	const toggleBlanked = useCallback(() => {
-		hasChangedBlankingRef.current = true;
-		setIsBlanked((current) => !current);
-	}, []);
+		commitLocalPresentationChange(
+			{ blanked: !presentationSnapshotRef.current.blanked },
+			{ blanked: true },
+		);
+	}, [commitLocalPresentationChange]);
+
+	const handleLocalZoomChange = useCallback(
+		(nextZoom: PresentationZoomState) => {
+			if (isSameZoomState(nextZoom, presentationSnapshotRef.current.zoomState)) {
+				return;
+			}
+			commitLocalPresentationChange({ zoomState: nextZoom }, { view: true });
+		},
+		[commitLocalPresentationChange],
+	);
+
+	const handleLocalLaserChange = useCallback(
+		(nextLaser: PresentationLaserState) => {
+			if (isSameLaserState(nextLaser, presentationSnapshotRef.current.laserState)) {
+				return;
+			}
+			commitLocalPresentationChange({ laserState: nextLaser }, { view: true });
+		},
+		[commitLocalPresentationChange],
+	);
 
 	useEffect(() => {
 		if (!isPresentation) {
+			presentationClockRef.current = createPresentationSyncClock();
+			lastLocalAwarenessStateRef.current = null;
+			presentationSnapshotRef.current = {
+				slideIndex: 0,
+				blanked: false,
+				demo: false,
+				zoomState: DEFAULT_ZOOM_STATE,
+				laserState: DEFAULT_LASER_STATE,
+			};
 			return;
 		}
 		return () => {
-			hasChangedBlankingRef.current = false;
-			lastBlankingUpdateRef.current = 0;
-			lastDemoUpdateRef.current = 0;
+			presentationClockRef.current = createPresentationSyncClock();
+			lastLocalAwarenessStateRef.current = null;
 		};
 	}, [isPresentation, isViewer, demoDeck]);
 
@@ -867,18 +949,15 @@ function PresentationWorkspace({ id }: { id: string }) {
 		}
 
 		const initialSlide = search.slide ?? null;
-		if (initialSlide === null) {
+		if (initialSlide === null || presentationClockRef.current.viewUpdatedAt > 0) {
 			return;
 		}
 
-		setSlideIndex((current) => {
-			if (current === initialSlide) {
-				return current;
-			}
-
-			suppressNextSlideAwarenessUpdateRef.current = true;
-			return initialSlide;
-		});
+		presentationSnapshotRef.current = {
+			...presentationSnapshotRef.current,
+			slideIndex: initialSlide,
+		};
+		setSlideIndex(initialSlide);
 	}, [isPresentation, search.slide]);
 
 	const maxSlideIndex = Math.max(0, slideCount - 1);
@@ -886,23 +965,68 @@ function PresentationWorkspace({ id }: { id: string }) {
 	// survives while included files are still loading.
 	const [clampedForSlideCount, setClampedForSlideCount] = useState(slideCount);
 	if (clampedForSlideCount !== slideCount) {
+		const shrank = slideCount < clampedForSlideCount;
 		setClampedForSlideCount(slideCount);
-		if (slideIndex > maxSlideIndex) {
+		if (shrank && slideIndex > maxSlideIndex) {
 			setSlideIndex(maxSlideIndex);
 		}
 	}
+	useEffect(() => {
+		if (presentationSnapshotRef.current.slideIndex > maxSlideIndex && slideCount > 0) {
+			if (slideIndex <= maxSlideIndex) {
+				presentationSnapshotRef.current = {
+					...presentationSnapshotRef.current,
+					slideIndex,
+				};
+			}
+		}
+	}, [maxSlideIndex, slideCount, slideIndex]);
+	const displaySlideIndex = Math.min(slideIndex, maxSlideIndex);
 	const [fullscreenPrompt, setFullscreenPrompt] = useState<"initial" | "requested" | null>(
 		autoFullscreen ? "initial" : null,
+	);
+
+	const stepLocalSlide = useCallback(
+		(delta: 1 | -1) => {
+			const syncedIndex = presentationSnapshotRef.current.slideIndex;
+			// Do not step backward/forward against an incomplete slide count while includes are loading.
+			if (syncedIndex > maxSlideIndex) {
+				return;
+			}
+			const nextSlide = Math.min(Math.max(syncedIndex + delta, 0), maxSlideIndex);
+			if (nextSlide === syncedIndex) {
+				return;
+			}
+			commitLocalPresentationChange(
+				{ slideIndex: nextSlide, zoomState: DEFAULT_ZOOM_STATE },
+				{ view: true },
+			);
+		},
+		[commitLocalPresentationChange, maxSlideIndex],
+	);
+
+	const goToLocalSlide = useCallback(
+		(target: number) => {
+			const nextSlide = Math.min(Math.max(target, 0), maxSlideIndex);
+			if (nextSlide === presentationSnapshotRef.current.slideIndex) {
+				return;
+			}
+			commitLocalPresentationChange(
+				{ slideIndex: nextSlide, zoomState: DEFAULT_ZOOM_STATE },
+				{ view: true },
+			);
+		},
+		[commitLocalPresentationChange, maxSlideIndex],
 	);
 
 	const endDemo = useCallback(
 		({ advance }: { advance: boolean }) => {
 			endLocalDemo();
 			if (advance) {
-				setSlideIndex((current) => Math.min(current + 1, maxSlideIndex));
+				stepLocalSlide(1);
 			}
 		},
-		[endLocalDemo, maxSlideIndex],
+		[endLocalDemo, stepLocalSlide],
 	);
 
 	const toggleDemo = useCallback(() => {
@@ -967,229 +1091,217 @@ function PresentationWorkspace({ id }: { id: string }) {
 		return () => window.removeEventListener("message", handleFullscreenRequest);
 	}, [isViewer, toggleLocalFullscreen]);
 
-	useEffect(() => {
-		if (!isPresentation || selectedFile?.type !== "markdown" || !collab.awareness) {
-			return;
+	const applyPresentationMerge = useEffectEvent((result: PresentationMergeResult) => {
+		presentationClockRef.current = result.clock;
+		presentationSnapshotRef.current = result.snapshot;
+
+		if (result.changed.slideIndex) {
+			setSlideIndex(result.snapshot.slideIndex);
+		}
+		if (result.changed.blanked) {
+			setIsBlanked(result.snapshot.blanked);
+		}
+		if (result.changed.demo) {
+			setIsDemo(result.snapshot.demo);
+		}
+		if (result.changed.zoomState) {
+			setZoomState(result.snapshot.zoomState);
+		}
+		if (result.changed.laserState) {
+			setLaserState(result.snapshot.laserState);
 		}
 
-		const applyNewestPresentationState = () => {
-			let newestState: PresentationAwarenessState | null = null;
-			let newestDemoState: PresentationAwarenessState | null = null;
-			let newestBlankedState: PresentationAwarenessState | null = null;
+		// Drop superseded blanking/demo ownership from our own awareness state so closing
+		// another presenter cannot revive an older value.
+		if (
+			result.supersededLocalControl &&
+			lastLocalAwarenessStateRef.current &&
+			selectedFile?.type === "markdown"
+		) {
+			const refreshed = buildAwarenessPresentationState(
+				selectedFile.id,
+				presenceUser.userId,
+				isViewer,
+				result.snapshot,
+				result.clock,
+				lastLocalAwarenessStateRef.current.updatedAt,
+			);
+			lastLocalAwarenessStateRef.current = refreshed;
+			collab.awareness?.setLocalStateField("presentation", refreshed);
+		}
 
-			for (const state of collab.awareness?.getStates().values() ?? []) {
-				const presentationState = parsePresentationAwarenessState(
-					(state as { presentation?: unknown }).presentation,
-				);
-				if (!presentationState || presentationState.fileId !== selectedFile.id) {
-					continue;
-				}
+		// Notify same-device windows when a remote awareness owner disconnects so a clean screen
+		// that received the state over BroadcastChannel also unblanks or exits demo.
+		if (
+			selectedFile?.type === "markdown" &&
+			(result.releasedAwarenessControls.blankedUpdatedAt > 0 ||
+				result.releasedAwarenessControls.demoUpdatedAt > 0)
+		) {
+			presentationChannelRef.current?.postMessage({
+				type: "release",
+				fileId: selectedFile.id,
+				blankedUpdatedAt: result.releasedAwarenessControls.blankedUpdatedAt,
+				demoUpdatedAt: result.releasedAwarenessControls.demoUpdatedAt,
+			} satisfies PresentationChannelMessage);
+		}
+	});
 
-				if (!newestState || presentationState.updatedAt > newestState.updatedAt) {
-					newestState = presentationState;
-				}
-				if (
-					presentationState.demo !== undefined &&
-					(!newestDemoState || presentationState.updatedAt > newestDemoState.updatedAt)
-				) {
-					newestDemoState = presentationState;
-				}
-				if (
-					presentationState.blanked !== undefined &&
-					(!newestBlankedState || presentationState.updatedAt > newestBlankedState.updatedAt)
-				) {
-					newestBlankedState = presentationState;
-				}
-			}
-
-			if (newestDemoState || !hasChangedDemoRef.current) {
-				const demoActive =
-					newestDemoState?.demo === true && newestDemoState.updatedAt >= lastDemoUpdateRef.current;
-				lastDemoUpdateRef.current = Math.max(
-					lastDemoUpdateRef.current,
-					newestDemoState?.updatedAt ?? 0,
-				);
-				setIsDemo((current) => {
-					if (current !== demoActive) {
-						suppressNextSlideAwarenessUpdateRef.current = true;
-					}
-					return demoActive;
-				});
-			}
-
-			const blankingUpdatedAt = newestBlankedState?.updatedAt ?? 0;
-			if (
-				newestBlankedState
-					? blankingUpdatedAt >= lastBlankingUpdateRef.current
-					: !hasChangedBlankingRef.current
-			) {
-				const blanked = newestBlankedState?.blanked === true;
-				lastBlankingUpdateRef.current = Math.max(lastBlankingUpdateRef.current, blankingUpdatedAt);
-				setIsBlanked((current) => {
-					if (current !== blanked) {
-						suppressNextSlideAwarenessUpdateRef.current = true;
-					}
-					return blanked;
-				});
-			}
-
-			if (!newestState || newestState.updatedAt < lastAppliedPresentationUpdateRef.current) {
+	const handlePresentationChannelMessage = useEffectEvent(
+		(channel: BroadcastChannel, fileId: string, data: unknown) => {
+			const message = parsePresentationChannelMessage(data);
+			if (!message) {
 				return;
 			}
 
-			setZoomState((current) => {
-				if (
-					current.zoom === newestState.zoom &&
-					current.originX === newestState.zoomOriginX &&
-					current.originY === newestState.zoomOriginY
-				) {
-					return current;
+			if (message.type === "sync-request") {
+				const reply = createSyncSnapshotChannelMessage(
+					fileId,
+					presenceUser.userId,
+					presentationSnapshotRef.current,
+					presentationClockRef.current,
+				);
+				if (reply) {
+					channel.postMessage(reply);
 				}
-				suppressNextSlideAwarenessUpdateRef.current = true;
-				return {
-					zoom: newestState.zoom,
-					originX: newestState.zoomOriginX,
-					originY: newestState.zoomOriginY,
-				};
-			});
+				return;
+			}
 
-			setLaserState((current) => {
-				if (
-					current.active === newestState.laserActive &&
-					current.xPercent === newestState.laserXPercent &&
-					current.yPercent === newestState.laserYPercent
-				) {
-					return current;
-				}
-				suppressNextSlideAwarenessUpdateRef.current = true;
-				return {
-					active: newestState.laserActive,
-					xPercent: newestState.laserXPercent,
-					yPercent: newestState.laserYPercent,
-				};
-			});
+			if (message.type === "release") {
+				const merged = mergeIncomingChannelRelease(
+					message,
+					fileId,
+					presentationSnapshotRef.current,
+					presentationClockRef.current,
+				);
+				applyPresentationMerge(merged);
+				return;
+			}
 
-			const nextSlideIndex = Math.min(newestState.slideIndex, maxSlideIndex);
-			setSlideIndex((current) => {
-				if (
-					newestState.updatedAt === lastAppliedPresentationUpdateRef.current &&
-					current === nextSlideIndex
-				) {
-					return current;
-				}
+			const merged = mergeIncomingChannelMessage(
+				message,
+				fileId,
+				presentationSnapshotRef.current,
+				presentationClockRef.current,
+			);
+			applyPresentationMerge(merged);
+		},
+	);
 
-				lastAppliedPresentationUpdateRef.current = newestState.updatedAt;
-				if (current === nextSlideIndex) {
-					return current;
-				}
+	// Sync presenter and clean screen windows on the same device directly via BroadcastChannel
+	// so slide navigation, blanking, demo, zoom, and laser stay instant even if the WebSocket drops.
+	useEffect(() => {
+		if (
+			!isPresentation ||
+			selectedFile?.type !== "markdown" ||
+			typeof BroadcastChannel !== "function"
+		) {
+			return;
+		}
 
-				suppressNextSlideAwarenessUpdateRef.current = true;
-				return nextSlideIndex;
-			});
+		const fileId = selectedFile.id;
+		const channel = new BroadcastChannel(presentationSyncChannelName(id, fileId));
+		presentationChannelRef.current = channel;
+
+		const onMessage = (event: MessageEvent<unknown>) => {
+			handlePresentationChannelMessage(channel, fileId, event.data);
 		};
 
-		applyNewestPresentationState();
-		collab.awareness.on("change", applyNewestPresentationState);
+		channel.addEventListener("message", onMessage);
+		channel.postMessage({ type: "sync-request" } satisfies PresentationChannelMessage);
 
 		return () => {
-			collab.awareness?.off("change", applyNewestPresentationState);
+			channel.removeEventListener("message", onMessage);
+			channel.close();
+			if (presentationChannelRef.current === channel) {
+				presentationChannelRef.current = null;
+			}
 		};
-	}, [
-		collab.awareness,
-		hasChangedDemoRef,
-		isPresentation,
-		maxSlideIndex,
-		selectedFile?.id,
-		selectedFile?.type,
-		setIsDemo,
-	]);
+	}, [id, isPresentation, selectedFile?.id, selectedFile?.type]);
+
+	const handlePresentationAwarenessChange = useEffectEvent(
+		(awareness: NonNullable<typeof collab.awareness>, fileId: string) => {
+			const peerStates: PresentationSyncState[] = [];
+			for (const [clientId, state] of awareness.getStates().entries()) {
+				if (clientId === awareness.clientID) {
+					continue;
+				}
+				const parsed = parsePresentationSyncState(
+					(state as { presentation?: unknown }).presentation,
+				);
+				if (parsed) {
+					peerStates.push(parsed);
+				}
+			}
+
+			const merged = mergeIncomingAwarenessStates(
+				peerStates,
+				fileId,
+				presentationSnapshotRef.current,
+				presentationClockRef.current,
+				{ connected: collab.isSynced() },
+			);
+			applyPresentationMerge(merged);
+		},
+	);
 
 	useEffect(() => {
-		if (!collab.awareness) {
+		const awareness = collab.awareness;
+		if (!awareness) {
 			return;
 		}
 
 		if (!isPresentation || selectedFile?.type !== "markdown") {
-			collab.awareness.setLocalStateField("presentation", null);
+			awareness.setLocalStateField("presentation", null);
 			return;
 		}
+
+		const fileId = selectedFile.id;
+		if (lastLocalAwarenessStateRef.current?.fileId === fileId) {
+			awareness.setLocalStateField("presentation", lastLocalAwarenessStateRef.current);
+		}
+
+		const onAwarenessChange = () => {
+			handlePresentationAwarenessChange(awareness, fileId);
+		};
+
+		onAwarenessChange();
+		awareness.on("change", onAwarenessChange);
 
 		return () => {
-			collab.awareness?.setLocalStateField("presentation", null);
+			awareness.off("change", onAwarenessChange);
+			awareness.setLocalStateField("presentation", null);
 		};
 	}, [collab.awareness, isPresentation, selectedFile?.id, selectedFile?.type]);
-
-	useEffect(() => {
-		if (!isPresentation || selectedFile?.type !== "markdown" || !collab.awareness) {
-			return;
-		}
-
-		if (suppressNextSlideAwarenessUpdateRef.current) {
-			suppressNextSlideAwarenessUpdateRef.current = false;
-			return;
-		}
-
-		const updatedAt = Date.now();
-		lastAppliedPresentationUpdateRef.current = updatedAt;
-		collab.awareness.setLocalStateField("presentation", {
-			fileId: selectedFile.id,
-			slideIndex,
-			// Only windows that have used a control publish its state.
-			...(hasChangedBlankingRef.current ? { blanked: isBlanked } : {}),
-			...(!isViewer && hasChangedDemoRef.current ? { demo: isDemo } : {}),
-			updatedAt,
-			userId: presenceUser.userId,
-			zoom: zoomState.zoom,
-			zoomOriginX: zoomState.originX,
-			zoomOriginY: zoomState.originY,
-			laserActive: laserState.active,
-			laserXPercent: laserState.xPercent,
-			laserYPercent: laserState.yPercent,
-		} satisfies PresentationAwarenessState);
-	}, [
-		collab.awareness,
-		hasChangedDemoRef,
-		isBlanked,
-		isDemo,
-		isPresentation,
-		isViewer,
-		laserState,
-		presenceUser.userId,
-		selectedFile?.id,
-		selectedFile?.type,
-		zoomState,
-		slideIndex,
-	]);
 
 	useHotkeys(
 		[
 			{
 				hotkey: "ArrowRight",
-				callback: () => setSlideIndex((current) => Math.min(current + 1, maxSlideIndex)),
+				callback: () => stepLocalSlide(1),
 			},
 			{
 				hotkey: "ArrowDown",
-				callback: () => setSlideIndex((current) => Math.min(current + 1, maxSlideIndex)),
+				callback: () => stepLocalSlide(1),
 			},
 			{
 				hotkey: "PageDown",
-				callback: () => setSlideIndex((current) => Math.min(current + 1, maxSlideIndex)),
+				callback: () => stepLocalSlide(1),
 			},
 			{
 				hotkey: "Space",
-				callback: () => setSlideIndex((current) => Math.min(current + 1, maxSlideIndex)),
+				callback: () => stepLocalSlide(1),
 			},
 			{
 				hotkey: "ArrowLeft",
-				callback: () => setSlideIndex((current) => Math.max(current - 1, 0)),
+				callback: () => stepLocalSlide(-1),
 			},
 			{
 				hotkey: "ArrowUp",
-				callback: () => setSlideIndex((current) => Math.max(current - 1, 0)),
+				callback: () => stepLocalSlide(-1),
 			},
 			{
 				hotkey: "PageUp",
-				callback: () => setSlideIndex((current) => Math.max(current - 1, 0)),
+				callback: () => stepLocalSlide(-1),
 			},
 			{
 				hotkey: "F",
@@ -1244,19 +1356,16 @@ function PresentationWorkspace({ id }: { id: string }) {
 	);
 
 	if (isPresentation) {
-		const viewerUrl = `/presentations/${id}?mode=viewer&slide=${slideIndex}${selectedFile?.id ? `&file=${encodeURIComponent(selectedFile.id)}` : ""}`;
+		const viewerUrl = `/presentations/${id}?mode=viewer&slide=${displaySlideIndex}${selectedFile?.id ? `&file=${encodeURIComponent(selectedFile.id)}` : ""}`;
 		const frame = (
 			<PresentationFrame
 				markdown={renderedMarkdown}
 				slides={slides}
 				slideIndex={slideIndex}
-				onMetaChange={({ active }) => {
-					setSlideIndex(active);
-				}}
 				zoomState={zoomState}
-				onZoomChange={setZoomState}
+				onZoomChange={handleLocalZoomChange}
 				laserState={laserState}
-				onLaserChange={setLaserState}
+				onLaserChange={handleLocalLaserChange}
 				presenterUsers={presenterUsers}
 				showSpeakerNotes={!isViewer}
 				demoActive={isDemo}
@@ -1307,8 +1416,13 @@ function PresentationWorkspace({ id }: { id: string }) {
 					<Tooltip>
 						<TooltipTrigger
 							render={
-								<Button variant="secondary" size="sm" onClick={() => setSlideIndex(0)}>
-									Slide {slideIndex + 1}/{Math.max(slideCount, 1)}
+								<Button
+									variant="secondary"
+									size="sm"
+									className="tabular-nums"
+									onClick={() => goToLocalSlide(0)}
+								>
+									Slide {displaySlideIndex + 1}/{Math.max(slideCount, 1)}
 								</Button>
 							}
 						/>
@@ -1412,17 +1526,19 @@ function PresentationWorkspace({ id }: { id: string }) {
 					{frame}
 					{isBlanked ? (
 						<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-							<span className="rounded-full bg-black/80 px-3 py-1 text-xs font-medium text-white shadow-lg">
-								Audience screen is blanked — press B to resume
+							<span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/85 px-3 py-1.5 text-xs font-medium text-white">
+								Audience screen is blanked — press{" "}
+								<Kbd className="border-white/20 bg-white/15 text-white shadow-none">B</Kbd> to
+								resume
 							</span>
 						</div>
 					) : (
 						isDemo && (
 							<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-								<span className="rounded-full bg-red-600/90 px-3 py-1 text-xs font-medium text-white shadow-lg">
+								<span className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive px-3 py-1.5 text-xs font-medium text-white">
 									{isSharingDemo
-										? "Demo shared to the audience screen. Stop sharing or press L to return."
-										: "Live demo running. Press L to return."}
+										? "Demo shared to the audience screen — stop sharing or press L to return"
+										: "Live demo running — press L to return"}
 								</span>
 							</div>
 						)
@@ -1434,8 +1550,8 @@ function PresentationWorkspace({ id }: { id: string }) {
 						type="button"
 						variant="secondary"
 						className="max-md:h-14 max-md:flex-1 max-md:text-base"
-						onClick={() => setSlideIndex((current) => Math.max(current - 1, 0))}
-						disabled={slideIndex <= 0}
+						onClick={() => stepLocalSlide(-1)}
+						disabled={displaySlideIndex <= 0}
 					>
 						<ChevronLeftIcon />
 						Previous
@@ -1444,8 +1560,8 @@ function PresentationWorkspace({ id }: { id: string }) {
 						type="button"
 						variant="secondary"
 						className="max-md:h-14 max-md:flex-1 max-md:text-base"
-						onClick={() => setSlideIndex((current) => Math.min(current + 1, maxSlideIndex))}
-						disabled={slideIndex >= maxSlideIndex}
+						onClick={() => stepLocalSlide(1)}
+						disabled={displaySlideIndex >= maxSlideIndex}
 					>
 						Next
 						<ChevronRightIcon />
@@ -1470,6 +1586,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 							projectId={id}
 							canWrite={!readOnly}
 							onSynced={() => void projectFiles.reload()}
+							onSyncStateChange={setLocalGitSyncActive}
 						/>
 						<PresenceAvatars
 							awareness={projectPresenceAwareness}

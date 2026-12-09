@@ -408,7 +408,9 @@ export function createPresentationServer(userId: string, scopes: ReadonlySet<str
 					projectId,
 					message: commitMessage
 						.optional()
-						.describe('Commit message describing the change. Defaults to "Sync project files".'),
+						.describe(
+							'Commit message describing the change. Defaults to "Sync project files: <project name>".',
+						),
 				}),
 				annotations: { ...gitTool, destructiveHint: false },
 			},

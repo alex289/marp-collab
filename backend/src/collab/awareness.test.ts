@@ -58,11 +58,26 @@ describe("awareness sanitizing", () => {
 	test("clamps future presentation timestamps and pins the presenter id", () => {
 		const { states } = update(
 			"s1",
-			new Map([[1, { presentation: { updatedAt: Number.MAX_SAFE_INTEGER, userId: "owner" } }]]),
+			new Map([
+				[
+					1,
+					{
+						presentation: {
+							updatedAt: Number.MAX_SAFE_INTEGER,
+							viewUpdatedAt: 1e300,
+							blankedUpdatedAt: Number.MAX_VALUE,
+							userId: "owner",
+						},
+					},
+				],
+			]),
 		);
 		const presentation = states.get(1)?.presentation as Record<string, unknown>;
 		equal(presentation.userId, "user-1");
-		ok((presentation.updatedAt as number) <= now + 5_000);
+		for (const key of ["updatedAt", "viewUpdatedAt", "blankedUpdatedAt"]) {
+			ok((presentation[key] as number) <= now + 5_000, key);
+		}
+		ok(!("demoUpdatedAt" in presentation));
 		releaseAwarenessClients("project/p/deck.md", "s1");
 	});
 

@@ -224,12 +224,6 @@ const staticSrcDoc = `<!doctype html>
 
         function apply(index) {
           var next = clamp(index);
-          var zoomReset = next !== active;
-          if (zoomReset) {
-            zoom = 1;
-            zoomOriginX = 50;
-            zoomOriginY = 50;
-          }
           active = next;
           slides.forEach(function (slide, i) {
             if (i === active) {
@@ -244,7 +238,6 @@ const staticSrcDoc = `<!doctype html>
             }
           });
           report();
-          if (zoomReset) reportZoom();
         }
 
         function collectKeyframes(rules, found) {
@@ -414,11 +407,7 @@ const staticSrcDoc = `<!doctype html>
           }
           content.innerHTML = html;
           slides = collectSlides();
-          zoom = 1;
-          zoomOriginX = 50;
-          zoomOriginY = 50;
           apply(desired);
-          reportZoom();
         }
 
         window.addEventListener('resize', function () {
@@ -467,6 +456,7 @@ const staticSrcDoc = `<!doctype html>
         var laserActive = false;
         var laserX = -1;
         var laserY = -1;
+        var lastReportedLaserVisible = false;
         var lastLaserReportTime = 0;
         var laserReportTimer = null;
         var LASER_REPORT_INTERVAL_MS = 50;
@@ -482,6 +472,8 @@ const staticSrcDoc = `<!doctype html>
         function sendLaserReport() {
           if (!port) return;
           var visible = laserActive && laserX >= 0;
+          if (!visible && !lastReportedLaserVisible) return;
+          lastReportedLaserVisible = visible;
           var xPercent = -1;
           var yPercent = -1;
           var slide = slides[active];
@@ -521,14 +513,18 @@ const staticSrcDoc = `<!doctype html>
           laserY = e.clientY;
           laserActive = e.shiftKey;
           updateLaser();
-          reportLaser();
+          if (laserActive || lastReportedLaserVisible) {
+            reportLaser();
+          }
         });
 
         document.addEventListener('mouseleave', function () {
           laserX = -1;
           laserY = -1;
           updateLaser();
-          sendLaserReport();
+          if (lastReportedLaserVisible) {
+            sendLaserReport();
+          }
         });
 
         function handlePortMessage(event) {
@@ -575,7 +571,13 @@ const staticSrcDoc = `<!doctype html>
           if (data.type !== 'presentation-set-slide') {
             return;
           }
-          desired = Number(data.index) || 0;
+          var nextDesired = Number(data.index) || 0;
+          if (nextDesired !== desired) {
+            zoom = 1;
+            zoomOriginX = 50;
+            zoomOriginY = 50;
+          }
+          desired = nextDesired;
           navigate(desired);
         }
 
@@ -769,14 +771,12 @@ export function PresentationFrame({
 				{slide}
 				{demoActive && (
 					<div className="absolute inset-0 z-40 flex select-none flex-col items-center justify-center gap-4 bg-black px-8 text-center text-white">
-						<span className="flex items-center gap-2 text-sm font-medium tracking-widest text-white/70 uppercase">
+						<span className="flex items-center gap-2 text-sm font-medium text-white/70">
 							<span className="size-2.5 animate-pulse rounded-full bg-red-500" aria-hidden />
 							Live demo
 						</span>
 						{activeComments.demo && (
-							<p className="max-w-4xl text-4xl font-semibold tracking-tight">
-								{activeComments.demo}
-							</p>
+							<p className="max-w-4xl text-4xl font-medium">{activeComments.demo}</p>
 						)}
 					</div>
 				)}
@@ -786,21 +786,16 @@ export function PresentationFrame({
 
 	return (
 		<div className={className ?? "h-full w-full"}>
-			<div className="grid h-full w-full grid-cols-1 gap-3  p-4 md:grid-cols-[minmax(0,1fr)_minmax(280px,24vw)]">
-				<div className="hidden min-h-0 overflow-hidden rounded-md border border-white/10 shadow-2xl md:block">
+			<div className="grid h-full w-full grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(0,1fr)_minmax(280px,24vw)]">
+				<div className="hidden min-h-0 overflow-hidden rounded-lg border border-border md:block">
 					{slide}
 				</div>
-				<div className="flex min-h-0 flex-col gap-3">
+				<div className="flex min-h-0 flex-col gap-4">
 					{activeComments.presenter && (
-						<Card
-							aria-label="Presenter"
-							aria-live="polite"
-							className="relative shrink-0 overflow-hidden border-primary/20 bg-linear-to-br from-primary/15 via-card to-card py-0 shadow-2xl"
-						>
-							<div className="pointer-events-none absolute -top-12 -right-10 size-32 rounded-full bg-primary/10 blur-2xl" />
-							<CardContent className="relative px-4 py-4">
+						<Card aria-label="Presenter" aria-live="polite" className="shrink-0 py-0">
+							<CardContent className="p-4">
 								<div className="flex items-center gap-3">
-									<Avatar size="lg" className="shadow-sm after:border-primary/20">
+									<Avatar size="lg">
 										{activePresenterImage && (
 											<AvatarImage
 												src={activePresenterImage}
@@ -812,19 +807,15 @@ export function PresentationFrame({
 										</AvatarFallback>
 									</Avatar>
 									<div className="min-w-0">
-										<p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-											Now presenting
-										</p>
-										<p className="truncate text-xl font-semibold tracking-tight">
-											{activeComments.presenter}
-										</p>
+										<p className="text-xs text-muted-foreground">Now presenting</p>
+										<p className="truncate text-lg font-medium">{activeComments.presenter}</p>
 									</div>
 								</div>
 								{nextPresenterChange && (
-									<div className="mt-4 flex items-center gap-2 rounded-md border border-primary/20 bg-primary/10 px-3 py-2 text-sm">
-										<ArrowRightIcon className="size-4 shrink-0 text-primary" aria-hidden />
+									<div className="mt-4 flex items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">
+										<ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
 										<span className="text-muted-foreground">Up next</span>
-										<span className="truncate font-semibold">{nextPresenterChange}</span>
+										<span className="truncate font-medium">{nextPresenterChange}</span>
 									</div>
 								)}
 							</CardContent>
@@ -833,15 +824,32 @@ export function PresentationFrame({
 					{(activeComments.demo !== null || demoActive) && (
 						<Card
 							aria-label="Live demo"
-							className="shrink-0 gap-0 border-red-500/30 bg-red-500/5 py-0 shadow-2xl"
+							className={
+								demoActive
+									? "shrink-0 gap-0 bg-destructive/10 py-0 ring-destructive/30"
+									: "shrink-0 gap-0 py-0"
+							}
 						>
-							<CardContent className="flex items-center gap-3 px-4 py-3">
-								<LaptopIcon className="size-5 shrink-0 text-red-500" aria-hidden />
+							<CardContent className="flex items-center gap-3 p-4">
+								<LaptopIcon
+									className={
+										demoActive
+											? "size-4 shrink-0 text-destructive"
+											: "size-4 shrink-0 text-muted-foreground"
+									}
+									aria-hidden
+								/>
 								<div className="min-w-0 flex-1">
-									<p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+									<p className="flex items-center gap-2 text-xs text-muted-foreground">
+										{demoActive && (
+											<span
+												className="size-2 animate-pulse rounded-full bg-destructive"
+												aria-hidden
+											/>
+										)}
 										{demoActive ? "Demo running" : "Live demo"}
 									</p>
-									<p className="truncate text-sm font-semibold">
+									<p className="truncate text-sm font-medium">
 										{activeComments.demo || "Demo slide"}
 									</p>
 								</div>
@@ -864,7 +872,7 @@ export function PresentationFrame({
 							</CardContent>
 						</Card>
 					)}
-					<Card className="hidden shrink-0 flex-col overflow-hidden py-0 shadow-2xl md:flex gap-0">
+					<Card className="hidden shrink-0 flex-col gap-0 overflow-hidden py-0 md:flex">
 						<CardHeader className="shrink-0 border-b border-border px-4 py-3">
 							<CardTitle>Next slide</CardTitle>
 						</CardHeader>
@@ -885,7 +893,7 @@ export function PresentationFrame({
 							)}
 						</CardContent>
 					</Card>
-					<Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0 shadow-2xl">
+					<Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
 						<CardHeader className="shrink-0 border-b border-border px-4 py-3">
 							<CardTitle>Speaker notes</CardTitle>
 						</CardHeader>
@@ -901,7 +909,7 @@ export function PresentationFrame({
 									})}
 								</div>
 							) : (
-								<p className="text-sm text-muted-foreground">No speaker notes for this slide.</p>
+								<p className="text-sm text-muted-foreground">No speaker notes for this slide</p>
 							)}
 						</CardContent>
 					</Card>

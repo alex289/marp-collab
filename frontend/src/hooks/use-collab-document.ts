@@ -1,5 +1,9 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { HocuspocusProvider } from "@hocuspocus/provider";
+import {
+	HocuspocusProvider,
+	HocuspocusProviderWebsocket,
+	WebSocketStatus,
+} from "@hocuspocus/provider";
 import { toast } from "sonner";
 import type { Awareness } from "y-protocols/awareness.js";
 import * as Y from "yjs";
@@ -14,6 +18,26 @@ import {
 	toDocumentName,
 } from "../../../shared/collaboration.ts";
 
+const COLLAB_MESSAGE_RECONNECT_TIMEOUT_MS = 60_000;
+const COLLAB_RECONNECT_MAX_DELAY_MS = 5_000;
+
+function createCollabWebSocket() {
+	return new HocuspocusProviderWebsocket({
+		url: `${API_URL}/collab`,
+		messageReconnectTimeout: COLLAB_MESSAGE_RECONNECT_TIMEOUT_MS,
+		maxDelay: COLLAB_RECONNECT_MAX_DELAY_MS,
+	});
+}
+
+function republishLocalAwareness(provider: HocuspocusProvider) {
+	const localState = provider.awareness?.getLocalState();
+	if (localState) {
+		// The server drops disconnected clients from states while keeping their last awareness clock.
+		// Bumping the local clock once synced guarantees reconnected awareness is accepted immediately.
+		provider.awareness?.setLocalState({ ...localState });
+	}
+}
+
 type CollabState = {
 	yText: Y.Text | null;
 	awareness: Awareness | null;
@@ -21,9 +45,13 @@ type CollabState = {
 	status: "connecting" | "connected" | "disconnected" | "syncing";
 	readOnly: boolean;
 	synced: boolean;
+	/** Synchronous check against the live provider so awareness handlers see disconnects before React commits. */
+	isSynced: () => boolean;
 	/** Compare with the requested document name. State can lag a file switch by one render. */
 	documentName: string | null;
 };
+
+const neverSynced = () => false;
 
 const defaultState: CollabState = {
 	yText: null,
@@ -32,6 +60,7 @@ const defaultState: CollabState = {
 	status: "disconnected",
 	readOnly: true,
 	synced: false,
+	isSynced: neverSynced,
 	documentName: null,
 };
 
@@ -70,24 +99,32 @@ export const useCollabDocument = (
 		const yDoc = new Y.Doc();
 		const yText = yDoc.getText(DOCUMENT_CONTENT_KEY);
 		const undoManager = new Y.UndoManager(yText);
+		const websocketProvider = createCollabWebSocket();
 		let gitSyncing = false;
 		let refused = false;
 		let writable = false;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		const retryDocument = () => {
 			clearTimeout(retryTimer);
-			// Reconnect the socket instead of detaching and attaching the provider. A detach sends a
-			// Close message the server queues for the next connection under this name, which then
-			// closes the new connection right after it authenticates. The socket reconnects by itself.
 			retryTimer = setTimeout(() => {
-				provider.configuration.websocketProvider.webSocket?.close();
+				// A closed socket is already reconnecting.
+				if (websocketProvider.status !== WebSocketStatus.Connected) {
+					return;
+				}
+				// Reconnect the socket instead of detaching and attaching the provider. After the server
+				// closed this document, a detach sends a Close the server queues for the next connection
+				// under this name, which then closes that connection right after it authenticates.
+				websocketProvider.webSocket?.close();
 			}, 1000);
 		};
 
 		const provider = new HocuspocusProvider({
-			url: `${API_URL}/collab`,
+			websocketProvider,
 			name: documentName,
 			document: yDoc,
+			onOpen: () => {
+				clearTimeout(retryTimer);
+			},
 			onStatus: ({ status }) => {
 				setState((current) => ({
 					...current,
@@ -127,6 +164,7 @@ export const useCollabDocument = (
 				}
 			},
 			onSynced: () => {
+				republishLocalAwareness(provider);
 				setState((current) => ({
 					...current,
 					status: "connected",
@@ -149,6 +187,14 @@ export const useCollabDocument = (
 			color: user.color,
 			image: user.image,
 		});
+		provider.attach();
+
+		const handleOnline = () => {
+			if (websocketProvider.status === WebSocketStatus.Disconnected) {
+				void websocketProvider.connect();
+			}
+		};
+		window.addEventListener("online", handleOnline);
 
 		// oxlint-disable-next-line react/set-state-in-effect
 		setState({
@@ -158,12 +204,15 @@ export const useCollabDocument = (
 			status: "connecting",
 			readOnly: true,
 			synced: false,
+			isSynced: () => provider.synced,
 			documentName,
 		});
 
 		return () => {
+			window.removeEventListener("online", handleOnline);
 			clearTimeout(retryTimer);
 			provider.destroy();
+			websocketProvider.destroy();
 			yDoc.destroy();
 			setState(defaultState);
 		};
@@ -193,22 +242,36 @@ export const useProjectPresence = (
 		}
 
 		const yDoc = new Y.Doc();
+		const websocketProvider = createCollabWebSocket();
 		const provider = new HocuspocusProvider({
-			url: `${API_URL}/collab`,
+			websocketProvider,
 			name: toDocumentName(projectId, PROJECT_PRESENCE_DOCUMENT_ID),
 			document: yDoc,
+			onSynced: () => {
+				republishLocalAwareness(provider);
+			},
 			onStateless: ({ payload }: { payload: string }) => {
 				handleStatelessMessage(payload);
 			},
 		});
+		provider.attach();
+
+		const handleOnline = () => {
+			if (websocketProvider.status === WebSocketStatus.Disconnected) {
+				void websocketProvider.connect();
+			}
+		};
+		window.addEventListener("online", handleOnline);
 
 		providerRef.current = provider;
 		// oxlint-disable-next-line react/set-state-in-effect
 		setAwareness(provider.awareness);
 
 		return () => {
+			window.removeEventListener("online", handleOnline);
 			providerRef.current = null;
 			provider.destroy();
+			websocketProvider.destroy();
 			yDoc.destroy();
 			setAwareness(null);
 		};

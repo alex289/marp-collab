@@ -29,7 +29,7 @@ const ENTRY_COPY: Record<
 	}
 > = {
 	file: {
-		title: "New File",
+		title: "New file",
 		description: (
 			<>
 				Enter a file name ending in <code>.md</code> or <code>.css</code>. Use <code>/</code> to
@@ -42,10 +42,10 @@ const ENTRY_COPY: Record<
 		errorTitle: "Failed to create file",
 	},
 	folder: {
-		title: "New Folder",
+		title: "New folder",
 		description: (
 			<>
-				Use <code>/</code> to create nested folders.
+				Use <code>/</code> to create nested folders
 			</>
 		),
 		inputId: "folder-name",
@@ -128,7 +128,7 @@ export function CreateProjectEntryDialog({ kind, open, onOpenChange, onCreate }:
 							}
 						/>
 						<Button type="submit" disabled={isSubmitting}>
-							{isSubmitting ? "Creating..." : "Create"}
+							{isSubmitting ? "Creating…" : "Create"}
 						</Button>
 					</DialogFooter>
 				</form>

@@ -1,6 +1,7 @@
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
 import { ProjectOverviewActions } from "@/components/project-overview-actions";
 import type { ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
+import { formatProjectDate } from "@/lib/project-list";
 import type { OwnedProject, ProjectFolder, SharedProject } from "@/lib/types";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef, OnChangeFn, SortingState } from "@tanstack/react-table";
@@ -29,12 +30,6 @@ type ProjectDataTableProps = (
 	sorting: SortingState;
 };
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-function formatDate(date: Date) {
-	return dateFormatter.format(new Date(date));
-}
-
 const nameColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 	accessorKey: "name",
 	header: "Name",
@@ -58,13 +53,21 @@ const nameColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 const createdAtColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 	accessorKey: "createdAt",
 	header: "Created",
-	cell: ({ row }) => formatDate(row.original.createdAt),
+	cell: ({ row }) => (
+		<span className="text-muted-foreground tabular-nums">
+			{formatProjectDate(row.original.createdAt)}
+		</span>
+	),
 };
 
 const updatedAtColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 	accessorKey: "updatedAt",
 	header: "Updated",
-	cell: ({ row }) => formatDate(row.original.updatedAt),
+	cell: ({ row }) => (
+		<span className="text-muted-foreground tabular-nums">
+			{formatProjectDate(row.original.updatedAt)}
+		</span>
+	),
 };
 
 const ownedColumns: ColumnDef<DataTableFeatures, ProjectTableRow>[] = [
