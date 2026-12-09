@@ -13,6 +13,11 @@ import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
+import {
+	type CollabContext,
+	releaseAwarenessClients,
+	sanitizeAwarenessUpdate,
+} from "./awareness.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);
@@ -69,9 +74,16 @@ export const collabServer = new Hocuspocus({
 				throw gitSyncRejection();
 			}
 
-			connectionConfig.readOnly = authorization.access.readOnly;
+			// The presence document only carries awareness; nobody needs to write Yjs updates to it, and
+			// it is never stored, so writes would only grow server memory.
+			connectionConfig.readOnly =
+				authorization.access.readOnly || fileId === PROJECT_PRESENCE_DOCUMENT_ID;
 
-			return { userId: session.user.id };
+			return {
+				userId: session.user.id,
+				userName: session.user.name || session.user.email,
+				userImage: session.user.image ?? null,
+			} satisfies CollabContext;
 		} catch (error) {
 			logger.error({ err: error, documentName }, "collab onAuthenticate failed");
 			throw error;
@@ -87,8 +99,13 @@ export const collabServer = new Hocuspocus({
 		});
 	},
 	// oxlint-disable-next-line require-await
+	async beforeHandleAwareness(payload) {
+		sanitizeAwarenessUpdate(payload);
+	},
+	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
 		unregisterProjectConnection(socketId, documentName);
+		releaseAwarenessClients(documentName, socketId);
 	},
 	async onLoadDocument({ documentName }: { documentName: string }) {
 		// A connection authenticated just before a sync started must not load pre-sync content.

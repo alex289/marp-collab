@@ -468,6 +468,11 @@ describe("presentation sync", () => {
 		equal(state?.slideIndex, 2);
 		equal(state?.blanked, true);
 		equal(parsePresentationSyncState({ fileId: 123 }), null);
+		// Far-future timestamps would win every comparison and lock the presentation.
+		const farFuture = Date.now() + 60 * 60_000;
+		equal(parsePresentationSyncState({ ...state, updatedAt: farFuture }), null);
+		equal(parsePresentationSyncState({ ...state, viewUpdatedAt: farFuture }), null);
+		equal(parsePresentationSyncState({ ...state, demoUpdatedAt: farFuture }), null);
 
 		deepEqual(parsePresentationChannelMessage({ type: "sync-request" }), {
 			type: "sync-request",

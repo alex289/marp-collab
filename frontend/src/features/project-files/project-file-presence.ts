@@ -44,7 +44,7 @@ export function getProjectFilePresenceById(
 	return presenceByFileId;
 }
 
-function parsePresenceParticipant(value: unknown): ProjectFilePresenceParticipant | null {
+export function parsePresenceParticipant(value: unknown): ProjectFilePresenceParticipant | null {
 	if (!value || typeof value !== "object") {
 		return null;
 	}
@@ -57,7 +57,10 @@ function parsePresenceParticipant(value: unknown): ProjectFilePresenceParticipan
 	return {
 		id: user.id,
 		name: typeof user.name === "string" && user.name.length > 0 ? user.name : "Unknown",
-		color: typeof user.color === "string" && user.color.length > 0 ? user.color : "#0ea5e9",
+		color:
+			typeof user.color === "string" && /^#[0-9a-f]{3,8}$/i.test(user.color)
+				? user.color
+				: "#0ea5e9",
 		image: typeof user.image === "string" && user.image.length > 0 ? user.image : null,
 	};
 }

@@ -1,0 +1,173 @@
+import type { beforeHandleAwarenessPayload } from "@hocuspocus/server";
+
+export type CollabContext = {
+	userId: string;
+	userName: string;
+	userImage: string | null;
+};
+
+/** One tab normally owns one Yjs client per document; allow a little slack for reconnects. */
+const MAX_CLIENTS_PER_CONNECTION = 4;
+/** Presence carries cursors and a few small fields; anything larger is abuse. */
+const MAX_STATE_BYTES = 16 * 1024;
+/**
+ * Clients compare `Date.now()` timestamps, so a future one wins every "newest state" comparison
+ * until that time, freezing viewers' slide sync. Clamping bounds the freeze to this window; it only
+ * lowers timestamps, so presenters whose clocks run fast still sync.
+ */
+const MAX_CLOCK_SKEW_MS = 5_000;
+const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
+const DEFAULT_COLOR = "#0ea5e9";
+
+type ClientOwner = { socketId: string; userId: string };
+
+/** Yjs client id → the connection that introduced it, per document. */
+const clientOwners = new Map<string, Map<number, ClientOwner>>();
+
+function ownersFor(documentName: string): Map<number, ClientOwner> {
+	let owners = clientOwners.get(documentName);
+	if (!owners) {
+		owners = new Map();
+		clientOwners.set(documentName, owners);
+	}
+	return owners;
+}
+
+/** Forgets the clients a closed connection owned so their ids can be reused after a reconnect. */
+export function releaseAwarenessClients(documentName: string, socketId: string) {
+	const owners = clientOwners.get(documentName);
+	if (!owners) {
+		return;
+	}
+	for (const [clientId, owner] of owners) {
+		if (owner.socketId === socketId) {
+			owners.delete(clientId);
+		}
+	}
+	if (owners.size === 0) {
+		clientOwners.delete(documentName);
+	}
+}
+
+function claimClient(
+	owners: Map<number, ClientOwner>,
+	clientId: number,
+	socketId: string,
+	userId: string,
+): boolean {
+	const owner = owners.get(clientId);
+	if (owner?.socketId === socketId) {
+		return true;
+	}
+	// A provider that reconnects keeps its client id but arrives on a new socket, often before the
+	// server notices the old one is gone. The same user may take its client over; others may not.
+	if (owner && owner.userId !== userId) {
+		return false;
+	}
+	let owned = 0;
+	for (const value of owners.values()) {
+		if (value.socketId === socketId) {
+			owned++;
+		}
+	}
+	if (owned >= MAX_CLIENTS_PER_CONNECTION) {
+		return false;
+	}
+	owners.set(clientId, { socketId, userId });
+	return true;
+}
+
+function clampTimestamp(value: unknown, now: number): number | undefined {
+	if (typeof value !== "number" || !Number.isFinite(value)) {
+		return undefined;
+	}
+	return Math.min(value, now + MAX_CLOCK_SKEW_MS);
+}
+
+function sanitizeColor(value: unknown): string {
+	return typeof value === "string" && COLOR_PATTERN.test(value) ? value : DEFAULT_COLOR;
+}
+
+function byteLength(value: unknown): number {
+	try {
+		return Buffer.byteLength(JSON.stringify(value) ?? "");
+	} catch {
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
+/**
+ * Presence comes straight from clients, including read-only collaborators. Identity is
+ * rewritten from the authenticated session so nobody can appear as someone else, colors are
+ * limited to hex values because the editor writes them into `style` attributes, and
+ * timestamps cannot be pushed into the future to win "newest state" comparisons forever.
+ */
+export function sanitizeAwarenessUpdate(
+	{
+		connection,
+		context,
+		documentName,
+		socketId,
+		states,
+		removedClients,
+	}: Pick<
+		beforeHandleAwarenessPayload<CollabContext>,
+		"connection" | "context" | "documentName" | "socketId" | "states" | "removedClients"
+	>,
+	now = Date.now(),
+) {
+	// Server-internal updates have no connection and are trusted.
+	if (!connection || !context) {
+		return;
+	}
+
+	const owners = ownersFor(documentName);
+	for (const clientId of removedClients) {
+		if (owners.get(clientId)?.socketId !== socketId) {
+			removedClients.delete(clientId);
+		}
+	}
+
+	for (const [clientId, state] of states) {
+		if (
+			!state ||
+			typeof state !== "object" ||
+			!claimClient(owners, clientId, socketId, context.userId) ||
+			byteLength(state) > MAX_STATE_BYTES
+		) {
+			states.delete(clientId);
+			continue;
+		}
+
+		if ("user" in state && state.user !== null) {
+			const user: unknown = state.user;
+			const fields = user && typeof user === "object" ? (user as Record<string, unknown>) : {};
+			state.user = {
+				id: context.userId,
+				name: context.userName,
+				image: context.userImage,
+				color: sanitizeColor(fields.color),
+				...("colorLight" in fields ? { colorLight: sanitizeColor(fields.colorLight) } : {}),
+			};
+		}
+
+		const presentation: unknown = state.presentation;
+		if (presentation && typeof presentation === "object") {
+			const fields = presentation as Record<string, unknown>;
+			fields.userId = context.userId;
+			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
+			// Presentation windows follow whichever state has the newest of these.
+			for (const key of ["viewUpdatedAt", "blankedUpdatedAt", "demoUpdatedAt"]) {
+				if (key in fields) {
+					fields[key] = clampTimestamp(fields[key], now);
+				}
+			}
+		}
+
+		const activeFile: unknown = state.activeFile;
+		if (activeFile && typeof activeFile === "object") {
+			const fields = activeFile as Record<string, unknown>;
+			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
+		}
+	}
+}

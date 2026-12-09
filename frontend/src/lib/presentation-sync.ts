@@ -135,6 +135,9 @@ export function nextPresentationTimestamp(maxTimestamp: number, now = Date.now()
 	return Math.max(now, maxTimestamp + 1);
 }
 
+// The server clamps timestamps to 5 s ahead of its clock; allow generous client clock skew.
+const MAX_PRESENTATION_CLOCK_SKEW_MS = 5 * 60_000;
+
 export function parsePresentationSyncState(data: unknown): PresentationSyncState | null {
 	if (!data || typeof data !== "object") {
 		return null;
@@ -147,6 +150,8 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		!Number.isFinite(payload.slideIndex) ||
 		typeof payload.updatedAt !== "number" ||
 		!Number.isFinite(payload.updatedAt) ||
+		// A far-future timestamp would win every "newest state" comparison and lock the presentation.
+		payload.updatedAt > Date.now() + MAX_PRESENTATION_CLOCK_SKEW_MS ||
 		typeof payload.userId !== "string" ||
 		typeof payload.zoom !== "number" ||
 		!Number.isFinite(payload.zoom) ||
@@ -199,7 +204,12 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 }
 
 function parseNonNegativeTimestamp(value: unknown): number | null {
-	if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+	if (
+		typeof value !== "number" ||
+		!Number.isFinite(value) ||
+		value < 0 ||
+		value > Date.now() + MAX_PRESENTATION_CLOCK_SKEW_MS
+	) {
 		return null;
 	}
 	return value;
