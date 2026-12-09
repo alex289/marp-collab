@@ -4,11 +4,11 @@ import {
 	File,
 	Folder,
 	Image,
+	Loader2,
 	Pencil,
 	RefreshCw,
 	Trash2,
 	Type,
-	Upload,
 } from "lucide-react";
 import type { DeckFile } from "../../lib/types";
 import { isImageDeckFile } from "../../lib/file-types";
@@ -232,7 +232,7 @@ function FileTreeItem({ node }: { node: FileTreeNode }) {
 					<SidebarMenuButton
 						isActive={selectedFileId === file.id}
 						className={cn(
-							"pr-14! data-[active=true]:bg-primary data-[active=true]:text-primary-foreground hover:bg-accent hover:text-accent-foreground",
+							"pr-14! hover:bg-accent hover:text-accent-foreground",
 							filePresence.length > 0 && "pr-24!",
 						)}
 						onClick={() => selectFile(file)}
@@ -456,8 +456,8 @@ export function FileTreeView({
 					{workspace.isUploadingDrop ? (
 						<SidebarMenuItem>
 							<SidebarMenuButton disabled>
-								<Upload className="animate-pulse" />
-								Uploading files...
+								<Loader2 className="animate-spin" />
+								Uploading files…
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					) : null}
@@ -465,7 +465,7 @@ export function FileTreeView({
 					{workspace.isLoading ? (
 						<SidebarMenuButton disabled>
 							<RefreshCw className="animate-spin" />
-							Loading files...
+							Loading files…
 						</SidebarMenuButton>
 					) : null}
 

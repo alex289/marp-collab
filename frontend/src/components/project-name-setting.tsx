@@ -37,7 +37,7 @@ export const ProjectNameSetting = ({ projectId }: ProjectNameSettingProps) => {
 		setSaving(false);
 
 		if (!res.ok) {
-			setError("Could not rename project.");
+			setError("Could not rename project");
 			return;
 		}
 
@@ -75,7 +75,7 @@ export const ProjectNameSetting = ({ projectId }: ProjectNameSettingProps) => {
 				</Button>
 			</div>
 			<p className="px-1 text-xs text-muted-foreground">
-				{error ? error : isOwner ? "Rename the project." : "Only the project owner can rename it."}
+				{error ? error : isOwner ? "Rename the project" : "Only the project owner can rename it"}
 			</p>
 		</div>
 	);

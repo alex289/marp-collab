@@ -85,7 +85,6 @@ export function RenameProjectDialog({ project }: { project: Project }) {
 										setOpen(true);
 									}}
 									aria-label={`Rename ${project.name}`}
-									className="mr-1"
 								>
 									<PencilIcon />
 								</Button>
@@ -105,8 +104,8 @@ export function RenameProjectDialog({ project }: { project: Project }) {
 					className="flex flex-col gap-3"
 				>
 					<DialogHeader>
-						<DialogTitle>Rename Presentation</DialogTitle>
-						<DialogDescription>Update the name shown on the presentations page.</DialogDescription>
+						<DialogTitle>Rename presentation</DialogTitle>
+						<DialogDescription>Update the name shown on the presentations page</DialogDescription>
 					</DialogHeader>
 					<FieldGroup>
 						<Field>
@@ -140,7 +139,7 @@ export function RenameProjectDialog({ project }: { project: Project }) {
 							}
 						/>
 						<Button type="submit" disabled={!canSubmit}>
-							{isSubmitting ? "Renaming..." : "Rename"}
+							{isSubmitting ? "Renaming…" : "Rename"}
 						</Button>
 					</DialogFooter>
 				</form>

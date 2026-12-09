@@ -60,9 +60,9 @@ export function UploadFileDialog({ open, onOpenChange, onUpload }: Props) {
 			<DialogContent className="sm:max-w-md">
 				<form onSubmit={handleSubmit} className="flex flex-col gap-3">
 					<DialogHeader>
-						<DialogTitle>Upload Files</DialogTitle>
+						<DialogTitle>Upload files</DialogTitle>
 						<DialogDescription>
-							Markdown, images, videos, CSS, and font files are allowed.
+							Markdown, images, videos, CSS, and font files are allowed
 						</DialogDescription>
 					</DialogHeader>
 					<FileDropZone
@@ -90,7 +90,7 @@ export function UploadFileDialog({ open, onOpenChange, onUpload }: Props) {
 						/>
 						<Button type="submit" disabled={isSubmitting || selectedFiles.length === 0}>
 							{isSubmitting
-								? "Uploading..."
+								? "Uploading…"
 								: selectedFiles.length > 1
 									? `Upload ${selectedFiles.length} files`
 									: "Upload"}

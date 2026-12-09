@@ -50,7 +50,7 @@ type DataTableProps<TData extends RowData> = {
 export function DataTable<TData extends RowData>({
 	columns,
 	data,
-	emptyMessage = "No results.",
+	emptyMessage = "No results",
 	getRowId,
 	label,
 	onSortingChange,
@@ -98,7 +98,11 @@ export function DataTable<TData extends RowData>({
 										{header.isPlaceholder ? null : canSort ? (
 											<button
 												type="button"
-												className="flex h-10 w-full items-center gap-1.5 px-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+												className={
+													sortDirection
+														? "flex h-10 w-full items-center gap-1.5 px-2 text-left text-foreground outline-none transition-colors duration-150 ease-ui hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+														: "flex h-10 w-full items-center gap-1.5 px-2 text-left outline-none transition-colors duration-150 ease-ui hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+												}
 												onClick={header.column.getToggleSortingHandler()}
 											>
 												{flexRender(header.column.columnDef.header, header.getContext())}

@@ -453,8 +453,8 @@ export function ProjectGitSetting({
 					)}
 					<p className="px-1 text-xs text-muted-foreground">
 						{isOwner
-							? "The access token is encrypted and saved for future syncs."
-							: "Only the project owner can configure Git sync."}
+							? "The access token is encrypted and saved for future syncs"
+							: "Only the project owner can configure Git sync"}
 					</p>
 				</>
 			)}

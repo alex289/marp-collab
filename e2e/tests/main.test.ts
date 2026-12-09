@@ -365,7 +365,7 @@ test.describe("Presentation lifecycle", () => {
 		await expect(page).toHaveURL(/\/presentations\/.+/);
 
 		await waitForSidebar(page);
-		await expect(page).toHaveTitle(`${PRESENTATION_NAME} - MarpCollab`);
+		await expect(page).toHaveTitle(`${PRESENTATION_NAME} - Marp Collab`);
 	});
 
 	test("switches between the project grid and data table", async ({ page }) => {
@@ -1749,7 +1749,7 @@ test.describe("Editor: outline panel", () => {
 			.getByRole("button", { name: /^Outline/ })
 			.first()
 			.click();
-		await expect(page.getByText("No headings in this file.")).toBeVisible({ timeout: 5_000 });
+		await expect(page.getByText("No headings in this file")).toBeVisible({ timeout: 5_000 });
 	});
 
 	test("lists headings extracted from the markdown content", async ({ page }) => {

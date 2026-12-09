@@ -22,7 +22,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProjectFolderDrag, type ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import { fetcher } from "@/lib/fetcher";
 import { getFolderPath, PROJECT_LIST_URL } from "@/lib/project-folders";
-import { filterAndSortProjects, type ProjectSortOption } from "@/lib/project-list";
+import {
+	filterAndSortProjects,
+	formatProjectDate,
+	type ProjectSortOption,
+} from "@/lib/project-list";
 import type { OwnedProject, ProjectFolder, ProjectListResponse } from "@/lib/types";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
@@ -162,11 +166,11 @@ function RootComponent() {
 	const hasContent = projects.length > 0 || sharedProjects.length > 0 || folders.length > 0;
 	let emptyMessage: string | undefined;
 	if (hasQuery && visibleFolders.length === 0) {
-		emptyMessage = "No presentations match your search.";
+		emptyMessage = "No presentations match your search";
 	} else if (!hasQuery && folder && visibleFolders.length === 0) {
-		emptyMessage = "This folder is empty.";
+		emptyMessage = "This folder is empty";
 	} else if (!hasQuery && !folder && projects.length === 0) {
-		emptyMessage = "No presentations yet. Create one to get started.";
+		emptyMessage = "No presentations yet";
 	}
 	const handleSortOptionChange = (value: ProjectSortOption) => {
 		setSortOption(value);
@@ -197,152 +201,150 @@ function RootComponent() {
 	return (
 		<div className="flex min-h-svh flex-col bg-background text-foreground">
 			<Navbar />
-			<div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<h1 className="text-2xl font-bold">Presentations</h1>
-					<div className="flex flex-wrap items-center gap-2">
-						{!folder && aiCalloutDismissed ? <ConnectAiAssistantDialog /> : null}
-						<ProjectFolderDialog
-							key={`new-folder-${folderId ?? "overview"}`}
-							action="create"
-							parentId={folderId}
-						/>
-						<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
-					</div>
-				</div>
-				{folder ? (
-					<nav
-						aria-label="Presentation folders"
-						className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
-					>
-						{ancestors.map(({ id, name }) => (
-							<div key={id ?? "overview"} className="flex min-w-0 items-center gap-2">
-								<Link
-									to="/"
-									search={{ folder: id ?? undefined }}
-									{...getDropTargetProps(id)}
-									className="truncate rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
-								>
-									{name}
-								</Link>
-								<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
-							</div>
-						))}
-						<span aria-current="page" className="truncate font-medium text-foreground">
-							{folder.name}
-						</span>
-					</nav>
-				) : aiCalloutDismissed ? null : (
-					<AiAssistantCallout onDismiss={dismissAiCallout} />
-				)}
-				{moveError && (
-					<ErrorAlert
-						title="Could not move presentation"
-						description={moveError}
-						onDismiss={clearMoveError}
-					/>
-				)}
-				{hasContent ? (
-					<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-						<Input
-							type="search"
-							value={query}
-							onChange={(event) => setSearch({ folderId: folder?.id, query: event.target.value })}
-							placeholder={
-								folder ? "Search in this folder..." : "Search presentations and folders..."
-							}
-							aria-label="Search presentations"
-							className="sm:max-w-sm"
-						/>
-						<div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
-							<Select
-								items={sortSelectItems}
-								value={sortOption}
-								onValueChange={(value) => {
-									if (value === "created" || value === "updated" || value === "alphabetical") {
-										handleSortOptionChange(value);
-									}
-								}}
-							>
-								<SelectTrigger className="flex-1 sm:w-44" aria-label="Sort presentations">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectGroup>
-										{sortSelectItems.map((item) => (
-											<SelectItem key={item.value} value={item.value}>
-												{item.label}
-											</SelectItem>
-										))}
-									</SelectGroup>
-								</SelectContent>
-							</Select>
-							<ToggleGroup
-								value={[view]}
-								onValueChange={(value) => {
-									const nextView = value[0];
-									if (nextView === "grid" || nextView === "table") {
-										setView(nextView);
-									}
-								}}
-								variant="outline"
-								spacing={0}
-								aria-label="Presentation view"
-							>
-								<ToggleGroupItem value="grid" aria-label="Grid view">
-									<LayoutGridIcon />
-								</ToggleGroupItem>
-								<ToggleGroupItem value="table" aria-label="Table view">
-									<TablePropertiesIcon />
-								</ToggleGroupItem>
-							</ToggleGroup>
+			<div className="mx-auto flex w-full max-w-6xl flex-col gap-8 p-6">
+				<section className="flex flex-col gap-4">
+					<div className="flex flex-wrap items-center justify-between gap-4">
+						<h1 className="text-2xl font-medium">Presentations</h1>
+						<div className="flex flex-wrap items-center gap-2">
+							{!folder && aiCalloutDismissed ? <ConnectAiAssistantDialog /> : null}
+							<ProjectFolderDialog
+								key={`new-folder-${folderId ?? "overview"}`}
+								action="create"
+								parentId={folderId}
+							/>
+							<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
 						</div>
 					</div>
-				) : null}
-				{visibleFolders.length > 0 && (
-					<ProjectFolderList
-						folders={visibleFolders}
-						allFolders={foldersById}
-						showLocation={hasQuery}
-						presentationCounts={presentationCounts}
-						getDropTargetProps={getDropTargetProps}
-					/>
-				)}
-				{visibleProjects.length === 0 ? (
-					emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
-				) : view === "table" ? (
-					<ProjectDataTable
-						type="owned"
-						projects={visibleProjects}
-						folders={folders}
-						getDragSourceProps={getDragSourceProps}
-						onSortingChange={handleTableSortingChange}
-						sorting={tableSorting}
-					/>
-				) : (
-					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{visibleProjects.map((project) => (
-							<ProjectCard
-								key={project.id}
-								project={project}
-								folders={folders}
-								dragProps={getDragSourceProps(project)}
-								sortOption={sortOption}
+					{folder ? (
+						<nav
+							aria-label="Presentation folders"
+							className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+						>
+							{ancestors.map(({ id, name }) => (
+								<div key={id ?? "overview"} className="flex min-w-0 items-center gap-2">
+									<Link
+										to="/"
+										search={{ folder: id ?? undefined }}
+										{...getDropTargetProps(id)}
+										className="truncate rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
+									>
+										{name}
+									</Link>
+									<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+								</div>
+							))}
+							<span aria-current="page" className="truncate font-medium text-foreground">
+								{folder.name}
+							</span>
+						</nav>
+					) : aiCalloutDismissed ? null : (
+						<AiAssistantCallout onDismiss={dismissAiCallout} />
+					)}
+					{moveError && (
+						<ErrorAlert
+							title="Could not move presentation"
+							description={moveError}
+							onDismiss={clearMoveError}
+						/>
+					)}
+					{hasContent ? (
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+							<Input
+								type="search"
+								value={query}
+								onChange={(event) => setSearch({ folderId: folder?.id, query: event.target.value })}
+								placeholder={folder ? "Search folder" : "Search presentations"}
+								aria-label="Search presentations"
+								className="sm:max-w-sm"
 							/>
-						))}
-					</div>
-				)}
+							<div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+								<Select
+									items={sortSelectItems}
+									value={sortOption}
+									onValueChange={(value) => {
+										if (value === "created" || value === "updated" || value === "alphabetical") {
+											handleSortOptionChange(value);
+										}
+									}}
+								>
+									<SelectTrigger className="flex-1 sm:w-44" aria-label="Sort presentations">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectGroup>
+											{sortSelectItems.map((item) => (
+												<SelectItem key={item.value} value={item.value}>
+													{item.label}
+												</SelectItem>
+											))}
+										</SelectGroup>
+									</SelectContent>
+								</Select>
+								<ToggleGroup
+									value={[view]}
+									onValueChange={(value) => {
+										const nextView = value[0];
+										if (nextView === "grid" || nextView === "table") {
+											setView(nextView);
+										}
+									}}
+									variant="outline"
+									spacing={0}
+									aria-label="Presentation view"
+								>
+									<ToggleGroupItem value="grid" aria-label="Grid view">
+										<LayoutGridIcon />
+									</ToggleGroupItem>
+									<ToggleGroupItem value="table" aria-label="Table view">
+										<TablePropertiesIcon />
+									</ToggleGroupItem>
+								</ToggleGroup>
+							</div>
+						</div>
+					) : null}
+					{visibleFolders.length > 0 && (
+						<ProjectFolderList
+							folders={visibleFolders}
+							allFolders={foldersById}
+							showLocation={hasQuery}
+							presentationCounts={presentationCounts}
+							getDropTargetProps={getDropTargetProps}
+						/>
+					)}
+					{visibleProjects.length === 0 ? (
+						emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
+					) : view === "table" ? (
+						<ProjectDataTable
+							type="owned"
+							projects={visibleProjects}
+							folders={folders}
+							getDragSourceProps={getDragSourceProps}
+							onSortingChange={handleTableSortingChange}
+							sorting={tableSorting}
+						/>
+					) : (
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+							{visibleProjects.map((project) => (
+								<ProjectCard
+									key={project.id}
+									project={project}
+									folders={folders}
+									dragProps={getDragSourceProps(project)}
+									sortOption={sortOption}
+								/>
+							))}
+						</div>
+					)}
+				</section>
 
 				{folder || sharedProjects.length === 0 ? null : (
-					<>
+					<section className="flex flex-col gap-4">
 						<div className="flex items-center justify-between">
-							<h1 className="text-2xl font-bold">Shared Presentations</h1>
+							<h2 className="text-lg font-medium">Shared presentations</h2>
 						</div>
 						{visibleSharedProjects.length === 0 ? (
 							<p className="text-muted-foreground text-sm">
-								{hasQuery
-									? "No shared presentations match your search."
-									: "No shared presentations found."}
+								{hasQuery ? "No shared presentations match your search" : "No shared presentations"}
 							</p>
 						) : view === "table" ? (
 							<ProjectDataTable
@@ -360,13 +362,13 @@ function RootComponent() {
 										params={{ id: project.projectId }}
 										className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
 									>
-										<Card className="hover:ring-foreground/25 transition-shadow cursor-pointer h-full">
+										<Card className="hover:ring-foreground/25 transition-colors cursor-pointer h-full">
 											<CardHeader>
 												<CardTitle className="text-sm font-medium truncate">
 													{project.projectName}
 												</CardTitle>
 											</CardHeader>
-											<CardContent>
+											<CardContent className="space-y-1">
 												<ProjectTimestamp
 													createdAt={project.projectCreatedAt}
 													updatedAt={project.updatedAt}
@@ -381,7 +383,7 @@ function RootComponent() {
 								))}
 							</div>
 						)}
-					</>
+					</section>
 				)}
 			</div>
 			<footer className="mt-auto px-6 py-4 text-end text-xs text-muted-foreground">
@@ -403,24 +405,20 @@ function RootComponent() {
 
 function AiAssistantCallout({ onDismiss }: { onDismiss: () => void }) {
 	return (
-		<div className="relative overflow-hidden rounded-xl bg-linear-to-r from-violet-500/40 via-fuchsia-500/40 to-sky-500/40 p-px">
-			<div className="relative flex flex-col gap-3 rounded-[calc(var(--radius-xl)-1px)] bg-background/95 p-4 pr-10 sm:flex-row sm:items-center">
-				<div
-					aria-hidden
-					className="pointer-events-none absolute -top-16 -left-10 size-40 rounded-full bg-violet-500/15 blur-3xl"
-				/>
-				<AiBadgeIcon className="relative" />
-				<div className="relative flex min-w-0 flex-1 flex-col gap-0.5">
-					<p className="text-sm font-medium">Build decks with your AI assistant</p>
-					<p className="text-xs text-muted-foreground">
-						Connect Claude Code, Codex or any MCP client to MarpCollab. It can write new
-						presentations, edit slides live next to you and sync them with Git.
-					</p>
-				</div>
+		<div className="flex flex-col gap-3 rounded-lg bg-card p-4 ring-1 ring-foreground/10 sm:flex-row sm:items-center">
+			<AiBadgeIcon />
+			<div className="flex min-w-0 flex-1 flex-col gap-1">
+				<p className="text-sm font-medium">Edit decks from your AI assistant</p>
+				<p className="text-xs text-muted-foreground">
+					Connect Claude Code, Codex or any MCP client to Marp Collab to write presentations, edit
+					slides live and sync them with Git
+				</p>
+			</div>
+			<div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
 				<ConnectAiAssistantDialog
 					trigger={
-						<Button className="relative self-start sm:self-center">
-							Set up in a minute
+						<Button variant="outline">
+							Connect assistant
 							<ArrowRightIcon data-icon="inline-end" />
 						</Button>
 					}
@@ -430,7 +428,6 @@ function AiAssistantCallout({ onDismiss }: { onDismiss: () => void }) {
 					variant="ghost"
 					size="icon-sm"
 					aria-label="Dismiss"
-					className="absolute top-2 right-2"
 					onClick={onDismiss}
 				>
 					<XIcon />
@@ -454,7 +451,7 @@ function ProjectCard({
 	return (
 		<Card
 			data-project-drag-preview
-			className="relative h-full transition-shadow hover:ring-foreground/25"
+			className="relative h-full transition-colors hover:ring-foreground/25"
 		>
 			<Link
 				key={project.id}
@@ -497,8 +494,8 @@ function ProjectTimestamp({
 	const date = showUpdatedAt ? updatedAt : createdAt;
 
 	return (
-		<p className="text-muted-foreground text-xs">
-			{showUpdatedAt ? "Updated" : "Created"} at {new Date(date).toLocaleDateString()}
+		<p className="text-muted-foreground text-xs tabular-nums">
+			{showUpdatedAt ? "Updated" : "Created"} {formatProjectDate(date)}
 		</p>
 	);
 }

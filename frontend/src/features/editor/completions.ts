@@ -39,7 +39,7 @@ type DirectiveDefinition = {
 };
 
 const marpSection: CompletionSection = { name: "Marp", rank: 1 };
-const marpCollabSection: CompletionSection = { name: "MarpCollab", rank: 0 };
+const marpCollabSection: CompletionSection = { name: "Marp Collab", rank: 0 };
 const projectSection: CompletionSection = { name: "Project", rank: 1 };
 const selectorSection: CompletionSection = { name: "Marp selectors", rank: 1 };
 const htmlSection: CompletionSection = { name: "Marp HTML", rank: 1 };

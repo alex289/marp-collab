@@ -12,7 +12,10 @@ export default function ErrorAlert({
 	onDismiss?: () => void;
 }) {
 	return (
-		<Alert className="mt-2 border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-50">
+		<Alert
+			variant="destructive"
+			className="mt-2 border-destructive/30 bg-destructive/10 text-destructive"
+		>
 			<AlertTriangleIcon />
 			<AlertTitle>{title}</AlertTitle>
 			{description && (

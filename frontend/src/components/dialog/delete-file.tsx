@@ -61,7 +61,7 @@ export function DeleteFileDialog({ file, open, onOpenChange, onDelete }: Props) 
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>{isFolder ? "Delete Folder" : "Delete File"}</DialogTitle>
+					<DialogTitle>{isFolder ? "Delete folder" : "Delete file"}</DialogTitle>
 					<DialogDescription>
 						Are you sure you want to delete{" "}
 						<span className="font-medium text-foreground">{displayName}</span>? This action cannot
@@ -83,7 +83,7 @@ export function DeleteFileDialog({ file, open, onOpenChange, onDelete }: Props) 
 						}
 					/>
 					<Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
-						{isSubmitting ? "Deleting..." : "Delete"}
+						{isSubmitting ? "Deleting…" : "Delete"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

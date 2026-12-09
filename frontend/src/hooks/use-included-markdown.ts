@@ -42,7 +42,7 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 									fileId,
 									sourceMarkdown: markdown,
 									sourceLines: [],
-									result: `${markdown}\n\n> ⚠️ **Include error:** Could not load included Markdown. Retrying…`,
+									result: `${markdown}\n\n> **Include error:** Could not load included Markdown. Retrying…`,
 								},
 					);
 				}
