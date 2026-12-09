@@ -45,7 +45,9 @@ function OutlineHeadingButton({
 				paddingLeft: `${1 + (item.level - 1) * 0.75}rem`,
 			}}
 		>
-			<span className="min-w-6 shrink-0 text-muted-foreground">{item.line}</span>
+			<span className="min-w-6 shrink-0 text-right font-mono text-muted-foreground tabular-nums">
+				{item.line}
+			</span>
 			<span className="min-w-0 flex-1 truncate text-left text-foreground">{item.text}</span>
 			{presenter ? (
 				<Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
@@ -92,10 +94,10 @@ export const OutlinePanel = ({
 			<SidebarGroupContent className="h-full min-h-0 overflow-y-auto pr-1">
 				{!isMarkdown ? (
 					<p className="px-2 text-xs text-muted-foreground">
-						Outline is available for Markdown files.
+						Outline is available for Markdown files
 					</p>
 				) : items.length === 0 ? (
-					<p className="px-2 text-xs text-muted-foreground">No headings in this file.</p>
+					<p className="px-2 text-xs text-muted-foreground">No headings in this file</p>
 				) : (
 					<div className="grid min-w-0 gap-1">
 						{items.map((item) => (

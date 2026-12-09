@@ -89,7 +89,7 @@ export function ProjectFolderDialog({ action, folder, parentId }: ProjectFolderD
 						<DialogTitle>{label}</DialogTitle>
 						{isDelete && (
 							<DialogDescription>
-								Presentations in <span className="font-medium">{folder.name}</span> will return to
+								Presentations in <span className="font-medium">{folder.name}</span> will return to{" "}
 								{folder.parentId ? "its parent folder" : "the main overview"}. Delete any subfolders
 								first.
 							</DialogDescription>

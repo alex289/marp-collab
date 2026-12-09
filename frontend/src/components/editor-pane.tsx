@@ -261,16 +261,14 @@ const editorTheme = EditorView.theme({
 		fontFamily: "'Geist Variable', sans-serif",
 		fontSize: "12px",
 		lineHeight: "1.45",
-		padding: "8px 10px",
+		padding: "8px 12px",
 	},
 	".cm-completionSection": {
 		backgroundColor: "var(--muted)",
 		color: "var(--muted-foreground)",
-		fontSize: "10px",
-		fontWeight: "600",
-		letterSpacing: "0.04em",
-		padding: "3px 8px",
-		textTransform: "uppercase",
+		fontSize: "11px",
+		fontWeight: "500",
+		padding: "4px 8px",
 	},
 });
 
@@ -528,7 +526,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 						{
 							key: "Mod-s",
 							run: () => {
-								toast("Marp Collab automatically saves your changes. 🚀", {
+								toast("Marp Collab automatically saves your changes", {
 									position: "bottom-center",
 								});
 								return true;
@@ -634,7 +632,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		<Card
 			className={
 				isFocused
-					? "fixed inset-4 z-50 flex min-h-0 flex-col gap-0 overflow-hidden rounded-lg bg-card py-0 shadow-2xl ring-1 ring-border"
+					? "fixed inset-4 z-50 flex min-h-0 flex-col gap-0 overflow-hidden rounded-lg bg-card py-0 shadow-lg ring-1 ring-border"
 					: "flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-none py-0 ring-0"
 			}
 		>
@@ -646,7 +644,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 						<div className="flex size-12 items-center justify-center rounded-md border border-dashed border-border bg-muted/40">
 							<FileText className="size-5" />
 						</div>
-						<span>Choose a file on the left to get started.</span>
+						<span>Choose a file on the left to get started</span>
 					</div>
 				)}
 			</CardContent>
@@ -655,7 +653,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			<CardFooter className="h-7 shrink-0 gap-3 bg-background px-2 py-1">
 				<div
 					className={cn(
-						"min-w-0 flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground",
+						"min-w-0 flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground tabular-nums",
 						isFocused ? "flex" : "hidden 2xl:flex",
 					)}
 				>
@@ -665,7 +663,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				</div>
 				<div className="ml-auto flex shrink-0 items-center gap-1">
 					{readOnly ? <Badge variant="outline">Read-only</Badge> : null}
-					<span className="mr-1 font-mono text-[11px] text-muted-foreground">
+					<span className="mr-1 font-mono text-[11px] text-muted-foreground tabular-nums">
 						Ln {stats.cursorLine}, Col {stats.cursorColumn}
 					</span>
 					<Tooltip>

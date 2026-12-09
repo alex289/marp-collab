@@ -167,8 +167,8 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogTrigger
 				render={
-					<Button variant="outline">
-						<PlusIcon /> Create Presentation
+					<Button>
+						<PlusIcon /> Create presentation
 					</Button>
 				}
 			/>
@@ -176,8 +176,8 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 				{step === "name" ? (
 					<form onSubmit={handleContinue} className="flex flex-col gap-3">
 						<DialogHeader>
-							<DialogTitle>Create Presentation</DialogTitle>
-							<DialogDescription>Enter the details for your new presentation.</DialogDescription>
+							<DialogTitle>Create presentation</DialogTitle>
+							<DialogDescription>Enter a name for your new presentation</DialogDescription>
 						</DialogHeader>
 						<FieldGroup>
 							<Field>
@@ -185,7 +185,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 								<Input
 									id="presentation-name"
 									name="presentation-name"
-									placeholder="My Presentation"
+									placeholder="Quarterly review"
 									value={name}
 									onChange={(e) => setName(e.target.value)}
 									required
@@ -209,8 +209,8 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 				) : step === "template" ? (
 					<form onSubmit={handleSubmit} className="flex flex-col gap-3">
 						<DialogHeader>
-							<DialogTitle>Choose a Theme</DialogTitle>
-							<DialogDescription>Pick a starting theme for "{name}".</DialogDescription>
+							<DialogTitle>Choose a theme</DialogTitle>
+							<DialogDescription>Pick a starting theme for "{name}"</DialogDescription>
 						</DialogHeader>
 						<div className="grid grid-cols-2 gap-3">
 							{PROJECT_TEMPLATE_IDS.map((id) => (
@@ -252,7 +252,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 								Back
 							</Button>
 							<Button type="submit" disabled={isSubmitting}>
-								{isSubmitting ? "Creating..." : "Create"}
+								{isSubmitting ? "Creating…" : "Create"}
 							</Button>
 						</DialogFooter>
 					</form>
@@ -261,7 +261,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 						<DialogHeader>
 							<DialogTitle>Import from ZIP</DialogTitle>
 							<DialogDescription>
-								Import "{name}" from a previously exported ZIP file.
+								Import "{name}" from a previously exported ZIP file
 							</DialogDescription>
 						</DialogHeader>
 						<FileDropZone
@@ -275,7 +275,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 								Back
 							</Button>
 							<Button type="submit" disabled={isSubmitting || !zipFile}>
-								{isSubmitting ? "Importing..." : "Import"}
+								{isSubmitting ? "Importing…" : "Import"}
 							</Button>
 						</DialogFooter>
 					</form>

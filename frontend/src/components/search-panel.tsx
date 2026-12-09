@@ -80,7 +80,7 @@ export function SearchPanel({
 								onSearch(query, caseSensitive);
 							}
 						}}
-						placeholder="Search across all project files…"
+						placeholder="Find in project"
 						aria-label="Find"
 					/>
 					<Tooltip>
@@ -139,7 +139,7 @@ export function SearchPanel({
 				<p className="text-xs text-muted-foreground">{summaryText}</p>
 				{skippedFiles.length > 0 ? (
 					<p className="text-[11px] text-muted-foreground">
-						{skippedFiles.length} large {skippedFiles.length === 1 ? "file" : "files"} skipped.
+						{skippedFiles.length} large {skippedFiles.length === 1 ? "file" : "files"} skipped
 					</p>
 				) : null}
 				<div className="min-h-0 flex-1 overflow-y-auto pr-1">

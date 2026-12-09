@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, SparklesIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, PlugIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -60,7 +60,7 @@ export function ConnectAiAssistantDialog({
 				render={
 					trigger ?? (
 						<Button variant="outline">
-							<SparklesIcon />
+							<PlugIcon />
 							Connect AI
 						</Button>
 					)
@@ -72,9 +72,8 @@ export function ConnectAiAssistantDialog({
 					<div className="flex flex-col gap-1">
 						<DialogTitle>Connect an AI assistant</DialogTitle>
 						<DialogDescription>
-							MarpCollab is an MCP server. Connect Claude Code, Codex or any other MCP client and
-							let it create, edit and version your decks, live alongside everyone else in the
-							editor.
+							Marp Collab is an MCP server. Connect Claude Code, Codex or any other MCP client to
+							create, edit and version your decks live alongside everyone else in the editor.
 						</DialogDescription>
 					</div>
 				</DialogHeader>
@@ -135,13 +134,13 @@ export function ConnectAiAssistantDialog({
 
 					<Step number={2} title="Sign in and approve access">
 						<p className="text-muted-foreground">
-							Your assistant opens the usual MarpCollab login. Approve the requested permissions and
-							it can work on every presentation you own or that is shared with you.
+							Your assistant opens the usual Marp Collab login. Approve the requested permissions
+							and it can work on every presentation you own or that is shared with you.
 						</p>
 					</Step>
 
 					<Step number={3} title="Ask for what you need">
-						<ul className="flex flex-col gap-1.5">
+						<ul className="flex flex-col gap-2">
 							{examplePrompts.map((prompt) => (
 								<li key={prompt}>
 									<ExamplePrompt prompt={prompt} />
@@ -151,18 +150,15 @@ export function ConnectAiAssistantDialog({
 					</Step>
 				</ol>
 
-				<div className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3">
-					<div className="flex flex-wrap gap-1">
+				<div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3">
+					<ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-foreground">
 						{CAPABILITIES.map((capability) => (
-							<span
-								key={capability}
-								className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[0.625rem] font-medium"
-							>
-								<CheckIcon className="size-2.5 text-emerald-500" />
-								{capability}
-							</span>
+							<li key={capability} className="flex items-center gap-2">
+								<span className="size-1 shrink-0 rounded-full bg-muted-foreground" aria-hidden />
+								<span>{capability}</span>
+							</li>
 						))}
-					</div>
+					</ul>
 					<p className="text-muted-foreground">
 						No API key needed: your assistant writes the Markdown. It cannot change collaborators or
 						Git repository settings, and every call is checked against your current permissions.
@@ -187,11 +183,11 @@ export function AiBadgeIcon({ className }: { className?: string }) {
 	return (
 		<div
 			className={cn(
-				"flex size-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-violet-500 to-fuchsia-500 text-white shadow-sm",
+				"flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground",
 				className,
 			)}
 		>
-			<SparklesIcon className="size-4" />
+			<PlugIcon className="size-4" />
 		</div>
 	);
 }
@@ -207,11 +203,11 @@ function Step({
 }) {
 	return (
 		<li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
-			<span className="flex size-5 items-center justify-center rounded-full bg-primary text-[0.625rem] font-semibold text-primary-foreground">
+			<span className="flex size-5 items-center justify-center rounded-full border border-border bg-muted font-mono text-xs font-medium text-foreground tabular-nums">
 				{number}
 			</span>
 			<div className="flex flex-col gap-2">
-				<p className="pt-0.5 font-medium leading-4">{title}</p>
+				<p className="leading-5 font-medium">{title}</p>
 				{children}
 			</div>
 		</li>
@@ -243,8 +239,8 @@ function CopyField({ value, label }: { value: string; label: string }) {
 	const { copied, copy } = useCopied();
 
 	return (
-		<div className="flex items-center gap-1 rounded-md border border-border bg-muted/40 py-1 pr-1 pl-2.5">
-			<code className="min-w-0 flex-1 truncate font-mono text-[0.6875rem]" title={value}>
+		<div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 py-1 pr-1 pl-3">
+			<code className="min-w-0 flex-1 truncate font-mono text-xs" title={value}>
 				{value}
 			</code>
 			<Button
@@ -267,7 +263,7 @@ function ExamplePrompt({ prompt }: { prompt: string }) {
 		<button
 			type="button"
 			onClick={() => void copy(prompt)}
-			className="group flex w-full items-start gap-2 rounded-md border border-dashed border-border px-2.5 py-1.5 text-left transition-colors hover:border-solid hover:bg-muted/50"
+			className="group flex w-full items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/50"
 		>
 			<span className="flex-1">“{prompt}”</span>
 			{copied ? (

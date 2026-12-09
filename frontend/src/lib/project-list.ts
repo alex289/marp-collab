@@ -11,6 +11,12 @@ const projectNameCollator = new Intl.Collator(undefined, {
 	sensitivity: "base",
 });
 
+const projectDateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+export function formatProjectDate(value: Date | string) {
+	return projectDateFormatter.format(new Date(value));
+}
+
 function timestamp(value: Date | string) {
 	const result = new Date(value).getTime();
 	return Number.isNaN(result) ? 0 : result;

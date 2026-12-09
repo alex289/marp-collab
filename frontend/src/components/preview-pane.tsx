@@ -261,9 +261,9 @@ export const PreviewPane = ({
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-canvas">
-			<div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3 py-1.5">
-				<span className="truncate text-xs text-muted-foreground">
-					{label ? `Active file: ${label}` : "No file selected"}
+			<div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3">
+				<div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+					<span className="truncate">{label ? `Active file: ${label}` : "No file selected"}</span>
 					<Tooltip>
 						<TooltipTrigger
 							render={
@@ -278,10 +278,10 @@ export const PreviewPane = ({
 								</Button>
 							}
 						/>
-						<TooltipContent>{copiedLabel ? "Copied!" : "Copy file name"}</TooltipContent>
+						<TooltipContent>{copiedLabel ? "Copied" : "Copy file name"}</TooltipContent>
 					</Tooltip>
-				</span>
-				<div className="flex shrink-0 items-center gap-0.5">
+				</div>
+				<div className="flex shrink-0 items-center gap-1">
 					<Tooltip>
 						<TooltipTrigger
 							render={
@@ -307,7 +307,7 @@ export const PreviewPane = ({
 									size="xs"
 									aria-label="Reset zoom"
 									onClick={() => sendZoom("reset")}
-									className="font-mono"
+									className="font-mono tabular-nums"
 								>
 									{zoomPercent}%
 								</Button>

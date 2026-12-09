@@ -31,7 +31,7 @@ const TOP_LEVEL = "top-level";
 
 export function ProjectOverviewActions({ project, folders }: ProjectOverviewActionsProps) {
 	return (
-		<div className="flex justify-end">
+		<div className="flex items-center justify-end gap-1">
 			{folders.length > 0 && <MoveProjectDialog project={project} folders={folders} />}
 			<RenameProjectDialog project={project} />
 			<DeleteProjectDialog project={project} />
@@ -94,7 +94,6 @@ function MoveProjectDialog({ project, folders }: ProjectOverviewActionsProps) {
 						variant="ghost"
 						aria-label={`Move ${project.name}`}
 						title="Move presentation"
-						className="mr-1"
 					>
 						<FolderInputIcon />
 					</Button>

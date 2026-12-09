@@ -908,7 +908,7 @@ export const SlideOverviewPanel = ({
         border-bottom: 1px solid color-mix(in srgb, ${muted} 35%, transparent);
         text-align: left;
         font-size: 11px;
-        font-weight: 650;
+        font-weight: 500;
         overflow-wrap: anywhere;
       }
       .thumb-meta {
@@ -941,7 +941,6 @@ export const SlideOverviewPanel = ({
         font-size: 9px;
         font-weight: 600;
         line-height: 1;
-        letter-spacing: -0.02em;
         cursor: pointer;
         box-shadow: 0 0 0 1px ${badgeRing};
       }
@@ -974,7 +973,7 @@ export const SlideOverviewPanel = ({
         color: ${accent};
         border-color: ${accent};
         background: color-mix(in srgb, ${accent} 15%, transparent);
-        font-weight: 700;
+        font-weight: 600;
       }
       @media (prefers-reduced-motion: reduce) {
         .thumb-grid > .thumb-slide { transition: none; }
@@ -1051,7 +1050,7 @@ export const SlideOverviewPanel = ({
 			<SidebarGroupContent className="flex min-h-0 flex-1 flex-col">
 				{!isMarkdown ? (
 					<p className="px-2 text-xs text-muted-foreground">
-						Slides are available for Markdown decks.
+						Slides are available for Markdown decks
 					</p>
 				) : !rendered ? (
 					<p className="px-2 text-xs text-muted-foreground">
@@ -1092,7 +1091,7 @@ export const SlideOverviewPanel = ({
 							{!canEdit
 								? editHint
 								: !editable
-									? "Edit this deck’s slide breaks in the source."
+									? "Edit this deck’s slide breaks in the source"
 									: selected
 										? "Click to select. Shift-click for a range. Drag to move."
 										: "Click to jump. Drag to move. Right-click for actions."}

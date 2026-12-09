@@ -27,6 +27,7 @@ import { getProject } from "@/lib/project";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { PresentationFrame } from "@/components/presentation-frame";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PresentationTimer } from "@/components/presentation-timer";
@@ -198,7 +199,7 @@ export const Route = createFileRoute("/presentations/$id")({
 	},
 	loader: ({ params }) => getProject(params.id),
 	head: ({ loaderData }) => ({
-		meta: loaderData ? [{ title: `${loaderData.project.name} - MarpCollab` }] : undefined,
+		meta: loaderData ? [{ title: `${loaderData.project.name} - Marp Collab` }] : undefined,
 	}),
 	component: RouteComponent,
 });
@@ -1325,7 +1326,12 @@ function PresentationWorkspace({ id }: { id: string }) {
 					<Tooltip>
 						<TooltipTrigger
 							render={
-								<Button variant="secondary" size="sm" onClick={() => setSlideIndex(0)}>
+								<Button
+									variant="secondary"
+									size="sm"
+									className="tabular-nums"
+									onClick={() => setSlideIndex(0)}
+								>
 									Slide {slideIndex + 1}/{Math.max(slideCount, 1)}
 								</Button>
 							}
@@ -1430,17 +1436,19 @@ function PresentationWorkspace({ id }: { id: string }) {
 					{frame}
 					{isBlanked ? (
 						<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-							<span className="rounded-full bg-black/80 px-3 py-1 text-xs font-medium text-white shadow-lg">
-								Audience screen is blanked — press B to resume
+							<span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/85 px-3 py-1.5 text-xs font-medium text-white">
+								Audience screen is blanked — press{" "}
+								<Kbd className="border-white/20 bg-white/15 text-white shadow-none">B</Kbd> to
+								resume
 							</span>
 						</div>
 					) : (
 						isDemo && (
 							<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-								<span className="rounded-full bg-red-600/90 px-3 py-1 text-xs font-medium text-white shadow-lg">
+								<span className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive px-3 py-1.5 text-xs font-medium text-white">
 									{isSharingDemo
-										? "Demo shared to the audience screen. Stop sharing or press L to return."
-										: "Live demo running. Press L to return."}
+										? "Demo shared to the audience screen — stop sharing or press L to return"
+										: "Live demo running — press L to return"}
 								</span>
 							</div>
 						)

@@ -32,7 +32,7 @@ function ProjectFilesHeaderAction({
 						type="button"
 						onClick={onClick}
 						aria-label={label}
-						className="flex h-5 w-5 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4"
+						className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4"
 					>
 						{children}
 					</button>
@@ -110,12 +110,12 @@ export function ProjectFilesPanel({ workspace }: ProjectFilesPanelProps) {
 			/>
 			<SidebarGroup>
 				<SidebarGroupLabel className="flex items-center justify-between pr-1 pl-0 pb-2 group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:opacity-100">
-					<div className="flex items-center gap-2 pb-2 pl-0 mt-2">
+					<div className="flex items-center gap-2">
 						<Files className="size-4" />
 						Files
 					</div>
 
-					<div className="flex items-center gap-0.5 group-data-[collapsible=icon]:hidden">
+					<div className="flex items-center gap-1 group-data-[collapsible=icon]:hidden">
 						<ProjectFilesHeaderAction onClick={() => setCreateFileOpen(true)} label="New file">
 							<FilePlus />
 						</ProjectFilesHeaderAction>

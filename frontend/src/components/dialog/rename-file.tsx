@@ -75,7 +75,7 @@ function RenameFileForm({ file, onRename, onDone }: RenameFileFormProps) {
 	return (
 		<form onSubmit={handleSubmit} className="flex flex-col gap-3">
 			<DialogHeader>
-				<DialogTitle>{isFolder ? "Rename Folder" : "Rename File"}</DialogTitle>
+				<DialogTitle>{isFolder ? "Rename folder" : "Rename file"}</DialogTitle>
 				<DialogDescription>
 					Enter a new name. The item will stay in its current folder.
 				</DialogDescription>
@@ -102,7 +102,7 @@ function RenameFileForm({ file, onRename, onDone }: RenameFileFormProps) {
 					}
 				/>
 				<Button type="submit" disabled={isSubmitting || name.trim() === ""}>
-					{isSubmitting ? "Renaming..." : "Rename"}
+					{isSubmitting ? "Renaming…" : "Rename"}
 				</Button>
 			</DialogFooter>
 		</form>

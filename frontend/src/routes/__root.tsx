@@ -42,25 +42,31 @@ export const Route = createRootRoute({
 	component: RootWrapper,
 	pendingComponent: () => <LoadingScreen />,
 	notFoundComponent: () => (
-		<div className="text-center mt-50">
-			<div className="text-3xl md:text-4xl font-semibold">404 Not Found</div>
-			<div className="mt-4">The page you are looking for does not exist.</div>
-			<Button className="mt-6 px-4" size="lg" onClick={() => (window.location.href = "/")}>
-				<HomeIcon />
-				Go Home
-			</Button>
+		<div className="flex min-h-svh items-center justify-center p-6">
+			<div className="text-center">
+				<h1 className="text-2xl font-medium">Page not found</h1>
+				<p className="mt-2 text-sm text-muted-foreground">
+					The page you are looking for does not exist
+				</p>
+				<Button className="mt-6 px-4" size="lg" onClick={() => (window.location.href = "/")}>
+					<HomeIcon />
+					Back to presentations
+				</Button>
+			</div>
 		</div>
 	),
 	errorComponent: ({ error }: ErrorComponentProps) => (
-		<div className="text-center mt-50">
-			<div className="text-3xl md:text-4xl font-semibold">An Error Occurred</div>
-			<div className="mt-4 mx-auto max-w-100">
-				{error instanceof Error ? error.message : "An unexpected error occurred."}
+		<div className="flex min-h-svh items-center justify-center p-6">
+			<div className="text-center">
+				<h1 className="text-2xl font-medium">Something went wrong</h1>
+				<p className="mt-2 mx-auto max-w-md text-sm text-muted-foreground">
+					{error instanceof Error ? error.message : "An unexpected error occurred"}
+				</p>
+				<Button className="mt-6 px-4" size="lg" onClick={() => (window.location.href = "/")}>
+					<HomeIcon />
+					Back to presentations
+				</Button>
 			</div>
-			<Button className="mt-6 px-4" size="lg" onClick={() => (window.location.href = "/")}>
-				<HomeIcon />
-				Go Home
-			</Button>
 		</div>
 	),
 });
@@ -87,12 +93,13 @@ function RootComponent() {
 
 	if (isUserOffline) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
+			<div className="flex items-center justify-center min-h-screen p-6">
 				<div className="text-center">
-					<WifiOffIcon className="mx-auto mb-4" size={64} />
-					<div className="text-lg text-balance max-w-100 mx-auto mt-4">
-						You appear to be offline. Please check your internet connection and try again.
-					</div>
+					<WifiOffIcon className="mx-auto mb-4 text-muted-foreground" size={48} />
+					<h1 className="text-xl font-medium">You are offline</h1>
+					<p className="text-sm text-balance max-w-md mx-auto mt-2 text-muted-foreground">
+						Check your internet connection and try again
+					</p>
 				</div>
 			</div>
 		);
@@ -100,15 +107,15 @@ function RootComponent() {
 
 	if (isBackendUnreachable || isBackendUnhealthy) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
+			<div className="flex items-center justify-center min-h-screen p-6">
 				<div className="text-center">
-					<ServerCrashIcon className="mx-auto mb-4" size={64} />
-					<div className="text-xl font-semibold">Server Issue</div>
-					<div className="text-lg text-balance max-w-100 mx-auto mt-4 text-muted-foreground">
+					<ServerCrashIcon className="mx-auto mb-4 text-muted-foreground" size={48} />
+					<h1 className="text-xl font-medium">Server unavailable</h1>
+					<p className="text-sm text-balance max-w-md mx-auto mt-2 text-muted-foreground">
 						{isBackendUnreachable
-							? "The server is currently unreachable. Please check your connection and try again."
-							: "The server is currently experiencing issues. Please try again later."}
-					</div>
+							? "The server is currently unreachable. Check your connection and try again."
+							: "The server is currently experiencing issues. Try again later."}
+					</p>
 				</div>
 			</div>
 		);

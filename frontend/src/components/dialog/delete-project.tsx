@@ -82,7 +82,6 @@ export function DeleteProjectDialog({ project, trigger, onDeleted }: DeleteProje
 											setOpen(true);
 										}}
 										aria-label={`Delete ${project.name}`}
-										className="ml-1"
 									>
 										<Trash2Icon />
 									</Button>
@@ -95,7 +94,7 @@ export function DeleteProjectDialog({ project, trigger, onDeleted }: DeleteProje
 			)}
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>Delete Presentation</DialogTitle>
+					<DialogTitle>Delete presentation</DialogTitle>
 					<DialogDescription>
 						Are you sure you want to delete{" "}
 						<span className="font-medium text-foreground">{project.name}</span>? This action cannot
@@ -120,7 +119,7 @@ export function DeleteProjectDialog({ project, trigger, onDeleted }: DeleteProje
 							await handleDelete();
 						}}
 					>
-						{isSubmitting ? "Deleting..." : "Delete"}
+						{isSubmitting ? "Deleting…" : "Delete"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
