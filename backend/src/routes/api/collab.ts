@@ -1,5 +1,10 @@
 import { upgradeWebSocket } from "@hono/node-server";
 import { collabServer } from "../../collab/hocuspocus.ts";
+import {
+	attachCollabHeartbeat,
+	isHocuspocusPongMessage,
+	type CollabHeartbeat,
+} from "../../collab/heartbeat.ts";
 import { Hono } from "hono";
 import type { HonoVariables } from "../../types.ts";
 import { logger } from "../../helpers/logger.ts";
@@ -11,6 +16,7 @@ app.get(
 	upgradeWebSocket(
 		(c) => {
 			let clientConnection: ReturnType<typeof collabServer.handleConnection> | undefined;
+			let heartbeat: CollabHeartbeat | undefined;
 			return {
 				onOpen(_evt, ws) {
 					if (!ws.raw) {
@@ -18,6 +24,7 @@ app.get(
 					}
 					ws.binaryType = "arraybuffer";
 					clientConnection = collabServer.handleConnection(ws.raw, c.req.raw, {});
+					heartbeat = attachCollabHeartbeat(ws.raw, clientConnection);
 				},
 				onMessage(evt) {
 					let uint8ArrayData: Uint8Array;
@@ -30,9 +37,16 @@ app.get(
 					} else {
 						throw new Error(`Unsupported WebSocket message data type: ${typeof evt.data}`);
 					}
+					if (isHocuspocusPongMessage(uint8ArrayData)) {
+						heartbeat?.recordPong();
+						return;
+					}
+					heartbeat?.recordMessage();
 					clientConnection?.handleMessage(uint8ArrayData);
 				},
 				onClose() {
+					heartbeat?.stop();
+					heartbeat = undefined;
 					clientConnection?.handleClose();
 				},
 			};

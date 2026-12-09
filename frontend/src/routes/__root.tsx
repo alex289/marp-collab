@@ -12,6 +12,7 @@ import {
 	Outlet,
 	createRootRoute,
 	redirect,
+	useRouterState,
 	type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { HomeIcon, ServerCrashIcon, WifiOffIcon } from "lucide-react";
@@ -88,10 +89,16 @@ function RootWrapper() {
 function RootComponent() {
 	const isUserOffline = useIsUserOffline();
 	const { isBackendUnreachable, isBackendUnhealthy } = useHealthCheck();
+	const isPresentationMode = useRouterState({
+		select: (state) => {
+			const search = state.location.search as { mode?: unknown };
+			return search.mode === "present" || search.mode === "viewer";
+		},
+	});
 
 	useAuthSync();
 
-	if (isUserOffline) {
+	if (isUserOffline && !isPresentationMode) {
 		return (
 			<div className="flex items-center justify-center min-h-screen p-6">
 				<div className="text-center">
@@ -105,7 +112,7 @@ function RootComponent() {
 		);
 	}
 
-	if (isBackendUnreachable || isBackendUnhealthy) {
+	if ((isBackendUnreachable || isBackendUnhealthy) && !isPresentationMode) {
 		return (
 			<div className="flex items-center justify-center min-h-screen p-6">
 				<div className="text-center">

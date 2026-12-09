@@ -8,12 +8,17 @@ import {
 	stopDemoStream,
 } from "@/lib/demo-share";
 
-export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | undefined) {
+export function useLiveDemo(
+	deck: string | null,
+	mode: "present" | "viewer" | undefined,
+	onLocalDemoChange?: (active: boolean) => void,
+) {
 	const isPresentation = mode !== undefined;
 	const isViewer = mode === "viewer";
 	const presenterDemoDeck = mode === "present" ? deck : null;
 	const [isDemo, setIsDemo] = useState(false);
-	const hasChangedDemoRef = useRef(false);
+	const isDemoRef = useRef(false);
+	const ownsLocalDemoRef = useRef(false);
 	const [isSharingDemo, setIsSharingDemo] = useState(false);
 	// React dev tooling inspects props. Passing the PiP window would expose cross-origin frames.
 	const [demoContainer, setDemoContainer] = useState<HTMLElement | null>(null);
@@ -22,6 +27,26 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 	const demoCapturePendingRef = useRef(false);
 	// A pending picker or floating window may resolve after leaving the deck.
 	const demoRequestRef = useRef(0);
+	const onLocalDemoChangeRef = useRef(onLocalDemoChange);
+	useEffect(() => {
+		onLocalDemoChangeRef.current = onLocalDemoChange;
+	}, [onLocalDemoChange]);
+	const setSyncedDemo = useCallback((active: boolean) => {
+		isDemoRef.current = active;
+		if (!active) {
+			ownsLocalDemoRef.current = false;
+		}
+		setIsDemo(active);
+	}, []);
+	const setLocalDemo = useCallback((active: boolean) => {
+		const changed = isDemoRef.current !== active;
+		isDemoRef.current = active;
+		ownsLocalDemoRef.current = active;
+		setIsDemo(active);
+		if (changed) {
+			onLocalDemoChangeRef.current?.(active);
+		}
+	}, []);
 	const closeDemoOutput = useCallback(() => {
 		demoRequestRef.current += 1;
 		stopDemoShareRef.current?.();
@@ -32,8 +57,8 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 	}, []);
 	const stopDemo = useCallback(() => {
 		closeDemoOutput();
-		setIsDemo(false);
-	}, [closeDemoOutput]);
+		setLocalDemo(false);
+	}, [closeDemoOutput, setLocalDemo]);
 	const slideHasSpeakerNotesRef = useRef(false);
 	const handleHasSpeakerNotesChange = useCallback((hasSpeakerNotes: boolean) => {
 		slideHasSpeakerNotesRef.current = hasSpeakerNotes;
@@ -52,7 +77,9 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 	}
 
 	useEffect(() => {
+		isDemoRef.current = isDemo;
 		if (!isDemo) {
+			ownsLocalDemoRef.current = false;
 			closeDemoOutput();
 		}
 	}, [isDemo, closeDemoOutput]);
@@ -64,17 +91,21 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 
 		const unregisterPresenter = presenterDemoDeck
 			? registerDemoPresenter(presenterDemoDeck, () => {
-					hasChangedDemoRef.current = true;
 					stopDemo();
 				})
 			: undefined;
+		const handlePageHide = () => {
+			// Only the window that actually started the local demo ends it on unload/reload.
+			if (ownsLocalDemoRef.current) {
+				stopDemo();
+			}
+		};
 		if (!isViewer) {
-			window.addEventListener("pagehide", stopDemo);
+			window.addEventListener("pagehide", handlePageHide);
 		}
 		return () => {
-			hasChangedDemoRef.current = false;
 			unregisterPresenter?.();
-			window.removeEventListener("pagehide", stopDemo);
+			window.removeEventListener("pagehide", handlePageHide);
 			closeDemoOutput();
 		};
 	}, [isPresentation, isViewer, deck, presenterDemoDeck, closeDemoOutput, stopDemo]);
@@ -121,14 +152,12 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 				return;
 			}
 			stopDemoShareRef.current = stop;
-			hasChangedDemoRef.current = true;
 			setIsSharingDemo(true);
-			setIsDemo(true);
+			setLocalDemo(true);
 			return;
 		}
 
-		hasChangedDemoRef.current = true;
-		setIsDemo(true);
+		setLocalDemo(true);
 		const opened = await openDemoWindow({ compact: !slideHasSpeakerNotesRef.current });
 		if (request !== demoRequestRef.current) {
 			opened?.close();
@@ -151,14 +180,13 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 					return;
 				}
 				demoWindowRef.current = null;
-				setIsDemo(false);
+				setLocalDemo(false);
 			},
 			{ once: true },
 		);
-	}, [presenterDemoDeck, stopDemo]);
+	}, [presenterDemoDeck, setLocalDemo, stopDemo]);
 
 	const endLocalDemo = useCallback(() => {
-		hasChangedDemoRef.current = true;
 		if (demoWindowRef.current) {
 			window.focus();
 		}
@@ -168,10 +196,9 @@ export function useLiveDemo(deck: string | null, mode: "present" | "viewer" | un
 	return {
 		presenterDemoDeck,
 		isDemo,
-		setIsDemo,
+		setIsDemo: setSyncedDemo,
 		isSharingDemo,
 		demoContainer,
-		hasChangedDemoRef,
 		handleHasSpeakerNotesChange,
 		startDemo,
 		endLocalDemo,
