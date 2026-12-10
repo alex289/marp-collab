@@ -81,7 +81,7 @@ test("keeps only safe link targets in rendered math", async () => {
 			`${engine}: ${targets.join(", ")}`,
 		);
 		if (engine === "mathjax") {
-			ok(targets.includes("https://example.com/"));
+			ok(targets.some((target) => target === "https://example.com/"));
 		}
 	}
 });
