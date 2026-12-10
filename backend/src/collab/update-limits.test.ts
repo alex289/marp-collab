@@ -73,6 +73,24 @@ function message(type: number, step: number | undefined, payload?: Uint8Array): 
 	return encoding.toUint8Array(encoder);
 }
 
+/** Encodes a V1 update that only deletes the given clock ranges, as written. */
+function rawDeleteUpdate(
+	clients: Array<{ client: number; ranges: Array<[clock: number, length: number]> }>,
+): Uint8Array {
+	const encoder = encoding.createEncoder();
+	encoding.writeVarUint(encoder, 0);
+	encoding.writeVarUint(encoder, clients.length);
+	for (const { client, ranges } of clients) {
+		encoding.writeVarUint(encoder, client);
+		encoding.writeVarUint(encoder, ranges.length);
+		for (const [clock, length] of ranges) {
+			encoding.writeVarUint(encoder, clock);
+			encoding.writeVarUint(encoder, length);
+		}
+	}
+	return encoding.toUint8Array(encoder);
+}
+
 describe("collaborative update limits", () => {
 	test("reads updates only from sync step 2 and update messages", () => {
 		const update = new Uint8Array([1, 2, 3]);
@@ -339,4 +357,68 @@ describe("collaborative update limits", () => {
 		releaseUpdate(first);
 		reserveUpdate(document, new Uint8Array(1), half);
 	});
+});
+
+test("refuses delete ranges Yjs never writes", () => {
+	const document = new Y.Doc();
+	const text = document.getText(DOCUMENT_CONTENT_KEY);
+	for (let index = 0; index < 10; index++) {
+		text.insert(index, String(index));
+	}
+	const client = document.clientID;
+
+	// Several sorted, separate ranges, as Yjs writes them, pass.
+	const peer = new Y.Doc();
+	Y.applyUpdate(peer, Y.encodeStateAsUpdate(document));
+	const deletes: Uint8Array[] = [];
+	peer.on("update", (update: Uint8Array) => deletes.push(update));
+	peer.transact(() => {
+		peer.getText(DOCUMENT_CONTENT_KEY).delete(7, 2);
+		peer.getText(DOCUMENT_CONTENT_KEY).delete(1, 2);
+	});
+	equal(inspectUpdate(document, deletes[0]!).onlyDeletes, true);
+	inspectUpdate(
+		document,
+		rawDeleteUpdate([
+			{
+				client,
+				ranges: [
+					[1, 2],
+					[5, 1],
+				],
+			},
+		]),
+	);
+
+	const malformed = [
+		rawDeleteUpdate([
+			{
+				client,
+				ranges: [
+					[0, 5],
+					[2, 5],
+				],
+			},
+		]),
+		rawDeleteUpdate([
+			{
+				client,
+				ranges: [
+					[5, 1],
+					[1, 2],
+				],
+			},
+		]),
+		rawDeleteUpdate([{ client, ranges: [[3, 0]] }]),
+		rawDeleteUpdate([{ client, ranges: [[10, 0]] }]),
+		rawDeleteUpdate([
+			{ client, ranges: [[0, 5]] },
+			{ client, ranges: [[0, 5]] },
+		]),
+	];
+	for (const update of malformed) {
+		throws(() => inspectUpdate(document, update), /Malformed update/);
+	}
+	peer.destroy();
+	document.destroy();
 });

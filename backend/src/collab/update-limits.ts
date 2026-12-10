@@ -244,22 +244,33 @@ export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummar
 	}
 	const ends = simulateIntegration(store, structsByClient);
 
+	// Yjs writes each client's delete ranges once, sorted, merged and non-empty. Applying a range
+	// walks every item it covers, so overlapping or repeated ranges could make one small update
+	// walk the same items over and over.
 	const deleteClients = decoding.readVarUint(decoder.restDecoder);
+	const deleteClientsSeen = new Set<number>();
 	for (let clientIndex = 0; clientIndex < deleteClients; clientIndex++) {
 		decoder.resetDsCurVal();
 		const client = decoding.readVarUint(decoder.restDecoder);
+		if (deleteClientsSeen.has(client)) {
+			throw new RejectedUpdateError("Malformed update");
+		}
+		deleteClientsSeen.add(client);
 		const ranges = decoding.readVarUint(decoder.restDecoder);
 		const structs = store.clients.get(client) as StructList | undefined;
 		const state = Y.getState(store, client);
+		let previousEnd = 0;
 		for (let index = 0; index < ranges; index++) {
 			const clock = decoder.readDsClock();
 			const clockEnd = clock + decoder.readDsLen();
+			if (clockEnd <= clock || clock < previousEnd) {
+				throw new RejectedUpdateError("Malformed update");
+			}
+			previousEnd = clockEnd;
 			if (clockEnd > (ends.get(client) ?? state)) {
 				throw missingChanges();
 			}
-			if (clockEnd > clock) {
-				summary.structs += countDeleteSplits(structs, state, clock, clockEnd);
-			}
+			summary.structs += countDeleteSplits(structs, state, clock, clockEnd);
 		}
 	}
 	return summary;
