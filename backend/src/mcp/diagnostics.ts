@@ -5,6 +5,7 @@ import { renderMarkdownForSlides } from "../collab/marp-render.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import {
 	GotenbergBusyError,
+	RenderAssetsTooLargeError,
 	renderSlideScreenshotViaGotenberg,
 	SCREENSHOT_MIME_TYPES,
 	type ScreenshotFormat,
@@ -345,13 +346,14 @@ export async function previewPresentation(
 			try {
 				response = await renderSlideScreenshotViaGotenberg(
 					projectId,
+					userId,
 					targetSlide,
 					renderedDeck.css,
 					renderedDeck.assets,
 					{ format },
 				);
 			} catch (error) {
-				if (error instanceof GotenbergBusyError) {
+				if (error instanceof GotenbergBusyError || error instanceof RenderAssetsTooLargeError) {
 					throw new PresentationToolError(error.message);
 				}
 				logger.error(error, "Failed to reach Gotenberg for visual slide preview");

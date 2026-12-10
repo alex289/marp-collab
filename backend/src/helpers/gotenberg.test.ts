@@ -1,6 +1,6 @@
 import { after, before, describe, test } from "node:test";
-import { deepEqual, equal, ok } from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { deepEqual, equal, ok, rejects } from "node:assert/strict";
+import { mkdtemp, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RenderedPdfInput } from "../collab/marp-render.ts";
@@ -52,7 +52,7 @@ describe("Gotenberg PDF request", () => {
 		};
 
 		try {
-			const response = await renderPdfViaGotenberg("pdf-request", rendered);
+			const response = await renderPdfViaGotenberg("pdf-request", "user-1", rendered);
 			equal(await response.text(), "pdf");
 		} finally {
 			globalThis.fetch = originalFetch;
@@ -123,6 +123,7 @@ describe("Gotenberg PDF request", () => {
 		try {
 			const response = await renderSlideScreenshotViaGotenberg(
 				"shot-request",
+				"user-1",
 				{
 					html: '<svg data-marpit-svg="" viewBox="0 0 960 720"><foreignObject><section><img src="asset0.png" /></section></foreignObject></svg>',
 					width: 960,
@@ -166,5 +167,126 @@ describe("Gotenberg PDF request", () => {
 		equal(form.get("optimizeForSpeed"), "true");
 		equal(form.get("emulatedMediaType"), "screen");
 		equal(form.get("waitDelay"), "1s");
+	});
+
+	function pdfInput(overrides: Partial<RenderedPdfInput> = {}): RenderedPdfInput {
+		return {
+			html: "<main>Deck</main>",
+			css: "",
+			assets: new Map(),
+			title: "Deck",
+			author: undefined,
+			description: undefined,
+			keywords: undefined,
+			...overrides,
+		};
+	}
+
+	test("keeps inlined CSS inside its style element", async () => {
+		const originalFetch = globalThis.fetch;
+		const forms: FormData[] = [];
+		globalThis.fetch = (_input, init) => {
+			forms.push(init?.body as FormData);
+			return Promise.resolve(new Response("ok", { status: 200 }));
+		};
+		const css = 'a::after { content: "</STYLE><b>x</b>"; } /* </style > */';
+		try {
+			await renderPdfViaGotenberg("css-escape", "user-1", pdfInput({ css }));
+			await renderSlideScreenshotViaGotenberg(
+				"css-escape",
+				"user-1",
+				{ html: "<svg></svg>", width: 10, height: 10 },
+				css,
+				new Map(),
+			);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+
+		for (const form of forms) {
+			const indexHtml = await (form.getAll("files")[0] as File).text();
+			const styles = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/gi)].map(
+				(match) => match[1],
+			);
+			ok(styles.includes('a::after { content: "<\\/STYLE><b>x</b>"; } /* <\\/style > */'));
+		}
+	});
+
+	test("allows each user one render at a time", async () => {
+		const { GotenbergBusyError, MAX_CONCURRENT_GOTENBERG_RENDERS } = await import("./gotenberg.ts");
+		equal(MAX_CONCURRENT_GOTENBERG_RENDERS, 2);
+		const originalFetch = globalThis.fetch;
+		const releases: Array<() => void> = [];
+		globalThis.fetch = () =>
+			new Promise((resolve) => {
+				releases.push(() => resolve(new Response("ok", { status: 200 })));
+			});
+
+		try {
+			const first = renderPdfViaGotenberg("slots", "user-a", pdfInput());
+			await rejects(
+				renderSlideScreenshotViaGotenberg(
+					"slots",
+					"user-a",
+					{ html: "<svg></svg>", width: 10, height: 10 },
+					"",
+					new Map(),
+				),
+				(error) =>
+					error instanceof GotenbergBusyError && /Another of your exports/.test(error.message),
+			);
+			const second = renderPdfViaGotenberg("slots", "user-b", pdfInput());
+			await rejects(
+				renderPdfViaGotenberg("slots", "user-c", pdfInput()),
+				(error) => error instanceof GotenbergBusyError && /Too many exports/.test(error.message),
+			);
+
+			while (releases.length < 2) {
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+			for (const release of releases.splice(0)) {
+				release();
+			}
+			equal((await first).status, 200);
+			equal((await second).status, 200);
+
+			const again = renderPdfViaGotenberg("slots", "user-a", pdfInput());
+			while (releases.length < 1) {
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+			releases.shift()!();
+			equal((await again).status, 200);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fails a render whose assets exceed the size limit", async () => {
+		const { RenderAssetsTooLargeError } = await import("./gotenberg.ts");
+		await storage.saveProjectFile("too-large", "big.png", new Uint8Array([1]));
+		// A sparse file, so the test does not write the bytes.
+		await truncate(join(tempDir, "presentations", "too-large", "big.png"), 257 * 1024 * 1024);
+
+		const originalFetch = globalThis.fetch;
+		let fetched = false;
+		globalThis.fetch = () => {
+			fetched = true;
+			return Promise.resolve(new Response("ok", { status: 200 }));
+		};
+		try {
+			await rejects(
+				renderPdfViaGotenberg(
+					"too-large",
+					"user-1",
+					pdfInput({ assets: new Map([["big.png", "asset0.png"]]) }),
+				),
+				RenderAssetsTooLargeError,
+			);
+			// The slot is free again afterwards.
+			equal((await renderPdfViaGotenberg("too-large", "user-1", pdfInput())).status, 200);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+		ok(fetched);
 	});
 });
