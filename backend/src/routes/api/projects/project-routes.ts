@@ -21,6 +21,7 @@ import {
 import { projectFolderInput, projectNameAndFolderInput } from "./project-folder-schema.ts";
 import { projectNameInput } from "./project-name-schema.ts";
 import { deleteProjectDirectory } from "../../../projects/storage.ts";
+import { invalidateProjectStorageUsage } from "../../../projects/storage-quota.ts";
 
 const createProjectSchema = projectNameAndFolderInput.extend({
 	template: z.enum(PROJECT_TEMPLATE_IDS).default(DEFAULT_PROJECT_TEMPLATE),
@@ -164,6 +165,7 @@ app.delete("/:projectId", async (c) => {
 
 	try {
 		await deleteProjectDirectory(projectId);
+		invalidateProjectStorageUsage(projectId);
 
 		const deleteResult = deleteProject(projectId, user.id);
 		if (deleteResult.changes === 0) {

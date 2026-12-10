@@ -20,6 +20,7 @@ import {
 	saveProjectFile,
 	type DeckFile,
 } from "./storage.ts";
+import { invalidateProjectStorageUsage } from "./storage-quota.ts";
 
 type ProjectContentEntry = DeckFile & { documentName?: string };
 
@@ -93,6 +94,8 @@ async function relocateContent(
 	const close = kind === "file" ? closeProjectFileDocument : closeProjectFolderDocuments;
 	await flush(projectId, path);
 	const id = await relocate();
+	// Moving replaces nothing today, but rescan anyway rather than reason about each case.
+	invalidateProjectStorageUsage(projectId);
 	if (!id) {
 		return { ok: false };
 	}
@@ -137,7 +140,9 @@ export async function deleteProjectContentFile(
 	projectId: string,
 	fileId: string,
 ): Promise<DeleteProjectContentResult> {
-	if (!(await deleteProjectFile(projectId, fileId))) {
+	const deleted = await deleteProjectFile(projectId, fileId);
+	invalidateProjectStorageUsage(projectId);
+	if (!deleted) {
 		return { ok: false };
 	}
 
@@ -151,7 +156,9 @@ export async function deleteProjectContentFolder(
 	folderPath: string,
 	recursive?: boolean,
 ): Promise<DeleteProjectContentResult> {
-	if (!(await deleteProjectFolder(projectId, folderPath, recursive))) {
+	const deleted = await deleteProjectFolder(projectId, folderPath, recursive);
+	invalidateProjectStorageUsage(projectId);
+	if (!deleted) {
 		return { ok: false };
 	}
 

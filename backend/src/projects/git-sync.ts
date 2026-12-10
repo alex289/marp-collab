@@ -9,7 +9,12 @@ import { encryptSecret, decryptSecret } from "../helpers/encryption.ts";
 import { logger } from "../helpers/logger.ts";
 import { reconcileProjectDocumentState } from "./git-document-state.ts";
 import { ProjectGitContentError, syncSupportedFiles } from "./git-files.ts";
-import { assertProjectOwnerStorageAvailable, StorageQuotaError } from "./storage-quota.ts";
+import {
+	assertProjectOwnerStorageAvailable,
+	invalidateProjectStorageUsage,
+	StorageQuotaError,
+	withProjectOwnerStorage,
+} from "./storage-quota.ts";
 import { ProjectGitProcessError, runGitTask } from "./git-process.ts";
 import { configureBranchTracking, PROJECT_GIT_REMOTE, type GitAuthor } from "./git-repository.ts";
 import {
@@ -314,10 +319,17 @@ export async function pullProjectFromGit({
 	}
 	if (pull.pulled) {
 		try {
-			await syncSupportedFiles(join(dir, folder), projectDirectory, {
-				intoProject: true,
-				checkStorage: (incomingBytes, replacedBytes) =>
-					assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
+			// Like uploads, check the owner's quota and copy the files without other writes between.
+			await withProjectOwnerStorage(projectId, async () => {
+				try {
+					await syncSupportedFiles(join(dir, folder), projectDirectory, {
+						intoProject: true,
+						checkStorage: (incomingBytes, replacedBytes) =>
+							assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
+					});
+				} finally {
+					invalidateProjectStorageUsage(projectId);
+				}
 			});
 			await reconcileProjectDocumentState(projectId);
 		} catch (error) {

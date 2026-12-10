@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import z from "zod";
 import { ProjectFolderNotFoundError } from "../../../db/models/project.ts";
+import { createConcurrencyLimit } from "../../../helpers/concurrency-limit.ts";
 import { logger } from "../../../helpers/logger.ts";
 import { ImportValidationError } from "../../../projects/project-import.ts";
 import { provisionProjectFromZip } from "../../../projects/project-provisioning.ts";
@@ -10,17 +11,8 @@ import { projectNameAndFolderInput } from "./project-folder-schema.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
-const MAX_CONCURRENT_IMPORTS = 2;
-const runningImports = new Set<string>();
-
-/** At most two imports at a time, one per user. */
-function beginImport(userId: string): (() => void) | null {
-	if (runningImports.size >= MAX_CONCURRENT_IMPORTS || runningImports.has(userId)) {
-		return null;
-	}
-	runningImports.add(userId);
-	return () => runningImports.delete(userId);
-}
+/** At most two imports at a time, and one per user, so no single user holds every slot. */
+const beginImport = createConcurrencyLimit(2, 1);
 
 app.post("/", async (c) => {
 	const user = c.get("user");

@@ -20,6 +20,7 @@ import {
 } from "../projects/project-operations.ts";
 import { provisionProjectFromTemplate } from "../projects/project-provisioning.ts";
 import { deleteProjectDirectory } from "../projects/storage.ts";
+import { invalidateProjectStorageUsage } from "../projects/storage-quota.ts";
 import { PresentationToolError } from "./presentations.ts";
 
 function requireProjectOwnerAccess(projectId: string, userId: string): void {
@@ -140,6 +141,7 @@ export async function deletePresentationProject(
 				throw new PresentationToolError("Project not found or access denied.");
 			}
 			await deleteProjectDirectory(projectId);
+			invalidateProjectStorageUsage(projectId);
 			closeProjectDocuments(projectId);
 			return { id: projectId, name: current.name, deleted: true };
 		});
