@@ -39,6 +39,54 @@ describe("project Git sync", () => {
 		delete process.env.AUTH_SECRET;
 	});
 
+	test("validates rollback markers", () => {
+		const commit = "a".repeat(40);
+		const snapshot = {
+			refs: {
+				"refs/heads/main": commit,
+				"refs/remotes/origin/HEAD": "refs/remotes/origin/main",
+			},
+			packs: ["pack-1.idx", "pack-1.pack"],
+			looseObjects: 3,
+		};
+		const parse = (saved: string) => gitSync.parseRollback(saved);
+		deepEqual(parse(`${commit}\n`), { rollback: { commit }, damaged: false });
+		deepEqual(parse(JSON.stringify({ commit, snapshot })), {
+			rollback: { commit, snapshot },
+			damaged: false,
+		});
+		deepEqual(parse(JSON.stringify({ commit, snapshot }).slice(0, 60)), {
+			rollback: { commit },
+			damaged: true,
+		});
+		for (const saved of [
+			"",
+			"{",
+			'{"commit":"abc',
+			"not a commit",
+			JSON.stringify({ commit: "HEAD" }),
+		]) {
+			deepEqual(parse(saved), { rollback: null, damaged: true }, saved);
+		}
+		for (const invalid of [
+			{ ...snapshot, packs: ["../objects"] },
+			{ ...snapshot, packs: [".."] },
+			{ ...snapshot, packs: "pack-1.pack" },
+			{ ...snapshot, refs: { "refs/tags/v1": commit } },
+			{ ...snapshot, refs: { "refs/heads/../../config": commit } },
+			{ ...snapshot, refs: { "refs/heads/main": 1 } },
+			{ ...snapshot, refs: { "refs/heads/main": "../config" } },
+			{ ...snapshot, looseObjects: -1 },
+			{ refs: snapshot.refs },
+		]) {
+			deepEqual(
+				parse(JSON.stringify({ commit, snapshot: invalid })),
+				{ rollback: { commit }, damaged: true },
+				JSON.stringify(invalid),
+			);
+		}
+	});
+
 	test("reads Git configuration stored with the project", async () => {
 		deepEqual(await getProjectGitConfig("git-project"), {
 			configured: false,
@@ -411,6 +459,55 @@ describe("project Git sync", () => {
 				await rejects(stat(join(repository, ".git", "marp-collab-reset")), { code: "ENOENT" });
 			}
 			equal(run(remote, "show", "slides:code.ts"), "private code");
+		});
+
+		test("recovers from a rollback marker that was cut short", async (t) => {
+			const projectId = "slides-cut-marker";
+			const { dir, repository } = await pulledProject(t, projectId);
+			const marker = join(repository, ".git", "marp-collab-reset");
+			const head = () => git.resolveRef({ fs, dir: repository, ref: "refs/heads/slides" });
+
+			// Nothing to recover: the sync goes ahead without the marker.
+			await writeFile(marker, '{"comm');
+			await writeFile(join(dir, "after-cut.md"), "After\n");
+			await gitSync.pushProjectToGit({ projectId, author });
+			await rejects(stat(marker), { code: "ENOENT" });
+			equal(run(remote, "show", "slides:after-cut.md"), "After");
+
+			// The commit survived, so the rollback finishes without the snapshot.
+			const commit = await head();
+			await writeFile(marker, `{"commit":"${commit}","snapshot":{"refs":{"refs/hea`);
+			await rm(join(repository, "after-cut.md"));
+			await rm(join(repository, ".git", "index"));
+			await gitSync.pullProjectFromGit({ projectId, author });
+			await rejects(stat(marker), { code: "ENOENT" });
+			await rejects(stat(`${marker}.tmp`), { code: "ENOENT" });
+			equal(await head(), commit);
+			await stat(join(repository, "after-cut.md"));
+		});
+
+		test("resets the branch but keeps packs when the marker's snapshot is invalid", async (t) => {
+			const projectId = "slides-invalid-snapshot";
+			const { repository } = await pulledProject(t, projectId);
+			const marker = join(repository, ".git", "marp-collab-reset");
+			const packDir = join(repository, ".git", "objects", "pack");
+			const commit = await git.resolveRef({ fs, dir: repository, ref: "refs/heads/slides" });
+			const tracking = () =>
+				git.resolveRef({ fs, dir: repository, ref: "refs/remotes/origin/slides" });
+			const trackingBefore = await tracking();
+			await mkdir(packDir, { recursive: true });
+			const kept = join(packDir, "kept.keep");
+			await writeFile(kept, "");
+			await writeFile(
+				marker,
+				JSON.stringify({ commit, snapshot: { refs: {}, packs: ["../../config"] } }),
+			);
+			await gitSync.pushProjectToGit({ projectId, author });
+			await rejects(stat(marker), { code: "ENOENT" });
+			await stat(kept);
+			await stat(join(repository, ".git", "config"));
+			// The snapshot's (empty) refs were not applied.
+			equal(await tracking(), trackingBefore);
 		});
 
 		test("marks the repository for rollback until pulled files are in the project", async (t) => {
