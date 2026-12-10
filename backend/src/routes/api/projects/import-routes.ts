@@ -5,7 +5,7 @@ import { createConcurrencyLimit } from "../../../helpers/concurrency-limit.ts";
 import { logger } from "../../../helpers/logger.ts";
 import { ImportValidationError } from "../../../projects/project-import.ts";
 import { provisionProjectFromZip } from "../../../projects/project-provisioning.ts";
-import { getRemainingUserStorage } from "../../../projects/storage-quota.ts";
+import { getRemainingUserStorage, StorageQuotaError } from "../../../projects/storage-quota.ts";
 import type { HonoVariables } from "../../../types.ts";
 import { projectNameAndFolderInput } from "./project-folder-schema.ts";
 
@@ -51,6 +51,9 @@ app.post("/", async (c) => {
 	} catch (error) {
 		if (error instanceof ProjectFolderNotFoundError) {
 			return c.json({ error: error.message }, 404);
+		}
+		if (error instanceof StorageQuotaError) {
+			return c.json({ error: error.message }, 413);
 		}
 		logger.warn({ err: error }, "Project import failed");
 		// Other errors can carry file system paths; only validation messages are meant for users.

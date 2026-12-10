@@ -97,14 +97,19 @@ export async function assertProjectOwnerStorageAvailable(
  */
 const ownerStorageQueues = new Map<string, Promise<void>>();
 
-export async function withProjectOwnerStorage<Result>(
+export function withProjectOwnerStorage<Result>(
 	projectId: string,
 	run: () => Promise<Result>,
 ): Promise<Result> {
 	const ownerId = getProjectById(projectId)?.ownerId;
-	if (!ownerId) {
-		return run();
-	}
+	return ownerId ? withUserStorage(ownerId, run) : run();
+}
+
+/** Like withProjectOwnerStorage, for writes that create a project the user will own. */
+export async function withUserStorage<Result>(
+	ownerId: string,
+	run: () => Promise<Result>,
+): Promise<Result> {
 	const previous = ownerStorageQueues.get(ownerId);
 	const { promise, resolve } = Promise.withResolvers<void>();
 	ownerStorageQueues.set(ownerId, promise);

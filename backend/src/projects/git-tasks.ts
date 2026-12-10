@@ -79,7 +79,8 @@ type GitTaskResults = {
 	verify: undefined;
 	commit: string;
 	pull: { commit: string; pulled: boolean; overlapping: string[] };
-	reset: undefined;
+	/** `repacked`: packs added since the snapshot were kept; see restoreRepository. */
+	reset: { repacked: boolean };
 	push: { commit: string; committed: boolean; pushed: boolean };
 };
 
@@ -289,7 +290,9 @@ async function resetBranch({
 	branch,
 	commit,
 	snapshot,
-}: Repository & { commit: string; snapshot?: RepositorySnapshot }) {
+}: Repository & { commit: string; snapshot?: RepositorySnapshot }): Promise<{
+	repacked: boolean;
+}> {
 	const ref = branchRef(branch);
 	await git.writeRef({ fs, dir, ref, value: commit, force: true });
 	// A stopped checkout leaves files the index does not know about, which the next sync would
@@ -301,10 +304,7 @@ async function resetBranch({
 	}
 	await rm(join(dir, ".git", "index"), { force: true });
 	await git.checkout({ fs, dir, ref, force: true });
-	if (snapshot) {
-		await restoreRepository(dir, snapshot);
-	}
-	return undefined;
+	return snapshot ? restoreRepository(dir, snapshot) : { repacked: false };
 }
 
 /**
