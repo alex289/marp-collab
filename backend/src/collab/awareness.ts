@@ -14,9 +14,13 @@ const MAX_STATE_BYTES = 16 * 1024;
 const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 const DEFAULT_COLOR = "#0ea5e9";
 
-type ClientOwner = { socketId: string; userId: string };
+/** Disconnected clients each user keeps reserved per document; their oldest are forgotten first. */
+const MAX_DETACHED_CLIENTS_PER_USER = 16;
 
-/** Yjs client id → the connection that introduced it, per document. */
+/** `socketId` is null once the connection closed; the client stays reserved for its user. */
+type ClientOwner = { socketId: string | null; userId: string };
+
+/** Yjs client id → the user and connection that introduced it, per loaded document. */
 const clientOwners = new Map<string, Map<number, ClientOwner>>();
 
 function ownersFor(documentName: string): Map<number, ClientOwner> {
@@ -28,20 +32,38 @@ function ownersFor(documentName: string): Map<number, ClientOwner> {
 	return owners;
 }
 
-/** Forgets the clients a closed connection owned so their ids can be reused after a reconnect. */
+/**
+ * Detaches the clients of a closed connection. A provider keeps its client id when it reconnects,
+ * so the id stays bound to its user: only that user may claim it again.
+ */
 export function releaseAwarenessClients(documentName: string, socketId: string) {
 	const owners = clientOwners.get(documentName);
 	if (!owners) {
 		return;
 	}
+	const users = new Set<string>();
 	for (const [clientId, owner] of owners) {
 		if (owner.socketId === socketId) {
+			// Re-inserting keeps the map ordered by detach time. The loop visits the detached entry
+			// again and skips it.
+			owners.delete(clientId);
+			owners.set(clientId, { socketId: null, userId: owner.userId });
+			users.add(owner.userId);
+		}
+	}
+	for (const userId of users) {
+		const detached = [...owners].filter(
+			([, owner]) => owner.socketId === null && owner.userId === userId,
+		);
+		for (const [clientId] of detached.slice(0, -MAX_DETACHED_CLIENTS_PER_USER)) {
 			owners.delete(clientId);
 		}
 	}
-	if (owners.size === 0) {
-		clientOwners.delete(documentName);
-	}
+}
+
+/** Forgets every client of a document once it is unloaded, when no connections remain. */
+export function forgetAwarenessClients(documentName: string) {
+	clientOwners.delete(documentName);
 }
 
 function claimClient(

@@ -1,6 +1,10 @@
-import { describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
 import { deepEqual, equal } from "node:assert/strict";
-import { releaseAwarenessClients, sanitizeAwarenessUpdate } from "./awareness.ts";
+import {
+	forgetAwarenessClients,
+	releaseAwarenessClients,
+	sanitizeAwarenessUpdate,
+} from "./awareness.ts";
 import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
 
 const context = { userId: "user-1", userName: "Ada", userImage: "https://example.com/a.png" };
@@ -28,6 +32,8 @@ function update(
 }
 
 describe("awareness sanitizing", () => {
+	afterEach(() => forgetAwarenessClients("project/p/deck.md"));
+
 	test("rewrites identity from the session and restricts colors", () => {
 		const { states } = update(
 			"s1",
@@ -53,7 +59,6 @@ describe("awareness sanitizing", () => {
 			color: "#0ea5e9",
 			colorLight: "#abcdef",
 		});
-		releaseAwarenessClients("project/p/deck.md", "s1");
 	});
 
 	test("clamps future presentation timestamps and pins the presenter id", () => {
@@ -80,7 +85,6 @@ describe("awareness sanitizing", () => {
 			equal(presentation[key], now + MAX_PRESENTATION_CLOCK_SKEW_MS, key);
 		}
 		equal(presentation.demoUpdatedAt, undefined);
-		releaseAwarenessClients("project/p/deck.md", "s1");
 	});
 
 	test("keeps timestamps from clocks that run a little fast", () => {
@@ -92,7 +96,6 @@ describe("awareness sanitizing", () => {
 		const presentation = states.get(1)?.presentation as Record<string, unknown>;
 		equal(presentation.updatedAt, fast);
 		equal(presentation.viewUpdatedAt, fast);
-		releaseAwarenessClients("project/p/deck.md", "s1");
 	});
 
 	test("lets the same user take a client over after reconnecting", () => {
@@ -100,7 +103,6 @@ describe("awareness sanitizing", () => {
 		equal(update("new-socket", new Map([[9, { user: {} }]])).states.size, 1);
 		releaseAwarenessClients("project/p/deck.md", "old-socket");
 		equal(update("new-socket", new Map([[9, {}]])).states.size, 1);
-		releaseAwarenessClients("project/p/deck.md", "new-socket");
 	});
 
 	test("keeps other connections from overwriting or removing a client", () => {
@@ -114,9 +116,30 @@ describe("awareness sanitizing", () => {
 		equal(states.size, 0);
 		equal(removedClients.size, 0);
 
+		// The client stays bound to its user after the victim disconnects, until the document unloads.
 		releaseAwarenessClients("project/p/deck.md", "victim");
+		equal(update("attacker", new Map([[7, {}]]), new Set(), "user-2").states.size, 0);
+		equal(update("victim-reconnected", new Map([[7, {}]])).states.size, 1);
+
+		forgetAwarenessClients("project/p/deck.md");
 		equal(update("attacker", new Map([[7, {}]]), new Set(), "user-2").states.size, 1);
-		releaseAwarenessClients("project/p/deck.md", "attacker");
+	});
+
+	test("forgets the oldest disconnected clients of a user beyond a limit", () => {
+		update("other-user", new Map([[1, {}]]), new Set(), "user-2");
+		releaseAwarenessClients("project/p/deck.md", "other-user");
+		for (let clientId = 100; clientId < 120; clientId++) {
+			update(`socket-${clientId}`, new Map([[clientId, {}]]));
+			releaseAwarenessClients("project/p/deck.md", `socket-${clientId}`);
+		}
+
+		const claim = (clientId: number) =>
+			update("attacker", new Map([[clientId, {}]]), new Set(), "user-3").states.size;
+		equal(claim(100), 1);
+		equal(claim(104), 0);
+		equal(claim(119), 0);
+		// Another user's reservations are unaffected.
+		equal(claim(1), 0);
 	});
 
 	test("limits clients per connection and state size", () => {
@@ -125,10 +148,8 @@ describe("awareness sanitizing", () => {
 			many.set(clientId, {});
 		}
 		equal(update("s2", many).states.size, 4);
-		releaseAwarenessClients("project/p/deck.md", "s2");
 
 		const large = update("s3", new Map([[200, { blob: "x".repeat(20_000) }]]));
 		equal(large.states.size, 0);
-		releaseAwarenessClients("project/p/deck.md", "s3");
 	});
 });

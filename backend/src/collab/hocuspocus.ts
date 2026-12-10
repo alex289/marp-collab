@@ -15,6 +15,7 @@ import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
 import {
 	type CollabContext,
+	forgetAwarenessClients,
 	releaseAwarenessClients,
 	sanitizeAwarenessUpdate,
 } from "./awareness.ts";
@@ -106,6 +107,10 @@ export const collabServer = new Hocuspocus({
 	async onDisconnect({ socketId, documentName }) {
 		unregisterProjectConnection(socketId, documentName);
 		releaseAwarenessClients(documentName, socketId);
+	},
+	// oxlint-disable-next-line require-await
+	async afterUnloadDocument({ documentName }) {
+		forgetAwarenessClients(documentName);
 	},
 	async onLoadDocument({ documentName }: { documentName: string }) {
 		// A connection authenticated just before a sync started must not load pre-sync content.
