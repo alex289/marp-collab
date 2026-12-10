@@ -1,4 +1,5 @@
 import type { beforeHandleAwarenessPayload } from "@hocuspocus/server";
+import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
 
 export type CollabContext = {
 	userId: string;
@@ -10,12 +11,6 @@ export type CollabContext = {
 const MAX_CLIENTS_PER_CONNECTION = 4;
 /** Presence carries cursors and a few small fields; anything larger is abuse. */
 const MAX_STATE_BYTES = 16 * 1024;
-/**
- * Clients compare `Date.now()` timestamps, so a future one wins every "newest state" comparison
- * until that time, freezing viewers' slide sync. Clamping bounds the freeze to this window; it only
- * lowers timestamps, so presenters whose clocks run fast still sync.
- */
-const MAX_CLOCK_SKEW_MS = 5_000;
 const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 const DEFAULT_COLOR = "#0ea5e9";
 
@@ -81,7 +76,10 @@ function clampTimestamp(value: unknown, now: number): number | undefined {
 	if (typeof value !== "number" || !Number.isFinite(value)) {
 		return undefined;
 	}
-	return Math.min(value, now + MAX_CLOCK_SKEW_MS);
+	// Peers outbid the newest timestamp they saw by one, so a bounded one cannot freeze them. Clocks
+	// that run fast by less than the bound keep their timestamps, which the window itself still
+	// compares against.
+	return Math.min(value, now + MAX_PRESENTATION_CLOCK_SKEW_MS);
 }
 
 function sanitizeColor(value: unknown): string {

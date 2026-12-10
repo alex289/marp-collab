@@ -1,3 +1,5 @@
+import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
+
 export type PresentationZoomState = {
 	zoom: number;
 	originX: number;
@@ -135,8 +137,12 @@ export function nextPresentationTimestamp(maxTimestamp: number, now = Date.now()
 	return Math.max(now, maxTimestamp + 1);
 }
 
-// The server clamps timestamps to 5 s ahead of its clock; allow generous client clock skew.
-const MAX_PRESENTATION_CLOCK_SKEW_MS = 5 * 60_000;
+/**
+ * The server lowers timestamps to at most `MAX_PRESENTATION_CLOCK_SKEW_MS` ahead of its clock.
+ * Accept that much plus this window's own clock skew, so a slow clock never drops states the
+ * server let through, including ones peers built on top of them.
+ */
+const MAX_PEER_TIMESTAMP_AHEAD_MS = 2 * MAX_PRESENTATION_CLOCK_SKEW_MS;
 
 export function parsePresentationSyncState(data: unknown): PresentationSyncState | null {
 	if (!data || typeof data !== "object") {
@@ -151,7 +157,7 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		typeof payload.updatedAt !== "number" ||
 		!Number.isFinite(payload.updatedAt) ||
 		// A far-future timestamp would win every "newest state" comparison and lock the presentation.
-		payload.updatedAt > Date.now() + MAX_PRESENTATION_CLOCK_SKEW_MS ||
+		payload.updatedAt > Date.now() + MAX_PEER_TIMESTAMP_AHEAD_MS ||
 		typeof payload.userId !== "string" ||
 		typeof payload.zoom !== "number" ||
 		!Number.isFinite(payload.zoom) ||
@@ -208,7 +214,7 @@ function parseNonNegativeTimestamp(value: unknown): number | null {
 		typeof value !== "number" ||
 		!Number.isFinite(value) ||
 		value < 0 ||
-		value > Date.now() + MAX_PRESENTATION_CLOCK_SKEW_MS
+		value > Date.now() + MAX_PEER_TIMESTAMP_AHEAD_MS
 	) {
 		return null;
 	}

@@ -1,5 +1,5 @@
 import { describe, test } from "node:test";
-import { deepEqual, equal } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
 import {
 	DEFAULT_LASER_STATE,
 	DEFAULT_ZOOM_STATE,
@@ -12,8 +12,70 @@ import {
 	nextPresentationTimestamp,
 	parsePresentationChannelMessage,
 	parsePresentationSyncState,
+	type PresentationSyncClock,
 	type PresentationSyncSnapshot,
+	type PresentationSyncState,
 } from "./presentation-sync.ts";
+import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
+
+let serverNow = Date.now();
+
+/**
+ * Mirrors the server, which lowers presentation timestamps to its clock plus the allowed skew.
+ * Each relayed update arrives a little later than the previous one.
+ */
+function relayThroughServer(state: Record<string, unknown>): PresentationSyncState | null {
+	serverNow = Math.max(serverNow + 20, Date.now());
+	const relayed: Record<string, unknown> = { ...state };
+	for (const key of ["updatedAt", "viewUpdatedAt", "blankedUpdatedAt", "demoUpdatedAt"]) {
+		if (key in relayed) {
+			const value = relayed[key];
+			relayed[key] =
+				typeof value === "number" && Number.isFinite(value)
+					? Math.min(value, serverNow + MAX_PRESENTATION_CLOCK_SKEW_MS)
+					: undefined;
+		}
+	}
+	return parsePresentationSyncState(relayed);
+}
+
+type PresentationWindow = {
+	userId: string;
+	snapshot: PresentationSyncSnapshot;
+	clock: PresentationSyncClock;
+	clockOffset: number;
+};
+
+function presentationWindow(userId: string, clockOffset: number): PresentationWindow {
+	return { userId, snapshot: baseSnapshot(), clock: createPresentationSyncClock(), clockOffset };
+}
+
+function goToSlide(window: PresentationWindow, slideIndex: number): PresentationSyncState | null {
+	window.snapshot = { ...window.snapshot, slideIndex };
+	const update = createLocalPresentationUpdate({
+		fileId: "presentation.md",
+		userId: window.userId,
+		isViewer: false,
+		snapshot: window.snapshot,
+		clock: window.clock,
+		changed: { view: true },
+		now: serverNow + window.clockOffset,
+	});
+	window.clock = update.clock;
+	return relayThroughServer(update.awarenessState);
+}
+
+function receive(window: PresentationWindow, peerStates: Array<PresentationSyncState | null>) {
+	const merged = mergeIncomingAwarenessStates(
+		peerStates.filter((state) => state !== null),
+		"presentation.md",
+		window.snapshot,
+		window.clock,
+		{ connected: true },
+	);
+	window.snapshot = merged.snapshot;
+	window.clock = merged.clock;
+}
 
 function baseSnapshot(overrides: Partial<PresentationSyncSnapshot> = {}): PresentationSyncSnapshot {
 	return {
@@ -33,6 +95,65 @@ describe("presentation sync", () => {
 		equal(nextPresentationTimestamp(11_000, 1_000), 11_001);
 		// Rapid sequential change within the same millisecond.
 		equal(nextPresentationTimestamp(11_001, 1_000), 11_002);
+	});
+
+	test("keeps windows with skewed clocks following each other", () => {
+		const presenter = presentationWindow("u1", 60_000);
+		const viewer = presentationWindow("u2", -60_000);
+
+		const presenterState = goToSlide(presenter, 3);
+		receive(viewer, [presenterState]);
+		equal(viewer.snapshot.slideIndex, 3);
+
+		// The slow window outbids the fast one's timestamp, so the fast window follows it.
+		const viewerState = goToSlide(viewer, 5);
+		receive(presenter, [viewerState]);
+		equal(presenter.snapshot.slideIndex, 5);
+
+		receive(viewer, [goToSlide(presenter, 6)]);
+		equal(viewer.snapshot.slideIndex, 6);
+	});
+
+	test("recovers from peers sending oversized or invalid timestamps", () => {
+		const presenter = presentationWindow("u1", 0);
+		const viewer = presentationWindow("u2", 0);
+		let presenterState = goToSlide(presenter, 1);
+		receive(viewer, [presenterState]);
+
+		for (const timestamp of [
+			2 ** 53,
+			Number.MAX_VALUE,
+			Number.POSITIVE_INFINITY,
+			Number.NaN,
+			Date.now() + 60 * 60_000,
+		]) {
+			const hostile = {
+				...presenterState,
+				userId: "u3",
+				slideIndex: 9,
+				updatedAt: timestamp,
+				viewUpdatedAt: timestamp,
+			};
+			// Unrelayed values are never accepted.
+			equal(parsePresentationSyncState(hostile), null);
+
+			// Peers keep the hostile state in their awareness while the presenter moves on.
+			const relayed = relayThroughServer(hostile);
+			receive(presenter, [relayed]);
+			receive(viewer, [presenterState, relayed]);
+			presenterState = goToSlide(presenter, presenter.snapshot.slideIndex === 1 ? 2 : 1);
+			receive(viewer, [presenterState, relayed]);
+			equal(viewer.snapshot.slideIndex, presenter.snapshot.slideIndex, String(timestamp));
+			ok(Number.isSafeInteger(viewer.clock.maxTimestamp));
+
+			// Control can also move back from the viewer to the presenter.
+			const viewerState = goToSlide(viewer, 4);
+			receive(presenter, [relayed, viewerState]);
+			equal(presenter.snapshot.slideIndex, 4, String(timestamp));
+			presenterState = goToSlide(presenter, 1);
+			receive(viewer, [presenterState, relayed]);
+			equal(viewer.snapshot.slideIndex, 1, String(timestamp));
+		}
 	});
 
 	test("syncs presenter and clean screen over local channel without WebSocket and deduplicates late awareness", () => {

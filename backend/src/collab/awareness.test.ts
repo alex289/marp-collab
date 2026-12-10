@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { deepEqual, equal } from "node:assert/strict";
 import { releaseAwarenessClients, sanitizeAwarenessUpdate } from "./awareness.ts";
+import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
 
 const context = { userId: "user-1", userName: "Ada", userImage: "https://example.com/a.png" };
 const connection = {} as never;
@@ -63,9 +64,10 @@ describe("awareness sanitizing", () => {
 					1,
 					{
 						presentation: {
-							updatedAt: Number.MAX_SAFE_INTEGER,
+							updatedAt: 2 ** 53,
 							viewUpdatedAt: 1e300,
 							blankedUpdatedAt: Number.MAX_VALUE,
+							demoUpdatedAt: Number.NaN,
 							userId: "owner",
 						},
 					},
@@ -75,9 +77,21 @@ describe("awareness sanitizing", () => {
 		const presentation = states.get(1)?.presentation as Record<string, unknown>;
 		equal(presentation.userId, "user-1");
 		for (const key of ["updatedAt", "viewUpdatedAt", "blankedUpdatedAt"]) {
-			ok((presentation[key] as number) <= now + 5_000, key);
+			equal(presentation[key], now + MAX_PRESENTATION_CLOCK_SKEW_MS, key);
 		}
-		ok(!("demoUpdatedAt" in presentation));
+		equal(presentation.demoUpdatedAt, undefined);
+		releaseAwarenessClients("project/p/deck.md", "s1");
+	});
+
+	test("keeps timestamps from clocks that run a little fast", () => {
+		const fast = now + 60_000;
+		const { states } = update(
+			"s1",
+			new Map([[1, { presentation: { updatedAt: fast, viewUpdatedAt: fast } }]]),
+		);
+		const presentation = states.get(1)?.presentation as Record<string, unknown>;
+		equal(presentation.updatedAt, fast);
+		equal(presentation.viewUpdatedAt, fast);
 		releaseAwarenessClients("project/p/deck.md", "s1");
 	});
 
