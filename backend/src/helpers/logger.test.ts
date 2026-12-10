@@ -1,5 +1,5 @@
 import { describe, test, before, after } from "node:test";
-import { ok, equal, match } from "node:assert";
+import { ok, equal, match, deepEqual } from "node:assert";
 import { execFileSync } from "node:child_process";
 
 describe("logger", () => {
@@ -61,5 +61,64 @@ describe("logger", () => {
 		);
 		match(output, /ERROR: Project load failed\n[\s\S]*Error: Example failure\n\s+at /);
 		equal(output.includes("\u001b"), false);
+	});
+
+	test("escapes line breaks in messages and error messages", async () => {
+		const { escapeLineBreaks, serializeError } = await import("./logger.ts");
+		equal(
+			escapeLineBreaks("a\nb\r\nc\rd\u2028e\u2029f\u0085g"),
+			"a\\nb\\r\\nc\\rd\\u2028e\\u2029f\\u0085g",
+		);
+
+		const cause = new Error("inner\nline");
+		const error = new Error("outer\nline\u2028more", { cause });
+		const serialized = serializeError(error) as { message: string; stack: string };
+		equal(serialized.message, "outer\nline\\u2028more: inner\nline");
+		const stackLines = serialized.stack.split("\n");
+		equal(stackLines[0], "Error: outer\\nline\\u2028more");
+		ok(stackLines.includes("caused by: Error: inner\\nline"));
+		ok(stackLines.slice(1).some((line) => /^\s+at /.test(line)));
+
+		deepEqual(serializeError("not an error"), "not an error");
+	});
+
+	test("user input cannot start a new log line", () => {
+		const loggerUrl = new URL("./logger.ts", import.meta.url);
+		const forged = "x\n[2026-01-01T00:00:00.000Z] INFO: forged\r\nforged\u2028forged\u2029forged";
+		const output = execFileSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"--eval",
+				`
+					import { logger } from ${JSON.stringify(loggerUrl.href)};
+					const forged = ${JSON.stringify(forged)};
+					logger.error(new Error(forged));
+					logger.warn({ err: new Error(forged) });
+					logger.warn({ err: new Error(forged) }, "Project import failed");
+					logger.error(new Error("outer", { cause: new Error(forged) }), forged);
+					logger.info("Uploaded %s", forged);
+					logger.info({ name: forged }, "named");
+				`,
+			],
+			{
+				encoding: "utf8",
+				env: { ...process.env, NODE_ENV: "production", LOG_LEVEL: "info" },
+			},
+		);
+
+		const lines = output.split("\n").filter((line) => line !== "");
+		ok(lines.length > 6);
+		for (const line of lines) {
+			ok(/^(\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] [A-Z]+|\s)/.test(line), `Unexpected log line: ${line}`);
+			ok(!/[\r\u2028\u2029]/.test(line), `Raw line separator in: ${line}`);
+		}
+		match(
+			output,
+			/ERROR: x\\n\[2026-01-01T00:00:00\.000Z\] INFO: forged\\r\\nforged\\u2028forged\\u2029forged\n/,
+		);
+		match(output, /INFO: Uploaded x\\n/);
+		// Stack frames still print on their own indented lines.
+		match(output, /Error: x\\n\[2026[^\n]*\n\s+at /);
 	});
 });
