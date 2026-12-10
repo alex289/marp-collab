@@ -1,4 +1,6 @@
 import type { beforeHandleAwarenessPayload } from "@hocuspocus/server";
+import * as Y from "yjs";
+import { DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
 import {
 	clampPresentationView,
 	MAX_PRESENTATION_CLOCK_SKEW_MS,
@@ -113,6 +115,72 @@ function sanitizeColor(value: unknown): string {
 	return typeof value === "string" && COLOR_PATTERN.test(value) ? value : DEFAULT_COLOR;
 }
 
+function parseId(value: unknown): { client: number; clock: number } | null | undefined {
+	if (value === null || value === undefined) {
+		return null;
+	}
+	if (typeof value !== "object") {
+		return undefined;
+	}
+	const { client, clock } = value as Record<string, unknown>;
+	return Number.isSafeInteger(client) &&
+		Number.isSafeInteger(clock) &&
+		(client as number) >= 0 &&
+		(clock as number) >= 0
+		? { client: client as number, clock: clock as number }
+		: undefined;
+}
+
+/**
+ * Editors resolve remote cursors against their copy of the document, and a malformed position
+ * makes that throw, which turns off remote cursors for everyone. Positions are rebuilt in the shape
+ * the editor binding writes for the document's text and resolved here first. A position may still
+ * point past what this document has seen yet; that resolves to nothing everywhere, harmlessly.
+ */
+function sanitizeCursorPosition(
+	value: unknown,
+	document: Y.Doc,
+	text: Y.Text,
+): Y.RelativePosition | null {
+	if (!value || typeof value !== "object") {
+		return null;
+	}
+	const fields = value as Record<string, unknown>;
+	const item = parseId(fields.item);
+	const tname = fields.tname ?? null;
+	const assoc = fields.assoc ?? 0;
+	if (
+		item === undefined ||
+		(fields.type !== null && fields.type !== undefined) ||
+		(tname !== null && tname !== DOCUMENT_CONTENT_KEY) ||
+		(item === null && tname === null) ||
+		!Number.isSafeInteger(assoc)
+	) {
+		return null;
+	}
+	const position = Y.createRelativePositionFromJSON({ type: null, tname, item, assoc });
+	try {
+		const absolute = Y.createAbsolutePositionFromRelativePosition(position, document);
+		return absolute === null || absolute.type === text ? position : null;
+	} catch {
+		return null;
+	}
+}
+
+function sanitizeCursor(value: unknown, document: Y.Doc): unknown {
+	if (value === null || value === undefined) {
+		return value;
+	}
+	// Looking the text up by name would create it in documents that have none, like presence.
+	const text = document.share.has(DOCUMENT_CONTENT_KEY)
+		? document.getText(DOCUMENT_CONTENT_KEY)
+		: null;
+	const { anchor, head } = typeof value === "object" ? (value as Record<string, unknown>) : {};
+	const sanitizedAnchor = text && sanitizeCursorPosition(anchor, document, text);
+	const sanitizedHead = text && sanitizeCursorPosition(head, document, text);
+	return sanitizedAnchor && sanitizedHead ? { anchor: sanitizedAnchor, head: sanitizedHead } : null;
+}
+
 function byteLength(value: unknown): number {
 	try {
 		return Buffer.byteLength(JSON.stringify(value) ?? "");
@@ -131,6 +199,7 @@ export function sanitizeAwarenessUpdate(
 	{
 		connection,
 		context,
+		document,
 		documentName,
 		socketId,
 		states,
@@ -138,7 +207,7 @@ export function sanitizeAwarenessUpdate(
 	}: Pick<
 		beforeHandleAwarenessPayload<CollabContext>,
 		"connection" | "context" | "documentName" | "socketId" | "states" | "removedClients"
-	>,
+	> & { document: Y.Doc },
 	now = Date.now(),
 ) {
 	// Server-internal updates have no connection and are trusted.
@@ -192,6 +261,10 @@ export function sanitizeAwarenessUpdate(
 					fields[key] = clampTimestamp(fields[key], now);
 				}
 			}
+		}
+
+		if ("cursor" in state) {
+			state.cursor = sanitizeCursor(state.cursor, document);
 		}
 
 		const activeFile: unknown = state.activeFile;

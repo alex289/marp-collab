@@ -6,6 +6,7 @@ import {
 	sanitizeAwarenessUpdate,
 } from "./awareness.ts";
 import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
+import * as Y from "yjs";
 
 const context = {
 	userId: "user-1",
@@ -14,6 +15,8 @@ const context = {
 	readOnly: false,
 };
 const connection = {} as never;
+const document = new Y.Doc();
+document.getText("content").insert(0, "hello world");
 const now = 1_000_000;
 
 function update(
@@ -22,10 +25,12 @@ function update(
 	removedClients = new Set<number>(),
 	userId = context.userId,
 	readOnly = false,
+	doc: Y.Doc = document,
 ) {
 	sanitizeAwarenessUpdate(
 		{
 			connection,
+			document: doc,
 			context: { ...context, userId, readOnly },
 			documentName: "project/p/deck.md",
 			socketId,
@@ -141,6 +146,60 @@ describe("awareness sanitizing", () => {
 		const state = states.get(1)!;
 		ok(!("presentation" in state));
 		equal((state.user as Record<string, unknown>).id, "viewer");
+	});
+
+	test("drops editor cursors that peers cannot resolve", () => {
+		const text = document.getText("content");
+		const valid = {
+			anchor: Y.createRelativePositionFromTypeIndex(text, 3),
+			head: Y.createRelativePositionFromTypeIndex(text, text.length),
+		};
+		const position = JSON.parse(JSON.stringify(valid.anchor)) as Record<string, unknown>;
+		const unseen = { ...position, item: { client: document.clientID, clock: 2 ** 40 } };
+		const cursors: unknown[] = [
+			valid,
+			{ anchor: unseen, head: unseen },
+			{ anchor: {}, head: position },
+			{ anchor: { ...position, item: { client: document.clientID, clock: -1 } }, head: position },
+			{ anchor: { item: { client: document.clientID, clock: Number.NaN } }, head: position },
+			{ anchor: { type: { client: document.clientID, clock: 0 } }, head: position },
+			{ anchor: { tname: "other", item: null }, head: position },
+			{ anchor: { ...position, item: { client: "1", clock: 1 } }, head: position },
+			{ anchor: position },
+			"cursor",
+			null,
+		];
+		const sanitized = cursors.map((cursor, index) => {
+			const { states } = update(`cursor-${index}`, new Map([[index + 1, { cursor }]]));
+			return JSON.parse(JSON.stringify(states.get(index + 1)?.cursor ?? null));
+		});
+		deepEqual(sanitized, [
+			JSON.parse(JSON.stringify(valid)),
+			{ anchor: unseen, head: unseen },
+			...Array.from({ length: 9 }, () => null),
+		]);
+		ok(!document.share.has("other"));
+
+		// Peers resolve every cursor that gets through without throwing.
+		const peer = new Y.Doc();
+		Y.applyUpdate(peer, Y.encodeStateAsUpdate(document));
+		for (const cursor of sanitized.filter(Boolean)) {
+			Y.createAbsolutePositionFromRelativePosition(cursor.anchor, peer);
+			Y.createAbsolutePositionFromRelativePosition(cursor.head, peer);
+		}
+
+		// Documents without text, like presence, have no cursors.
+		const presence = new Y.Doc();
+		const { states: presenceStates } = update(
+			"s2",
+			new Map([[50, { cursor: valid }]]),
+			new Set(),
+			context.userId,
+			false,
+			presence,
+		);
+		equal(presenceStates.get(50)?.cursor, null);
+		ok(!presence.share.has("content"));
 	});
 
 	test("keeps timestamps from clocks that run a little fast", () => {
