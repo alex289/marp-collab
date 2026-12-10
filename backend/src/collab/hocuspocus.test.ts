@@ -71,3 +71,26 @@ test("refuses unsupported edits with a reason the client recognizes", async () =
 			error.reason === `${REJECTED_UPDATE_REASON_PREFIX}Unsupported document content`,
 	);
 });
+
+test("drops changes Yjs queued and asks the client to resync", async () => {
+	const source = new Y.Doc();
+	const updates: Uint8Array[] = [];
+	source.on("update", (update: Uint8Array) => updates.push(update));
+	source.getText("content").insert(0, "a");
+	source.getText("content").insert(1, "b");
+	const document = new Y.Doc();
+	// The second edit depends on the first, so Yjs queues it.
+	Y.applyUpdate(document, updates[1]!);
+	const closed: Array<{ reason: string }> = [];
+
+	await collab.collabServer.configuration.afterHandleMessage!({
+		connection: { close: (event: { reason: string }) => closed.push(event) },
+		document,
+		documentName: "project/pending/deck.md",
+		update: new Uint8Array(1),
+	} as never);
+
+	equal(document.store.pendingStructs, null);
+	equal(closed.length, 1);
+	equal(closed[0]!.reason.startsWith(REJECTED_UPDATE_REASON_PREFIX), false);
+});

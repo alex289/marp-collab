@@ -15,7 +15,9 @@ import { registerProjectConnection, unregisterProjectConnection } from "./connec
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
 import {
+	dropPendingUpdates,
 	inspectUpdate,
+	missingChanges,
 	readMessageUpdate,
 	RejectedUpdateError,
 	releaseUpdate,
@@ -120,8 +122,14 @@ export const collabServer = new Hocuspocus({
 		reserveUpdate(document, message, summary);
 	},
 	// oxlint-disable-next-line require-await
-	async afterHandleMessage({ update: message }) {
+	async afterHandleMessage({ connection, document, documentName, update: message }) {
 		releaseUpdate(message);
+		if (dropPendingUpdates(document)) {
+			logger.warn({ documentName }, "collab dropped changes that could not be applied");
+			// The client resyncs, as when `inspectUpdate` refuses an update. 4205 is Hocuspocus's
+			// ResetConnection, which it uses for errors thrown from beforeHandleMessage.
+			connection.close({ code: 4205, reason: missingChanges().reason });
+		}
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
@@ -141,6 +149,9 @@ export const collabServer = new Hocuspocus({
 			if (!document) {
 				// Refuse to reopen a renamed or deleted file from a stale client connection.
 				throw new Error(`Document not found: ${documentName}`);
+			}
+			if (dropPendingUpdates(document)) {
+				logger.warn({ documentName }, "collab dropped saved changes that could not be applied");
 			}
 
 			return document;
