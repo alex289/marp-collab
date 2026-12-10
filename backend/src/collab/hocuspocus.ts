@@ -11,6 +11,8 @@ import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
+import { findEndedSessionIds } from "../db/models/session.ts";
+import { startCollabSessionSweep } from "./session-sweep.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
 
@@ -32,6 +34,8 @@ function gitSyncRejection(): Error {
 	// Hocuspocus forwards only `reason` to the client; the message alone becomes "permission-denied".
 	return Object.assign(new Error(GIT_SYNC_REJECTION_REASON), { reason: GIT_SYNC_REJECTION_REASON });
 }
+
+let stopSessionSweep: (() => void) | undefined;
 
 export const collabServer = new Hocuspocus({
 	timeout: 60_000,
@@ -71,7 +75,7 @@ export const collabServer = new Hocuspocus({
 
 			connectionConfig.readOnly = authorization.access.readOnly;
 
-			return { userId: session.user.id };
+			return { userId: session.user.id, sessionId: session.session.id };
 		} catch (error) {
 			logger.error({ err: error, documentName }, "collab onAuthenticate failed");
 			throw error;
@@ -79,21 +83,41 @@ export const collabServer = new Hocuspocus({
 	},
 	// oxlint-disable-next-line require-await
 	async connected({ socketId, documentName, context, connection, connectionConfig }) {
+		// Closing the socket does not stop updates that are already queued for this connection, and
+		// Hocuspocus applies those before running disconnect hooks. Read-only connections reject them.
+		const revoke = () => {
+			connection.readOnly = true;
+			connection.webSocket.close();
+		};
 		registerProjectConnection({
 			socketId,
 			documentName,
 			userId: context.userId,
-			connection: connection.webSocket,
+			sessionId: context.sessionId,
+			connection: { close: revoke },
 		});
-		// Access can change while the document loads, before the connection was registered for
-		// revocation above. Re-check it now that later changes will close this connection.
+		// Access or the session can change while the document loads, before the connection was
+		// registered for revocation above. Re-check both now that later changes will close it.
 		const parsed = parseProjectDocumentName(documentName);
 		const authorization = parsed
 			? getProjectAuthorization(parsed.projectId, context.userId, "read")
 			: undefined;
-		if (!authorization?.allowed || (authorization.access.readOnly && !connectionConfig.readOnly)) {
-			connection.webSocket.close();
+		if (
+			!authorization?.allowed ||
+			(authorization.access.readOnly && !connectionConfig.readOnly) ||
+			findEndedSessionIds([context.sessionId]).length > 0
+		) {
+			revoke();
 		}
+	},
+	// oxlint-disable-next-line require-await
+	async onListen() {
+		stopSessionSweep ??= startCollabSessionSweep();
+	},
+	// oxlint-disable-next-line require-await
+	async onDestroy() {
+		stopSessionSweep?.();
+		stopSessionSweep = undefined;
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {

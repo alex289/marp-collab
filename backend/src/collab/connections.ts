@@ -4,23 +4,31 @@ type ClosableConnection = {
 	close(): void;
 };
 
-type ProjectConnection = {
-	userId: string;
+type DocumentConnection = {
+	documentName: string;
+	projectId: string;
 	connection: ClosableConnection;
-	projectRefs: Map<string, number>;
 };
 
-const projectConnectionsBySocketId = new Map<string, ProjectConnection>();
+type SocketConnections = {
+	userId: string;
+	sessionId: string;
+	documents: DocumentConnection[];
+};
+
+const connectionsBySocketId = new Map<string, SocketConnections>();
 
 export function registerProjectConnection({
 	socketId,
 	documentName,
 	userId,
+	sessionId,
 	connection,
 }: {
 	socketId: string;
 	documentName: string;
 	userId: string;
+	sessionId: string;
 	connection: ClosableConnection;
 }) {
 	const projectId = parseProjectDocumentName(documentName)?.projectId;
@@ -28,59 +36,74 @@ export function registerProjectConnection({
 		return;
 	}
 
-	const existingConnection = projectConnectionsBySocketId.get(socketId);
-	if (existingConnection) {
-		existingConnection.projectRefs.set(
-			projectId,
-			(existingConnection.projectRefs.get(projectId) ?? 0) + 1,
-		);
+	const document = { documentName, projectId, connection };
+	const existing = connectionsBySocketId.get(socketId);
+	if (existing) {
+		existing.documents.push(document);
 		return;
 	}
 
-	projectConnectionsBySocketId.set(socketId, {
-		userId,
-		connection,
-		projectRefs: new Map([[projectId, 1]]),
-	});
+	connectionsBySocketId.set(socketId, { userId, sessionId, documents: [document] });
 }
 
 export function unregisterProjectConnection(socketId: string, documentName?: string) {
 	if (!documentName) {
-		projectConnectionsBySocketId.delete(socketId);
+		connectionsBySocketId.delete(socketId);
 		return;
 	}
 
-	const projectId = parseProjectDocumentName(documentName)?.projectId;
-	const projectConnection = projectConnectionsBySocketId.get(socketId);
-	if (!projectId || !projectConnection) {
+	const socket = connectionsBySocketId.get(socketId);
+	const index = socket?.documents.findIndex((document) => document.documentName === documentName);
+	if (!socket || index === undefined || index === -1) {
 		return;
 	}
 
-	const nextRefCount = (projectConnection.projectRefs.get(projectId) ?? 0) - 1;
-	if (nextRefCount > 0) {
-		projectConnection.projectRefs.set(projectId, nextRefCount);
-		return;
-	}
-
-	projectConnection.projectRefs.delete(projectId);
-	if (projectConnection.projectRefs.size === 0) {
-		projectConnectionsBySocketId.delete(socketId);
+	socket.documents.splice(index, 1);
+	if (socket.documents.length === 0) {
+		connectionsBySocketId.delete(socketId);
 	}
 }
 
-export function closeProjectCollaboratorConnections(projectId: string, userId: string): number {
-	const connectionsToClose: Array<[string, ProjectConnection]> = [];
+function closeSockets(matches: (socket: SocketConnections) => boolean): number {
+	const socketsToClose: Array<[string, SocketConnections]> = [];
 
-	for (const [socketId, projectConnection] of projectConnectionsBySocketId) {
-		if (projectConnection.userId === userId && projectConnection.projectRefs.has(projectId)) {
-			connectionsToClose.push([socketId, projectConnection]);
+	for (const entry of connectionsBySocketId) {
+		if (matches(entry[1])) {
+			socketsToClose.push(entry);
 		}
 	}
 
-	for (const [socketId, projectConnection] of connectionsToClose) {
-		projectConnectionsBySocketId.delete(socketId);
-		projectConnection.connection.close();
+	for (const [socketId, socket] of socketsToClose) {
+		connectionsBySocketId.delete(socketId);
+		// Every document on the socket closes, so each one can stop accepting updates.
+		for (const connection of new Set(socket.documents.map((document) => document.connection))) {
+			connection.close();
+		}
 	}
 
-	return connectionsToClose.length;
+	return socketsToClose.length;
+}
+
+export function closeProjectCollaboratorConnections(projectId: string, userId: string): number {
+	return closeSockets(
+		(socket) =>
+			socket.userId === userId &&
+			socket.documents.some((document) => document.projectId === projectId),
+	);
+}
+
+export function closeSessionConnections(sessionIds: Iterable<string>): number {
+	const ended = new Set(sessionIds);
+	if (ended.size === 0) {
+		return 0;
+	}
+	return closeSockets((socket) => ended.has(socket.sessionId));
+}
+
+export function getConnectedSessionIds(): Set<string> {
+	const sessionIds = new Set<string>();
+	for (const socket of connectionsBySocketId.values()) {
+		sessionIds.add(socket.sessionId);
+	}
+	return sessionIds;
 }

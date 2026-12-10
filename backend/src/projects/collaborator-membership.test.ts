@@ -100,6 +100,7 @@ describe("Collaborator Membership", () => {
 			socketId: "membership-update-socket",
 			documentName: "project/membership-update/slides.md",
 			userId: "membership-target",
+			sessionId: "membership-target-session",
 			connection,
 		});
 
@@ -122,6 +123,7 @@ describe("Collaborator Membership", () => {
 			socketId: "membership-unchanged-socket",
 			documentName: "project/membership-unchanged/slides.md",
 			userId: "membership-target",
+			sessionId: "membership-target-session",
 			connection,
 		});
 
@@ -145,6 +147,7 @@ describe("Collaborator Membership", () => {
 			socketId: "membership-remove-socket",
 			documentName: "project/membership-remove/slides.md",
 			userId: "membership-target",
+			sessionId: "membership-target-session",
 			connection,
 		});
 
