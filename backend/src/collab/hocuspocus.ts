@@ -84,6 +84,7 @@ export const collabServer = new Hocuspocus({
 				userId: session.user.id,
 				userName: session.user.name || session.user.email,
 				userImage: session.user.image ?? null,
+				readOnly: authorization.access.readOnly,
 			} satisfies CollabContext;
 		} catch (error) {
 			logger.error({ err: error, documentName }, "collab onAuthenticate failed");

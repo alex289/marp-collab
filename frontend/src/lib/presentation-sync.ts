@@ -1,4 +1,7 @@
-import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
+import {
+	clampPresentationView,
+	MAX_PRESENTATION_CLOCK_SKEW_MS,
+} from "../../../shared/presentation-sync.ts";
 
 export type PresentationZoomState = {
 	zoom: number;
@@ -190,9 +193,9 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		return null;
 	}
 
-	return {
+	const state: PresentationSyncState = {
 		fileId: payload.fileId,
-		slideIndex: Math.max(0, Math.trunc(payload.slideIndex)),
+		slideIndex: payload.slideIndex,
 		blanked: typeof payload.blanked === "boolean" ? payload.blanked : undefined,
 		demo: typeof payload.demo === "boolean" ? payload.demo : undefined,
 		updatedAt: payload.updatedAt,
@@ -207,6 +210,8 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		laserXPercent: payload.laserXPercent,
 		laserYPercent: payload.laserYPercent,
 	};
+	clampPresentationView(state);
+	return state;
 }
 
 function parseNonNegativeTimestamp(value: unknown): number | null {

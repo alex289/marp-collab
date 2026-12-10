@@ -1,5 +1,5 @@
 import { afterEach, describe, test } from "node:test";
-import { deepEqual, equal } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
 import {
 	forgetAwarenessClients,
 	releaseAwarenessClients,
@@ -7,7 +7,12 @@ import {
 } from "./awareness.ts";
 import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
 
-const context = { userId: "user-1", userName: "Ada", userImage: "https://example.com/a.png" };
+const context = {
+	userId: "user-1",
+	userName: "Ada",
+	userImage: "https://example.com/a.png",
+	readOnly: false,
+};
 const connection = {} as never;
 const now = 1_000_000;
 
@@ -16,11 +21,12 @@ function update(
 	states: Map<number, Record<string, unknown>>,
 	removedClients = new Set<number>(),
 	userId = context.userId,
+	readOnly = false,
 ) {
 	sanitizeAwarenessUpdate(
 		{
 			connection,
-			context: { ...context, userId },
+			context: { ...context, userId, readOnly },
 			documentName: "project/p/deck.md",
 			socketId,
 			states,
@@ -85,6 +91,56 @@ describe("awareness sanitizing", () => {
 			equal(presentation[key], now + MAX_PRESENTATION_CLOCK_SKEW_MS, key);
 		}
 		equal(presentation.demoUpdatedAt, undefined);
+	});
+
+	test("keeps presentation views displayable", () => {
+		const { states } = update(
+			"s1",
+			new Map([
+				[
+					1,
+					{
+						presentation: {
+							updatedAt: now,
+							slideIndex: 1e300,
+							zoom: 0.0001,
+							zoomOriginX: -1e6,
+							zoomOriginY: Number.NaN,
+							laserXPercent: 1e6,
+							laserYPercent: -50,
+						},
+					},
+				],
+				[2, { presentation: { updatedAt: now, slideIndex: -3.5, zoom: 1e6 } }],
+			]),
+		);
+		deepEqual(states.get(1)?.presentation, {
+			updatedAt: now,
+			userId: "user-1",
+			slideIndex: 100_000,
+			zoom: 1,
+			zoomOriginX: 0,
+			zoomOriginY: 50,
+			laserXPercent: 100,
+			laserYPercent: -1,
+		});
+		const second = states.get(2)?.presentation as Record<string, unknown>;
+		equal(second.slideIndex, 0);
+		equal(second.zoom, 4);
+	});
+
+	test("keeps read-only collaborators from driving presentations", () => {
+		const { states } = update(
+			"s1",
+			new Map([[1, { user: {}, presentation: { updatedAt: now, slideIndex: 4 } }]]),
+			new Set(),
+			"viewer",
+			true,
+		);
+		equal(states.size, 1);
+		const state = states.get(1)!;
+		ok(!("presentation" in state));
+		equal((state.user as Record<string, unknown>).id, "viewer");
 	});
 
 	test("keeps timestamps from clocks that run a little fast", () => {

@@ -1,10 +1,15 @@
 import type { beforeHandleAwarenessPayload } from "@hocuspocus/server";
-import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-sync.ts";
+import {
+	clampPresentationView,
+	MAX_PRESENTATION_CLOCK_SKEW_MS,
+} from "../../../shared/presentation-sync.ts";
 
 export type CollabContext = {
 	userId: string;
 	userName: string;
 	userImage: string | null;
+	/** Read-only collaborators follow presentations but cannot drive them. */
+	readOnly: boolean;
 };
 
 /** One tab normally owns one Yjs client per document; allow a little slack for reconnects. */
@@ -171,10 +176,15 @@ export function sanitizeAwarenessUpdate(
 			};
 		}
 
+		if (context.readOnly && "presentation" in state) {
+			// Their own windows on the same device still sync through a BroadcastChannel.
+			delete state.presentation;
+		}
 		const presentation: unknown = state.presentation;
 		if (presentation && typeof presentation === "object") {
 			const fields = presentation as Record<string, unknown>;
 			fields.userId = context.userId;
+			clampPresentationView(fields);
 			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
 			// Presentation windows follow whichever state has the newest of these.
 			for (const key of ["viewUpdatedAt", "blankedUpdatedAt", "demoUpdatedAt"]) {

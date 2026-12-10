@@ -588,6 +588,23 @@ describe("presentation sync", () => {
 		});
 		equal(state?.slideIndex, 2);
 		equal(state?.blanked, true);
+		// Out-of-range views from peers are clamped to what every window can display.
+		const extreme = parsePresentationSyncState({
+			...state,
+			slideIndex: 1e300,
+			zoom: 0.0001,
+			zoomOriginX: 1e6,
+			zoomOriginY: -1e6,
+			laserXPercent: -1e6,
+			laserYPercent: 1e6,
+		});
+		equal(extreme?.slideIndex, 100_000);
+		equal(extreme?.zoom, 1);
+		equal(extreme?.zoomOriginX, 100);
+		equal(extreme?.zoomOriginY, 0);
+		equal(extreme?.laserXPercent, -1);
+		equal(extreme?.laserYPercent, 100);
+		equal(parsePresentationSyncState({ ...state, zoom: 1e6 })?.zoom, 4);
 		equal(parsePresentationSyncState({ fileId: 123 }), null);
 		// Far-future timestamps would win every comparison and lock the presentation.
 		const farFuture = Date.now() + 60 * 60_000;
