@@ -1,0 +1,212 @@
+import { test } from "node:test";
+import { equal, ok } from "node:assert/strict";
+import { createRequire } from "node:module";
+import {
+	prepareMarpTheme,
+	sanitizeMathMarkup,
+	sanitizeThemeComments,
+} from "../../../shared/marp-dialect.ts";
+import { createMarpWithImageRewriter } from "./marp-images.ts";
+
+const require = createRequire(import.meta.url);
+const { Marp } = require("@marp-team/marp-core") as typeof import("@marp-team/marp-core");
+
+test("keeps theme metadata and ignores comment markers inside strings", () => {
+	const { css, hasThemeName } = sanitizeThemeComments(
+		'/*!\n * @theme a\n * @size 4:3 640px 480px\n * hello */\na::after{content:"/* @theme b */"}',
+	);
+	ok(hasThemeName);
+	ok(css.includes("@theme a"));
+	ok(css.includes("@size 4:3 640px 480px"));
+	ok(!css.includes("hello"));
+	ok(css.includes('content:"/* @theme b */"'));
+
+	const theme = new Marp().themeSet.add(
+		prepareMarpTheme("t.css", "/*\n * @theme custom\n * @auto-scaling true\n */\nsection{}"),
+	);
+	equal(theme.name, "custom");
+	equal(theme.meta["auto-scaling"], "true");
+});
+
+test("names themes without a marker after the file", () => {
+	ok(
+		prepareMarpTheme("x/My Theme.css", "section{} /* @themes no */").startsWith(
+			"/* @theme my-theme */",
+		),
+	);
+});
+
+test("parses hostile theme comments in linear time", () => {
+	const css = `/* @theme evil */\n/* x\n${"!\n".repeat(200_000)}x */\n${"/**/".repeat(100_000)}`;
+	const started = performance.now();
+	new Marp().themeSet.add(prepareMarpTheme("evil.css", css));
+	ok(performance.now() - started < 2000);
+});
+
+test("stays linear when the comment scan and PostCSS disagree", () => {
+	const lines = "!\n".repeat(100_000);
+	const cases = [
+		`/* @theme evil\r${"!\r".repeat(100_000)}x */`,
+		`/* @theme evil ${"! ".repeat(100_000)}x */`,
+		`a{content:"x\n"} /* @theme evil \n${lines}x */`,
+		`a\\"{} /* @theme evil \n${lines}x */`,
+		`a{background:url(a"b)} /* @theme evil \n${lines}x */`,
+	];
+	for (const css of cases) {
+		const started = performance.now();
+		new Marp().themeSet.add(prepareMarpTheme("evil.css", css));
+		ok(performance.now() - started < 2000);
+	}
+});
+
+test("keeps line breaks that carry meaning", () => {
+	const css = 'h1{content:"a\\\r\nb"}\n\n\n\n/*\n * @theme spaced\n */';
+	const prepared = prepareMarpTheme("t.css", css);
+	ok(prepared.includes('"a\\\r\nb"'));
+	equal(new Marp().themeSet.add(prepared).name, "spaced");
+});
+
+test("keeps only safe link targets in rendered math", () => {
+	const math = [
+		"$\\href{javascript:alert(1)}{x}$",
+		"$$\\href{JaVaScRiPt:alert(1)}{y}$$",
+		"$\\href{data:text/html,x}{z}$",
+		"$\\href{https://example.com/}{ok}$",
+	].join("\n\n");
+	for (const engine of ["mathjax", "katex"]) {
+		const marp = createMarpWithImageRewriter((src) => src, { script: false });
+		const { html } = marp.render(`---\nmath: ${engine}\n---\n\n${math}`);
+		const targets = [...html.matchAll(/\s(?:xlink:)?href\s*=\s*"([^"]*)"/gi)].map(
+			(match) => match[1],
+		);
+		ok(!/javascript:/i.test(html.replace(/<annotation[\s\S]*?<\/annotation>/g, "")), engine);
+		ok(
+			targets.every((target) => /^(#|https:\/\/example\.com\/)/.test(target!)),
+			`${engine}: ${targets.join(", ")}`,
+		);
+		if (engine === "mathjax") {
+			ok(targets.some((target) => target === "https://example.com/"));
+		}
+	}
+});
+
+const allowedMathAttributes = new Set([
+	"class",
+	"id",
+	"style",
+	"title",
+	"role",
+	"focusable",
+	"aria-hidden",
+	"is",
+	"jax",
+	"display",
+	"xmlns",
+	"viewbox",
+	"preserveaspectratio",
+	"width",
+	"height",
+	"x",
+	"y",
+	"x1",
+	"y1",
+	"x2",
+	"y2",
+	"d",
+	"points",
+	"transform",
+	"fill",
+	"stroke",
+	"stroke-width",
+	"pointer-events",
+	"encoding",
+	"mathvariant",
+	"mathcolor",
+	"stretchy",
+	"fence",
+	"separator",
+	"lspace",
+	"rspace",
+	"href",
+]);
+
+/** Every tag in `html`, with its attribute names, rejecting any tag that is not well formed. */
+function parseTags(html: string): { name: string; attributes: [string, string][] }[] {
+	return [...html.matchAll(/<\/?([A-Za-z][\w:-]*)([^>]*)>/g)].map(([tag, name, rest]) => {
+		const attributes = [...rest!.matchAll(/\s+([^\s"'<>/=]+)\s*=\s*"([^"]*)"/g)];
+		const leftover = rest!.replace(/\s+([^\s"'<>/=]+)\s*=\s*"([^"]*)"/g, "").trim();
+		ok(leftover === "" || leftover === "/", `malformed tag ${tag}`);
+		return { name: name!, attributes: attributes.map(([, key, value]) => [key!, value!]) };
+	});
+}
+
+function renderMath(engine: string, math: string): string {
+	const marp = createMarpWithImageRewriter((src) => src, { script: false });
+	const { html } = marp.render(`---\nmath: ${engine}\n---\n\n${math}`);
+	const start = html.indexOf(">", html.indexOf("<section")) + 1;
+	return html.slice(start, html.indexOf("</section>", start));
+}
+
+test("keeps math output to the markup MathJax and KaTeX emit", () => {
+	const injections = [
+		String.raw`$\href{https://x" onclick="alert(1)}{y}$`,
+		String.raw`$$\href{https://x" onmouseover="alert(1)}{y}$$`,
+		String.raw`$\href{https://x' onclick='alert(1)}{y}$`,
+		String.raw`$\href{https://x"onclick="alert(1)}{y}$`,
+		String.raw`$\href{https://x\" onclick=\"alert(1)}{y}$`,
+		String.raw`$\href{https://x&quot; onclick=&quot;alert(1)}{y}$`,
+		String.raw`$\href{https://x"><script>alert(1)</script>}{y}$`,
+		String.raw`$\href{https://x"><img src=x onerror=alert(1)>}{y}$`,
+		String.raw`$\href{https://x" style="x}{y}$`,
+		String.raw`$\href{https://x <b>}{y}$`,
+		String.raw`$\href{https://x}{\href{javascript:alert(1)}{z}}$`,
+		String.raw`$\url{https://x" onclick="alert(1)}$`,
+		String.raw`$\class{x" onclick="alert(1)}{y}$`,
+		String.raw`$\cssId{x" onclick="alert(1)}{y}$`,
+		String.raw`$\style{x" onclick="alert(1)}{y}$`,
+	];
+	for (const engine of ["mathjax", "katex"]) {
+		for (const math of injections) {
+			const html = renderMath(engine, math);
+			const label = `${engine}: ${math}`;
+			const tags = parseTags(html);
+			for (const { name, attributes } of tags) {
+				ok(!["script", "img", "iframe", "foreignobject"].includes(name.toLowerCase()), label);
+				for (const [key, value] of attributes) {
+					ok(!/^on/i.test(key), `${label}: ${key}`);
+					ok(
+						allowedMathAttributes.has(key.toLowerCase()) || /^data-[a-z-]+$/.test(key),
+						`${label}: ${key}`,
+					);
+					if (/href$/i.test(key)) {
+						equal(name, "a", label);
+						ok(/^https:\/\/x$/.test(value), `${label}: ${value}`);
+					}
+				}
+			}
+			ok(!/javascript:/i.test(html.replace(/<annotation[\s\S]*?<\/annotation>/g, "")), label);
+		}
+	}
+});
+
+test("still renders ordinary math links", () => {
+	const math = String.raw`$\href{https://example.com/a?b=1}{ok} + \frac{1}{2}$`;
+	const mathjax = renderMath("mathjax", math);
+	ok(mathjax.includes('<a href="https://example.com/a?b=1">'), mathjax);
+	ok(mathjax.includes("<mjx-container"));
+	ok(!mathjax.includes("marp-math-rejected"));
+	const katex = renderMath("katex", math);
+	ok(katex.includes('class="katex"'));
+	ok(!katex.includes("marp-math-rejected"));
+});
+
+test("replaces math with unexpected markup by its escaped source", () => {
+	const html = renderMath("mathjax", String.raw`$\href{https://x"><script>alert(1)</script>}{y}$`);
+	ok(html.includes('<code class="marp-math-rejected">'), html);
+	ok(!/<script/i.test(html));
+	equal(sanitizeMathMarkup('<a href="https://x" onclick="alert(1)">y</a>'), null);
+	equal(sanitizeMathMarkup("<g><!-- x --></g>"), null);
+	equal(sanitizeMathMarkup("<g class='x'></g>"), null);
+	equal(sanitizeMathMarkup('<a href="javascript:x">y</a>'), "<a>y</a>");
+	equal(sanitizeMathMarkup('<a href="https://x/">y</a>'), '<a href="https://x/">y</a>');
+});
