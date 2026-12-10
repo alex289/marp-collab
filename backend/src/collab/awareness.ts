@@ -133,15 +133,12 @@ function parseId(value: unknown): { client: number; clock: number } | null | und
 
 /**
  * Editors resolve remote cursors against their copy of the document, and a malformed position
- * makes that throw, which turns off remote cursors for everyone. Positions are rebuilt in the shape
- * the editor binding writes for the document's text and resolved here first. A position may still
- * point past what this document has seen yet; that resolves to nothing everywhere, harmlessly.
+ * makes that throw, which turns off remote cursors for everyone. Positions are rebuilt in the
+ * shape the editor binding writes for the document's text. They are not resolved here: that walks
+ * the text up to the position on every cursor move. A well-formed position that points elsewhere
+ * resolves to nothing or to another type, which editors skip.
  */
-function sanitizeCursorPosition(
-	value: unknown,
-	document: Y.Doc,
-	text: Y.Text,
-): Y.RelativePosition | null {
+function sanitizeCursorPosition(value: unknown): Y.RelativePosition | null {
 	if (!value || typeof value !== "object") {
 		return null;
 	}
@@ -158,26 +155,20 @@ function sanitizeCursorPosition(
 	) {
 		return null;
 	}
-	const position = Y.createRelativePositionFromJSON({ type: null, tname, item, assoc });
-	try {
-		const absolute = Y.createAbsolutePositionFromRelativePosition(position, document);
-		return absolute === null || absolute.type === text ? position : null;
-	} catch {
-		return null;
-	}
+	return Y.createRelativePositionFromJSON({ type: null, tname, item, assoc });
 }
 
 function sanitizeCursor(value: unknown, document: Y.Doc): unknown {
 	if (value === null || value === undefined) {
 		return value;
 	}
-	// Looking the text up by name would create it in documents that have none, like presence.
-	const text = document.share.has(DOCUMENT_CONTENT_KEY)
-		? document.getText(DOCUMENT_CONTENT_KEY)
-		: null;
+	// Documents without text, like presence, have no cursors.
+	if (!document.share.has(DOCUMENT_CONTENT_KEY)) {
+		return null;
+	}
 	const { anchor, head } = typeof value === "object" ? (value as Record<string, unknown>) : {};
-	const sanitizedAnchor = text && sanitizeCursorPosition(anchor, document, text);
-	const sanitizedHead = text && sanitizeCursorPosition(head, document, text);
+	const sanitizedAnchor = sanitizeCursorPosition(anchor);
+	const sanitizedHead = sanitizeCursorPosition(head);
 	return sanitizedAnchor && sanitizedHead ? { anchor: sanitizedAnchor, head: sanitizedHead } : null;
 }
 
