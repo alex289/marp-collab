@@ -3,6 +3,7 @@ import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { mkdtemp, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import type { RenderedPdfInput } from "../collab/marp-render.ts";
 
 describe("Gotenberg PDF request", () => {
@@ -288,5 +289,47 @@ describe("Gotenberg PDF request", () => {
 			globalThis.fetch = originalFetch;
 		}
 		ok(fetched);
+	});
+
+	test("counts the bytes read when an asset grows after its size check", async () => {
+		const { RenderAssetsTooLargeError } = await import("./gotenberg.ts");
+		await storage.saveProjectFile("grown", "small.png", new Uint8Array([1]));
+		const path = join(tempDir, "presentations", "grown", "small.png");
+
+		// The storage module reads files with `fs/promises.readFile`. Grow the file (sparsely)
+		// just before it is read, after the size check has seen one byte.
+		const fsPromises = createRequire(import.meta.url)("node:fs/promises") as {
+			readFile: (...args: unknown[]) => Promise<Buffer>;
+		};
+		const originalReadFile = fsPromises.readFile;
+		fsPromises.readFile = async (...args) => {
+			if (args[0] === path) {
+				await truncate(path, 257 * 1024 * 1024);
+			}
+			return originalReadFile(...args);
+		};
+		syncBuiltinESMExports();
+
+		const originalFetch = globalThis.fetch;
+		let fetched = false;
+		globalThis.fetch = () => {
+			fetched = true;
+			return Promise.resolve(new Response("ok", { status: 200 }));
+		};
+		try {
+			await rejects(
+				renderPdfViaGotenberg(
+					"grown",
+					"user-1",
+					pdfInput({ assets: new Map([["small.png", "asset0.png"]]) }),
+				),
+				RenderAssetsTooLargeError,
+			);
+		} finally {
+			fsPromises.readFile = originalReadFile;
+			syncBuiltinESMExports();
+			globalThis.fetch = originalFetch;
+		}
+		ok(!fetched);
 	});
 });

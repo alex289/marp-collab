@@ -141,17 +141,22 @@ async function appendProjectAssets(
 			continue;
 		}
 		try {
+			// Rejects an oversized file before reading it. The file can change between the stat
+			// and the read, so the total counts the bytes actually read.
 			const size = await getProjectFileSize(projectId, fileId);
 			if (size === undefined) {
 				continue;
 			}
-			totalBytes += size;
-			if (totalBytes > MAX_RENDER_ASSET_BYTES) {
+			if (totalBytes + size > MAX_RENDER_ASSET_BYTES) {
 				throw new RenderAssetsTooLargeError();
 			}
 			const bytes = await readProjectFile(projectId, fileId);
 			if (!bytes) {
 				continue;
+			}
+			totalBytes += bytes.byteLength;
+			if (totalBytes > MAX_RENDER_ASSET_BYTES) {
+				throw new RenderAssetsTooLargeError();
 			}
 			form.append("files", new Blob([bytes], { type: getMimeType(fileId) }), flatName);
 		} catch (error) {
