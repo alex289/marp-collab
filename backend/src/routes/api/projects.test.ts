@@ -1289,6 +1289,60 @@ describe("projects routes", () => {
 			await rejects(second, quota.StorageQuotaError);
 		});
 
+		test("checks an import against the quota again before publishing it", async (t) => {
+			const quota = await import("../../projects/storage-quota.ts");
+			const { provisionProjectFromZip } = await import("../../projects/project-provisioning.ts");
+			const { getProjectsByOwnerId } = await import("../../db/models/project.ts");
+			await limitStorage(t, 48 * 1024);
+			// The import route reads the allowance before extracting, while other writes can go on.
+			const allowance = await quota.getRemainingUserStorage("user-1");
+			const zip = await buildZipFile("raced.zip", [
+				{ name: "raced.png", content: "x".repeat(32 * 1024) },
+			]);
+			const uploadWrite = Promise.withResolvers<void>();
+			const uploading = quota.writeWithinProjectLimits(
+				"upload-proj",
+				"quota-import-race.png",
+				32 * 1024,
+				async () => {
+					await uploadWrite.promise;
+					await files.saveProjectFile(
+						"upload-proj",
+						"quota-import-race.png",
+						new Uint8Array(32 * 1024),
+					);
+				},
+			);
+			let importSettled = false;
+			const importing = (async () => {
+				try {
+					return await provisionProjectFromZip(
+						{ name: "Raced import", ownerId: "user-1" },
+						new Uint8Array(await zip.arrayBuffer()),
+						allowance,
+					);
+				} finally {
+					importSettled = true;
+				}
+			})();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			equal(importSettled, false);
+
+			uploadWrite.resolve();
+			await uploading;
+			await rejects(importing, quota.StorageQuotaError);
+			equal(
+				getProjectsByOwnerId("user-1").some((project) => project.name === "Raced import"),
+				false,
+			);
+			deepEqual(
+				(await readdir(join(tempDir, "presentations"))).filter((name) =>
+					name.startsWith("staging-"),
+				),
+				[],
+			);
+		});
+
 		test(
 			"limits how many uploads one user sends at once, before reading them",
 			{ timeout: 10_000 },

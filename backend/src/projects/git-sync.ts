@@ -460,6 +460,10 @@ export async function pullProjectFromGit({
 	if (pull.pulled) {
 		try {
 			// Like uploads, check the owner's quota and copy the files without other writes between.
+			// Rebuilding collaboration state also writes to the project, so it happens before the
+			// next write for this owner is checked. The quota check does not count that state, but
+			// Yjs discards deleted text, so each file's state stays about the size of the Markdown
+			// it mirrors, which was counted and is bounded by the per-file limit.
 			await withProjectOwnerStorage(projectId, async () => {
 				try {
 					await syncSupportedFiles(join(dir, folder), projectDirectory, {
@@ -467,16 +471,21 @@ export async function pullProjectFromGit({
 						checkStorage: (incomingBytes, replacedBytes) =>
 							assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
 					});
+					await reconcileProjectDocumentState(projectId);
+				} catch (error) {
+					// Keep collaboration state in line with whatever files were copied before the failure.
+					await reconcileProjectDocumentState(projectId).catch((reconcileError: unknown) =>
+						logger.error(
+							{ projectId, error: reconcileError },
+							"Updating collaboration state failed",
+						),
+					);
+					throw error;
 				} finally {
 					invalidateProjectStorageUsage(projectId);
 				}
 			});
-			await reconcileProjectDocumentState(projectId);
 		} catch (error) {
-			// Keep collaboration state in line with whatever files were copied before the failure.
-			await reconcileProjectDocumentState(projectId).catch((reconcileError: unknown) =>
-				logger.error({ projectId, error: reconcileError }, "Updating collaboration state failed"),
-			);
 			await rollBack();
 			throw error;
 		}
