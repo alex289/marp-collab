@@ -9,9 +9,20 @@ import { encryptSecret, decryptSecret } from "../helpers/encryption.ts";
 import { logger } from "../helpers/logger.ts";
 import { reconcileProjectDocumentState } from "./git-document-state.ts";
 import { ProjectGitContentError, syncSupportedFiles } from "./git-files.ts";
-import { assertProjectOwnerStorageAvailable, StorageQuotaError } from "./storage-quota.ts";
+import {
+	assertProjectOwnerStorageAvailable,
+	invalidateProjectStorageUsage,
+	StorageQuotaError,
+	withProjectOwnerStorage,
+} from "./storage-quota.ts";
 import { ProjectGitProcessError, runGitTask } from "./git-process.ts";
-import { configureBranchTracking, PROJECT_GIT_REMOTE, type GitAuthor } from "./git-repository.ts";
+import {
+	configureBranchTracking,
+	PROJECT_GIT_REMOTE,
+	snapshotRepository,
+	type GitAuthor,
+	type RepositorySnapshot,
+} from "./git-repository.ts";
 import {
 	ProjectGitRejectedError,
 	ProjectGitRemoteError,
@@ -44,8 +55,17 @@ export {
 };
 
 const CREDENTIALS_FILE = "marp-collab-credentials";
-/** Holds the commit to reset to while a rollback has not finished. */
+/** Holds the commit and repository state to restore while a rollback has not finished. */
 const RESET_FILE = "marp-collab-reset";
+
+type Rollback = { commit: string; snapshot?: RepositorySnapshot };
+
+function parseRollback(saved: string): Rollback {
+	// Earlier versions saved only the commit.
+	return saved.trimStart().startsWith("{")
+		? (JSON.parse(saved) as Rollback)
+		: { commit: saved.trim() };
+}
 
 type StoredCredentials = {
 	username?: string;
@@ -248,9 +268,9 @@ async function saveProjectGitConfig({
 /** Finish a pending rollback before committing an incomplete working tree. */
 async function finishRollback(dir: string, branch: string): Promise<void> {
 	const marker = join(dir, ".git", RESET_FILE);
-	const commit = await readFile(marker, "utf8").catch(() => null);
-	if (commit) {
-		await runGitTask({ type: "reset", repository: dir, branch, commit: commit.trim() });
+	const saved = await readFile(marker, "utf8").catch(() => null);
+	if (saved) {
+		await runGitTask({ type: "reset", repository: dir, branch, ...parseRollback(saved) });
 		await rm(marker);
 	}
 }
@@ -279,9 +299,11 @@ export async function pullProjectFromGit({
 		message,
 	});
 	// Until the project files are updated, committing them would revert the pull.
-	// Persist the rollback target so the next sync can recover after a restart.
+	// Persist the rollback target so the next sync can recover after a restart. Rolling back
+	// also removes what the pull fetched, which no quota counts.
 	const marker = join(dir, ".git", RESET_FILE);
-	await writeFile(marker, commit);
+	const rollback: Rollback = { commit, snapshot: await snapshotRepository(dir) };
+	await writeFile(marker, JSON.stringify(rollback));
 	const rollBack = async () => {
 		try {
 			await finishRollback(dir, branch);
@@ -314,10 +336,17 @@ export async function pullProjectFromGit({
 	}
 	if (pull.pulled) {
 		try {
-			await syncSupportedFiles(join(dir, folder), projectDirectory, {
-				intoProject: true,
-				checkStorage: (incomingBytes, replacedBytes) =>
-					assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
+			// Like uploads, check the owner's quota and copy the files without other writes between.
+			await withProjectOwnerStorage(projectId, async () => {
+				try {
+					await syncSupportedFiles(join(dir, folder), projectDirectory, {
+						intoProject: true,
+						checkStorage: (incomingBytes, replacedBytes) =>
+							assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
+					});
+				} finally {
+					invalidateProjectStorageUsage(projectId);
+				}
 			});
 			await reconcileProjectDocumentState(projectId);
 		} catch (error) {

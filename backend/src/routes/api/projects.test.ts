@@ -1,4 +1,4 @@
-import { describe, test, before, after, mock } from "node:test";
+import { describe, test, before, after, mock, type TestContext } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
@@ -107,6 +107,13 @@ describe("projects routes", () => {
 			await next();
 		});
 		app.route("/", projectsRouter);
+		const { StorageQuotaError } = await import("../../projects/storage-quota.ts");
+		// Mirrors the application's error handler.
+		app.onError((err, c) =>
+			err instanceof StorageQuotaError
+				? c.json({ error: err.message }, 413)
+				: c.text("Internal Server Error", 500),
+		);
 	});
 
 	after(async () => {
@@ -1194,5 +1201,145 @@ describe("projects routes", () => {
 			body: JSON.stringify({ query: "" }),
 		});
 		equal(emptyQuery.status, 400);
+	});
+
+	describe("storage quota", () => {
+		const asset = (name: string, bytes: number) =>
+			new File([new Uint8Array(bytes)], name, { type: "image/png" });
+
+		function upload(projectId: string, file: File, userId = "user-1") {
+			const formData = new FormData();
+			formData.append("file", file);
+			return app.request(`/${projectId}/files/upload`, {
+				method: "POST",
+				headers: { "x-test-user-id": userId },
+				body: formData,
+			});
+		}
+
+		/** Sets user-1's quota to its current usage plus `headroom` bytes. */
+		async function limitStorage(t: TestContext, headroom: number) {
+			const quota = await import("../../projects/storage-quota.ts");
+			const { getProjectsByOwnerId } = await import("../../db/models/project.ts");
+			for (const project of getProjectsByOwnerId("user-1")) {
+				quota.invalidateProjectStorageUsage(project.id);
+			}
+			const usage = await quota.getUserStorageUsage("user-1");
+			process.env.MAX_USER_STORAGE_MB = String((usage + headroom) / 1024 / 1024);
+			t.after(() => {
+				delete process.env.MAX_USER_STORAGE_MB;
+			});
+		}
+
+		test("counts freed space as soon as files are deleted", async (t) => {
+			equal((await upload("upload-proj", asset("quota-freed.png", 64 * 1024))).status, 200);
+			await limitStorage(t, 1024);
+			equal((await upload("owner-only-proj", asset("quota-new.png", 32 * 1024))).status, 413);
+
+			const deleted = await app.request("/upload-proj/files/quota-freed.png", {
+				method: "DELETE",
+				headers: { "x-test-user-id": "user-1" },
+			});
+			equal(deleted.status, 200);
+			equal((await upload("owner-only-proj", asset("quota-new.png", 32 * 1024))).status, 200);
+		});
+
+		test("lets users over the quota create empty files and folders", async (t) => {
+			await limitStorage(t, -1024);
+			equal((await upload("upload-proj", asset("quota-over.png", 10))).status, 413);
+			const file = await requestJson("/upload-proj/files", "POST", { name: "quota-empty.md" });
+			equal(file.status, 200);
+			const folder = await requestJson("/upload-proj/folders", "POST", { name: "quota-folder" });
+			equal(folder.status, 200);
+		});
+
+		test("checks a user's writes against the quota one at a time", async (t) => {
+			const quota = await import("../../projects/storage-quota.ts");
+			await limitStorage(t, 48 * 1024);
+			const write = (projectId: string, fileId: string) => () =>
+				files.saveProjectFile(projectId, fileId, new Uint8Array(32 * 1024));
+			const firstWrite = Promise.withResolvers<void>();
+			const first = quota.writeWithinProjectLimits(
+				"upload-proj",
+				"quota-race-a.png",
+				32 * 1024,
+				async () => {
+					await firstWrite.promise;
+					await write("upload-proj", "quota-race-a.png")();
+				},
+			);
+			let secondSettled = false;
+			const second = (async () => {
+				try {
+					await quota.writeWithinProjectLimits(
+						"owner-only-proj",
+						"quota-race-b.png",
+						32 * 1024,
+						write("owner-only-proj", "quota-race-b.png"),
+					);
+				} finally {
+					secondSettled = true;
+				}
+			})();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			equal(secondSettled, false);
+
+			firstWrite.resolve();
+			await first;
+			await rejects(second, quota.StorageQuotaError);
+		});
+
+		test(
+			"limits how many uploads one user sends at once, before reading them",
+			{ timeout: 10_000 },
+			async () => {
+				const encoded = new Response(
+					(() => {
+						const formData = new FormData();
+						formData.append("file", asset("quota-slow.png", 16));
+						return formData;
+					})(),
+				);
+				const contentType = encoded.headers.get("content-type")!;
+				const bytes = new Uint8Array(await encoded.arrayBuffer());
+				const gates: PromiseWithResolvers<void>[] = [];
+				async function slowUpload() {
+					const gate = Promise.withResolvers<void>();
+					gates.push(gate);
+					const body = new ReadableStream<Uint8Array>({
+						async pull(controller) {
+							await gate.promise;
+							controller.enqueue(bytes);
+							controller.close();
+						},
+					});
+					return await app.request("/owner-only-proj/files/upload", {
+						method: "POST",
+						headers: { "content-type": contentType, "x-test-user-id": "user-1" },
+						body,
+						duplex: "half",
+					} as RequestInit);
+				}
+
+				const slow = [slowUpload(), slowUpload()];
+				await new Promise((resolve) => setImmediate(resolve));
+				const refused = await upload("owner-only-proj", asset("quota-refused.png", 16));
+				equal(refused.status, 429);
+				// Other users keep their own slots.
+				equal(
+					(await upload("upload-proj", asset("quota-other.png", 16), "route-writer")).status,
+					200,
+				);
+
+				for (const gate of gates) {
+					gate.resolve();
+				}
+				deepEqual(
+					(await Promise.all(slow)).map((response) => response.status),
+					[200, 200],
+				);
+				equal((await upload("owner-only-proj", asset("quota-after.png", 16))).status, 200);
+			},
+		);
 	});
 });

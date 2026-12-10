@@ -45,6 +45,11 @@ async function scanProjectBytes(projectId: string): Promise<number> {
 	}
 }
 
+/** Call after anything that may shrink a project, so quota checks stop counting removed files. */
+export function invalidateProjectStorageUsage(projectId: string): void {
+	projectBytesCache.delete(projectId);
+}
+
 /** Bytes stored across every project a user owns. */
 export async function getUserStorageUsage(userId: string): Promise<number> {
 	let total = 0;
@@ -68,8 +73,9 @@ export async function assertUserStorageAvailable(
 	additionalBytes: number,
 	replacedBytes = 0,
 ): Promise<void> {
-	const usage = await getUserStorageUsage(userId);
-	if (usage - replacedBytes + additionalBytes > userStorageLimitBytes()) {
+	// Writes that do not grow usage stay allowed, so users over the limit can still clean up.
+	const growth = additionalBytes - replacedBytes;
+	if (growth > 0 && (await getUserStorageUsage(userId)) + growth > userStorageLimitBytes()) {
 		throw new StorageQuotaError("Storage limit reached. Delete files or projects to free space.");
 	}
 }
@@ -86,11 +92,57 @@ export async function assertProjectOwnerStorageAvailable(
 }
 
 /**
- * Checks the project's file count and size limits and its owner's storage quota before writing
- * `bytes` to `fileId` (replacing any existing file there). Call it from every route that adds
- * project content: uploads, file and folder creation, and the MCP tools.
+ * Checks happen before the write, so two writes checked at the same time could both pass. Run a
+ * project owner's checks and the writes they allow one at a time.
  */
-export async function assertProjectWriteWithinLimits(
+const ownerStorageQueues = new Map<string, Promise<void>>();
+
+export async function withProjectOwnerStorage<Result>(
+	projectId: string,
+	run: () => Promise<Result>,
+): Promise<Result> {
+	const ownerId = getProjectById(projectId)?.ownerId;
+	if (!ownerId) {
+		return run();
+	}
+	const previous = ownerStorageQueues.get(ownerId);
+	const { promise, resolve } = Promise.withResolvers<void>();
+	ownerStorageQueues.set(ownerId, promise);
+	try {
+		await previous;
+		return await run();
+	} finally {
+		resolve();
+		if (ownerStorageQueues.get(ownerId) === promise) {
+			ownerStorageQueues.delete(ownerId);
+		}
+	}
+}
+
+/**
+ * Checks the project's file count and size limits and its owner's storage quota before writing
+ * `bytes` to `fileId` (replacing any existing file there), then runs `write`. Use it from every
+ * route that adds project content: uploads, file and folder creation, and the MCP tools.
+ */
+export function writeWithinProjectLimits<Result>(
+	projectId: string,
+	fileId: string,
+	bytes: number,
+	write: () => Promise<Result>,
+): Promise<Result> {
+	return withProjectOwnerStorage(projectId, async () => {
+		await assertProjectWriteWithinLimits(projectId, fileId, bytes);
+		try {
+			return await write();
+		} catch (error) {
+			// The cached usage assumed the write would succeed.
+			invalidateProjectStorageUsage(projectId);
+			throw error;
+		}
+	});
+}
+
+async function assertProjectWriteWithinLimits(
 	projectId: string,
 	fileId: string,
 	bytes: number,
@@ -103,7 +155,7 @@ export async function assertProjectWriteWithinLimits(
 	const replacedBytes = usage.fileBytes.get(fileId) ?? 0;
 	if (
 		usage.fileCount + (usage.fileBytes.has(fileId) ? 0 : 1) > MAX_PROJECT_FILE_COUNT ||
-		usage.totalBytes - replacedBytes + bytes > MAX_PROJECT_CONTENT_BYTES
+		(bytes > replacedBytes && usage.totalBytes - replacedBytes + bytes > MAX_PROJECT_CONTENT_BYTES)
 	) {
 		throw new StorageQuotaError("Project storage limit reached");
 	}

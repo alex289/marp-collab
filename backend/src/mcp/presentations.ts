@@ -17,7 +17,7 @@ import {
 } from "../projects/storage.ts";
 import {
 	assertProjectStorageAvailable,
-	assertProjectWriteWithinLimits,
+	writeWithinProjectLimits,
 } from "../projects/storage-quota.ts";
 
 export class PresentationToolError extends Error {}
@@ -73,21 +73,22 @@ export function writePresentation(
 	return withProjectToolWrite(projectId, userId, async () => {
 		const documentName = toDocumentName(projectId, fileId);
 		if (expectedRevision === undefined) {
-			await assertProjectWriteWithinLimits(projectId, fileId, Buffer.byteLength(content));
-			try {
-				await createDocumentContent(documentName, content);
-			} catch (error) {
-				const code = error instanceof Error && "code" in error ? error.code : undefined;
-				if (code === "EEXIST" || code === "ENOTDIR" || code === "EISDIR") {
-					// A parent path that is a file can also make mkdir fail here.
-					throw new PresentationToolError(
-						(await getDocumentContent(documentName)) === undefined
-							? "Path conflicts with an existing file or folder."
-							: "File already exists. Read it before editing.",
-					);
+			await writeWithinProjectLimits(projectId, fileId, Buffer.byteLength(content), async () => {
+				try {
+					await createDocumentContent(documentName, content);
+				} catch (error) {
+					const code = error instanceof Error && "code" in error ? error.code : undefined;
+					if (code === "EEXIST" || code === "ENOTDIR" || code === "EISDIR") {
+						// A parent path that is a file can also make mkdir fail here.
+						throw new PresentationToolError(
+							(await getDocumentContent(documentName)) === undefined
+								? "Path conflicts with an existing file or folder."
+								: "File already exists. Read it before editing.",
+						);
+					}
+					throw error;
 				}
-				throw error;
-			}
+			});
 			broadcastFilesChanged(projectId);
 		} else {
 			if (!(await documentFileExists(documentName))) {
