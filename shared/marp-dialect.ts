@@ -114,3 +114,30 @@ export function prepareMarpTheme(fileId: string, css: string): string {
 		? sanitized.css
 		: `/* @theme ${defaultMarpThemeName(fileId)} */\n${sanitized.css}`;
 }
+
+type MarkdownRenderer = {
+	renderer: { rules: Record<string, ((...args: never[]) => string) | undefined> };
+};
+
+/** Marp Core's math renderers. MathJax turns `\href` into SVG links outside the HTML allowlist. */
+const MATH_RENDER_RULES = ["marp_math_inline", "marp_math_block"];
+const linkAttribute = /\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*')/gi;
+/** Checked on the raw value, so character references cannot spell a different scheme. */
+const safeLinkTarget = /^["'](?:#|https?:\/\/|mailto:)/i;
+
+/** Drops link targets other than fragments, http(s) and mailto from rendered math. */
+export function sanitizeMathLinks(html: string): string {
+	return html.replace(linkAttribute, (attribute, value: string) =>
+		safeLinkTarget.test(value) ? attribute : "",
+	);
+}
+
+/** A Marp plugin applying `sanitizeMathLinks` to every math render. */
+export function installMathLinkSanitizer(md: MarkdownRenderer) {
+	for (const name of MATH_RENDER_RULES) {
+		const render = md.renderer.rules[name];
+		if (render) {
+			md.renderer.rules[name] = (...args) => sanitizeMathLinks(render(...args));
+		}
+	}
+}

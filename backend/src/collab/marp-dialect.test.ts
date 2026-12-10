@@ -60,3 +60,28 @@ test("keeps line breaks that carry meaning", () => {
 	ok(prepared.includes('"a\\\r\nb"'));
 	equal(new Marp().themeSet.add(prepared).name, "spaced");
 });
+
+test("keeps only safe link targets in rendered math", async () => {
+	const { createMarpWithImageRewriter } = await import("./marp-images.ts");
+	const math = [
+		"$\\href{javascript:alert(1)}{x}$",
+		"$$\\href{JaVaScRiPt:alert(1)}{y}$$",
+		"$\\href{data:text/html,x}{z}$",
+		"$\\href{https://example.com/}{ok}$",
+	].join("\n\n");
+	for (const engine of ["mathjax", "katex"]) {
+		const marp = createMarpWithImageRewriter((src) => src, { script: false });
+		const { html } = marp.render(`---\nmath: ${engine}\n---\n\n${math}`);
+		const targets = [...html.matchAll(/\s(?:xlink:)?href\s*=\s*"([^"]*)"/gi)].map(
+			(match) => match[1],
+		);
+		ok(!/javascript:/i.test(html.replace(/<annotation[\s\S]*?<\/annotation>/g, "")), engine);
+		ok(
+			targets.every((target) => /^(#|https:\/\/example\.com\/)/.test(target!)),
+			`${engine}: ${targets.join(", ")}`,
+		);
+		if (engine === "mathjax") {
+			ok(targets.includes("https://example.com/"));
+		}
+	}
+});

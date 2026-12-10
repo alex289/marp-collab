@@ -2,6 +2,7 @@ import { Marp } from "@marp-team/marp-core";
 import { resolveProjectFilePath } from "./project-file-path.ts";
 import { projectFilesUrl } from "./project-file-url.ts";
 import {
+	installMathLinkSanitizer,
 	MARP_IMAGE_RULE,
 	prepareMarpTheme,
 	rewriteMarpImages,
@@ -157,6 +158,7 @@ export function createMarpRenderer(projectId: string) {
 			rewriteMarpImages((src) => rewriteImageSrc(src)),
 		);
 	});
+	marp.use(installMathLinkSanitizer);
 	installSlideTransitions(marp);
 	marp.customDirectives.global[TAILWIND_DIRECTIVE] = (value) => {
 		marp.tailwindEnabled = value === "true";
