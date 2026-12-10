@@ -52,7 +52,8 @@ export const PresentationActions = ({
 				`${API_URL}/projects/${projectId}/export/pdf/${encodeURIComponent(selectedFileId)}`,
 			);
 			if (!response.ok) {
-				throw new Error(`Could not export PDF (${response.status})`);
+				const data = (await response.json().catch(() => null)) as { error?: string } | null;
+				throw new Error(data?.error || `Could not export PDF (${response.status})`);
 			}
 
 			const blob = await response.blob();
