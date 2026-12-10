@@ -102,10 +102,20 @@ export const SLIDE_FRAME_BRIDGE_SCRIPT = `
     // Following a slide link would replace this document inside the preview. Open it from
     // the parent instead, or not at all for frames that use clicks for their own actions.
     document.addEventListener('click', function (event) {
-      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-      if (!link || (link.getAttribute('href') || '').charAt(0) === '#') return;
+      var link = event.target && event.target.closest
+        ? event.target.closest('a[href], a[*|href]')
+        : null;
+      // SVG links, such as those in math, expose \`href\` as an object rather than a string.
+      var href = link ? link.getAttribute('href') || link.getAttribute('xlink:href') || '' : '';
+      if (!link || href.charAt(0) === '#') return;
       event.preventDefault();
-      if (forwardLinks && port) port.postMessage({ type: '${LINK_MESSAGE}', href: link.href });
+      if (!forwardLinks || !port) return;
+      try {
+        href = new URL(href, document.baseURI).href;
+      } catch (error) {
+        return;
+      }
+      port.postMessage({ type: '${LINK_MESSAGE}', href: href });
     }, true);
     window.addEventListener('message', function (event) {
       if (event.source !== window.parent ||
