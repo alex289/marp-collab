@@ -70,6 +70,10 @@ export default defineConfig(({ mode }) => ({
 			"@": path.resolve(import.meta.dirname, "./src"),
 		},
 	},
+	// The backend replaces this placeholder with a fresh nonce for each app-shell response.
+	html: {
+		cspNonce: "__CSP_NONCE__",
+	},
 	define: {
 		__MARP_COLLAB_VERSION__: JSON.stringify(appVersion),
 	},

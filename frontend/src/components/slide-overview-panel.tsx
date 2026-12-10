@@ -25,6 +25,7 @@ import {
 import { SlideOverviewActions, type ThumbnailMenu } from "./slide-overview-actions";
 import { useTheme } from "./theme-provider";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
+import { withCspNonce } from "@/lib/csp-nonce";
 
 type SlideOverviewPanelProps = {
 	markdown: string;
@@ -1062,7 +1063,7 @@ export const SlideOverviewPanel = ({
 						<iframe
 							ref={iframeRef}
 							title="Slide overview"
-							srcDoc={staticSrcDoc}
+							srcDoc={withCspNonce(staticSrcDoc)}
 							className="min-h-0 w-full flex-1"
 							sandbox="allow-scripts"
 							onLoad={connect}
