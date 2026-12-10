@@ -30,20 +30,33 @@ export function registerProjectConnection({
 	userId: string;
 	sessionId: string;
 	connection: ClosableConnection;
-}) {
+}): () => void {
 	const projectId = parseProjectDocumentName(documentName)?.projectId;
 	if (!projectId) {
-		return;
+		return () => undefined;
 	}
 
 	const document = { documentName, projectId, connection };
 	const existing = connectionsBySocketId.get(socketId);
 	if (existing) {
 		existing.documents.push(document);
-		return;
+	} else {
+		connectionsBySocketId.set(socketId, { userId, sessionId, documents: [document] });
 	}
 
-	connectionsBySocketId.set(socketId, { userId, sessionId, documents: [document] });
+	// Removes exactly this entry. A socket can hold the same document twice, so removing by name
+	// could drop the entry of the connection that is still open.
+	return () => {
+		const socket = connectionsBySocketId.get(socketId);
+		const index = socket?.documents.indexOf(document) ?? -1;
+		if (!socket || index === -1) {
+			return;
+		}
+		socket.documents.splice(index, 1);
+		if (socket.documents.length === 0) {
+			connectionsBySocketId.delete(socketId);
+		}
+	};
 }
 
 export function unregisterProjectConnection(socketId: string, documentName?: string) {

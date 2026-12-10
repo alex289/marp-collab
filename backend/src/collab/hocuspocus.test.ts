@@ -69,6 +69,7 @@ async function connect(projectId: string, sessionId: string, readOnly = false) {
 				connection.closeCalls += 1;
 			},
 		},
+		onClose: () => connection,
 	};
 	await collab.collabServer.configuration.connected!({
 		socketId: `${projectId}-${sessionId}-socket`,

@@ -10,7 +10,7 @@ import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
-import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
+import { registerProjectConnection } from "./connections.ts";
 import { findEndedSessionIds } from "../db/models/session.ts";
 import { startCollabSessionSweep } from "./session-sweep.ts";
 import { logger } from "../helpers/logger.ts";
@@ -51,7 +51,11 @@ export const collabServer = new Hocuspocus({
 	}) {
 		// Hocuspocus does not log exceptions from this hook.
 		try {
-			const session = await auth.api.getSession({ headers: requestHeaders });
+			// The cookie cache would accept a session for up to a minute after it was revoked.
+			const session = await auth.api.getSession({
+				headers: requestHeaders,
+				query: { disableCookieCache: true },
+			});
 			if (!session) {
 				throw new Error("Unauthorized");
 			}
@@ -89,24 +93,31 @@ export const collabServer = new Hocuspocus({
 			connection.readOnly = true;
 			connection.webSocket.close();
 		};
-		registerProjectConnection({
+		const unregister = registerProjectConnection({
 			socketId,
 			documentName,
 			userId: context.userId,
 			sessionId: context.sessionId,
 			connection: { close: revoke },
 		});
+		connection.onClose(unregister);
 		// Access or the session can change while the document loads, before the connection was
 		// registered for revocation above. Re-check both now that later changes will close it.
-		const parsed = parseProjectDocumentName(documentName);
-		const authorization = parsed
-			? getProjectAuthorization(parsed.projectId, context.userId, "read")
-			: undefined;
-		if (
-			!authorization?.allowed ||
-			(authorization.access.readOnly && !connectionConfig.readOnly) ||
-			findEndedSessionIds([context.sessionId]).length > 0
-		) {
+		let stillAllowed = false;
+		try {
+			const parsed = parseProjectDocumentName(documentName);
+			const authorization = parsed
+				? getProjectAuthorization(parsed.projectId, context.userId, "read")
+				: undefined;
+			stillAllowed =
+				!!authorization?.allowed &&
+				!(authorization.access.readOnly && !connectionConfig.readOnly) &&
+				findEndedSessionIds([context.sessionId]).length === 0;
+		} catch (error) {
+			// Without an answer, the connection must not keep its write access.
+			logger.error({ err: error, documentName }, "collab access re-check failed");
+		}
+		if (!stillAllowed) {
 			revoke();
 		}
 	},
@@ -118,10 +129,6 @@ export const collabServer = new Hocuspocus({
 	async onDestroy() {
 		stopSessionSweep?.();
 		stopSessionSweep = undefined;
-	},
-	// oxlint-disable-next-line require-await
-	async onDisconnect({ socketId, documentName }) {
-		unregisterProjectConnection(socketId, documentName);
 	},
 	async onLoadDocument({ documentName }: { documentName: string }) {
 		// A connection authenticated just before a sync started must not load pre-sync content.

@@ -10,7 +10,7 @@ import { HTTPException } from "hono/http-exception";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { extname } from "node:path";
 import { isDev } from "./helpers/isDev.ts";
-import { authSecretProblem } from "./helpers/auth-secret.ts";
+import { authSecretProblem, rotatedSecretsProblem } from "./helpers/auth-secret.ts";
 import type { HonoVariables } from "./types.ts";
 import { WebSocketServer } from "ws";
 import { logger } from "./helpers/logger.ts";
@@ -21,7 +21,9 @@ import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
 
-const authSecretError = authSecretProblem(process.env.AUTH_SECRET);
+const authSecretError =
+	authSecretProblem(process.env.AUTH_SECRET) ??
+	rotatedSecretsProblem(process.env.BETTER_AUTH_SECRETS);
 if (authSecretError) {
 	if (!isDev()) {
 		throw new Error(`${authSecretError}. Generate one with: openssl rand -base64 32`);

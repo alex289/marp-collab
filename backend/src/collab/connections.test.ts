@@ -24,6 +24,31 @@ const createConnection = () => {
 };
 
 describe("collab connection registry", () => {
+	test("keeps the open copy of a document that is open twice on one socket", () => {
+		const first = createConnection();
+		const second = createConnection();
+		const documentName = "project/dup-proj/presentation.md";
+		registerProjectConnection({
+			socketId: "dup-socket",
+			documentName,
+			userId: "dup-user",
+			sessionId: "dup-session",
+			connection: first.connection,
+		});
+		const unregisterSecond = registerProjectConnection({
+			socketId: "dup-socket",
+			documentName,
+			userId: "dup-user",
+			sessionId: "dup-session",
+			connection: second.connection,
+		});
+
+		unregisterSecond();
+		equal(closeSessionConnections(["dup-session"]), 1);
+		equal(first.closeCalls, 1);
+		equal(second.closeCalls, 0);
+	});
+
 	test("closes only the removed collaborator's connections for the project", () => {
 		const removedProjectConnection = createConnection();
 		const removedProjectConnectionTwo = createConnection();
