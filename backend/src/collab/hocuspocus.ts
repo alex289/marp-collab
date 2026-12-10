@@ -14,6 +14,7 @@ import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
+import { finishDocumentOpen, reserveDocumentOpen } from "./open-documents.ts";
 import {
 	dropPendingUpdates,
 	inspectUpdate,
@@ -80,6 +81,7 @@ export const collabServer = new Hocuspocus({
 			}
 
 			connectionConfig.readOnly = authorization.access.readOnly;
+			reserveDocumentOpen(collabServer.documents.values(), session.user.id, documentName);
 
 			return { userId: session.user.id };
 		} catch (error) {
@@ -89,6 +91,7 @@ export const collabServer = new Hocuspocus({
 	},
 	// oxlint-disable-next-line require-await
 	async connected({ socketId, documentName, context, connection }) {
+		finishDocumentOpen(context.userId, documentName);
 		registerProjectConnection({
 			socketId,
 			documentName,

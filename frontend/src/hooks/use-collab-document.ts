@@ -15,6 +15,7 @@ import {
 	GIT_SYNC_REJECTION_REASON,
 	PROJECT_PRESENCE_DOCUMENT_ID,
 	REJECTED_UPDATE_REASON_PREFIX,
+	TOO_MANY_OPEN_DOCUMENTS_REASON,
 	toDocumentName,
 } from "../../../shared/collaboration.ts";
 
@@ -161,6 +162,11 @@ export const useCollabDocument = (
 				if (gitSyncing) {
 					retryDocument();
 					setState((current) => ({ ...current, status: "syncing", synced: false, readOnly: true }));
+				} else if (reason === TOO_MANY_OPEN_DOCUMENTS_REASON) {
+					toast.error("This file could not be opened", {
+						id: "collab-too-many-documents",
+						description: "You have too many files open. Close some editor tabs and reload.",
+					});
 				}
 			},
 			onSynced: () => {
