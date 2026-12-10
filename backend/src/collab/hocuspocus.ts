@@ -179,13 +179,19 @@ export const collabServer = new Hocuspocus({
 			const document = await loadProjectDocument(documentName);
 			if (!document) {
 				// Refuse to reopen a renamed or deleted file from a stale client connection.
-				throw new Error(`Document not found: ${documentName}`);
+				logger.debug({ documentName }, "collab document not found");
+				throw new CollabAccessDenied("Document not found");
 			}
 
 			return document;
 		} catch (error) {
+			if (error instanceof CollabAccessDenied) {
+				throw error;
+			}
 			logger.error({ err: error, documentName }, "collab onLoadDocument failed");
-			throw error;
+			// Hocuspocus prints hook errors that have a message with console.error, unescaped. File
+			// system errors include the document path, so only the escaped log line above may show it.
+			throw new Error();
 		}
 	},
 	async onStoreDocument({ documentName, document }: { documentName: string; document: Y.Doc }) {

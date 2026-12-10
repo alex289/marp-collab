@@ -56,8 +56,10 @@ function sanitizeSerializedError(serialized: SerializedError, raw: unknown): Ser
 		let stack = serialized.stack;
 		// Stack frames stay on their own lines; only the error messages inside the stack are escaped.
 		for (const message of causeChainMessages(raw)) {
-			if (message !== escapeLineBreaks(message)) {
-				stack = stack.replaceAll(message, escapeLineBreaks(message));
+			const escaped = escapeLineBreaks(message);
+			if (message !== escaped) {
+				// A replacer function keeps `$&` and similar in the message from being expanded.
+				stack = stack.replaceAll(message, () => escaped);
 			}
 		}
 		serialized.stack = stack.replace(NON_LF_LINE_BREAKS, escapeLineBreaks);
@@ -70,7 +72,7 @@ function sanitizeSerializedError(serialized: SerializedError, raw: unknown): Ser
 	}
 	if (Array.isArray(serialized.aggregateErrors)) {
 		serialized.aggregateErrors = serialized.aggregateErrors.map((nested) =>
-			sanitizeSerializedError(nested, nested.raw),
+			nested instanceof Object ? sanitizeSerializedError(nested, nested.raw) : nested,
 		);
 	}
 	return serialized;
@@ -78,11 +80,24 @@ function sanitizeSerializedError(serialized: SerializedError, raw: unknown): Ser
 
 /** pino's error serializer, with line breaks in error messages escaped. */
 export function serializeError(error: unknown): unknown {
-	const serialized = pino.stdSerializers.err(error as Error);
-	if (serialized === error || !(serialized instanceof Object)) {
-		return serialized;
+	try {
+		const serialized = pino.stdSerializers.err(error as Error);
+		if (serialized === error || !(serialized instanceof Object)) {
+			return serialized;
+		}
+		return sanitizeSerializedError(serialized as SerializedError, error);
+	} catch {
+		// Logging must not throw; odd errors (throwing getters, cyclic aggregates) still get a line.
+		return { type: "UnserializableError", message: toSingleLine(safeString(error)) };
 	}
-	return sanitizeSerializedError(serialized as SerializedError, error);
+}
+
+function safeString(value: unknown): string {
+	try {
+		return String(value);
+	} catch {
+		return "[unprintable error]";
+	}
 }
 
 const prettyOptions: pretty.PrettyOptions = {

@@ -80,6 +80,29 @@ describe("logger", () => {
 		ok(stackLines.slice(1).some((line) => /^\s+at /.test(line)));
 
 		deepEqual(serializeError("not an error"), "not an error");
+
+		// `$&` in a replacement string would put the unescaped message back.
+		const dollar = serializeError(new Error("a$&\nb")) as { stack: string };
+		equal(dollar.stack.split("\n")[0], "Error: a$&\\nb");
+	});
+
+	test("never throws while serializing unusual errors", async () => {
+		const { serializeError } = await import("./logger.ts");
+		ok(serializeError(new AggregateError([null, "text", new Error("x")], "many")));
+
+		const getterError = new Error("getter");
+		Object.defineProperty(getterError, "boom", {
+			enumerable: true,
+			get() {
+				throw new Error("getter failed");
+			},
+		});
+		ok(serializeError(getterError));
+
+		const cyclic: unknown[] = [];
+		const aggregate = new AggregateError(cyclic, "cyclic");
+		cyclic.push(aggregate);
+		ok(serializeError(aggregate));
 	});
 
 	test("user input cannot start a new log line", () => {
