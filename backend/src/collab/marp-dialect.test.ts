@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import { equal, ok } from "node:assert/strict";
 import { createRequire } from "node:module";
-import { prepareMarpTheme, sanitizeThemeComments } from "../../../shared/marp-dialect.ts";
+import {
+	prepareMarpTheme,
+	sanitizeMathMarkup,
+	sanitizeThemeComments,
+} from "../../../shared/marp-dialect.ts";
+import { createMarpWithImageRewriter } from "./marp-images.ts";
 
 const require = createRequire(import.meta.url);
 const { Marp } = require("@marp-team/marp-core") as typeof import("@marp-team/marp-core");
@@ -61,8 +66,7 @@ test("keeps line breaks that carry meaning", () => {
 	equal(new Marp().themeSet.add(prepared).name, "spaced");
 });
 
-test("keeps only safe link targets in rendered math", async () => {
-	const { createMarpWithImageRewriter } = await import("./marp-images.ts");
+test("keeps only safe link targets in rendered math", () => {
 	const math = [
 		"$\\href{javascript:alert(1)}{x}$",
 		"$$\\href{JaVaScRiPt:alert(1)}{y}$$",
@@ -84,4 +88,125 @@ test("keeps only safe link targets in rendered math", async () => {
 			ok(targets.some((target) => target === "https://example.com/"));
 		}
 	}
+});
+
+const allowedMathAttributes = new Set([
+	"class",
+	"id",
+	"style",
+	"title",
+	"role",
+	"focusable",
+	"aria-hidden",
+	"is",
+	"jax",
+	"display",
+	"xmlns",
+	"viewbox",
+	"preserveaspectratio",
+	"width",
+	"height",
+	"x",
+	"y",
+	"x1",
+	"y1",
+	"x2",
+	"y2",
+	"d",
+	"points",
+	"transform",
+	"fill",
+	"stroke",
+	"stroke-width",
+	"pointer-events",
+	"encoding",
+	"mathvariant",
+	"mathcolor",
+	"stretchy",
+	"fence",
+	"separator",
+	"lspace",
+	"rspace",
+	"href",
+]);
+
+/** Every tag in `html`, with its attribute names, rejecting any tag that is not well formed. */
+function parseTags(html: string): { name: string; attributes: [string, string][] }[] {
+	return [...html.matchAll(/<\/?([A-Za-z][\w:-]*)([^>]*)>/g)].map(([tag, name, rest]) => {
+		const attributes = [...rest!.matchAll(/\s+([^\s"'<>/=]+)\s*=\s*"([^"]*)"/g)];
+		const leftover = rest!.replace(/\s+([^\s"'<>/=]+)\s*=\s*"([^"]*)"/g, "").trim();
+		ok(leftover === "" || leftover === "/", `malformed tag ${tag}`);
+		return { name: name!, attributes: attributes.map(([, key, value]) => [key!, value!]) };
+	});
+}
+
+function renderMath(engine: string, math: string): string {
+	const marp = createMarpWithImageRewriter((src) => src, { script: false });
+	const { html } = marp.render(`---\nmath: ${engine}\n---\n\n${math}`);
+	const start = html.indexOf(">", html.indexOf("<section")) + 1;
+	return html.slice(start, html.indexOf("</section>", start));
+}
+
+test("keeps math output to the markup MathJax and KaTeX emit", () => {
+	const injections = [
+		String.raw`$\href{https://x" onclick="alert(1)}{y}$`,
+		String.raw`$$\href{https://x" onmouseover="alert(1)}{y}$$`,
+		String.raw`$\href{https://x' onclick='alert(1)}{y}$`,
+		String.raw`$\href{https://x"onclick="alert(1)}{y}$`,
+		String.raw`$\href{https://x\" onclick=\"alert(1)}{y}$`,
+		String.raw`$\href{https://x&quot; onclick=&quot;alert(1)}{y}$`,
+		String.raw`$\href{https://x"><script>alert(1)</script>}{y}$`,
+		String.raw`$\href{https://x"><img src=x onerror=alert(1)>}{y}$`,
+		String.raw`$\href{https://x" style="x}{y}$`,
+		String.raw`$\href{https://x <b>}{y}$`,
+		String.raw`$\href{https://x}{\href{javascript:alert(1)}{z}}$`,
+		String.raw`$\url{https://x" onclick="alert(1)}$`,
+		String.raw`$\class{x" onclick="alert(1)}{y}$`,
+		String.raw`$\cssId{x" onclick="alert(1)}{y}$`,
+		String.raw`$\style{x" onclick="alert(1)}{y}$`,
+	];
+	for (const engine of ["mathjax", "katex"]) {
+		for (const math of injections) {
+			const html = renderMath(engine, math);
+			const label = `${engine}: ${math}`;
+			const tags = parseTags(html);
+			for (const { name, attributes } of tags) {
+				ok(!["script", "img", "iframe", "foreignobject"].includes(name.toLowerCase()), label);
+				for (const [key, value] of attributes) {
+					ok(!/^on/i.test(key), `${label}: ${key}`);
+					ok(
+						allowedMathAttributes.has(key.toLowerCase()) || /^data-[a-z-]+$/.test(key),
+						`${label}: ${key}`,
+					);
+					if (/href$/i.test(key)) {
+						equal(name, "a", label);
+						ok(/^https:\/\/x$/.test(value), `${label}: ${value}`);
+					}
+				}
+			}
+			ok(!/javascript:/i.test(html.replace(/<annotation[\s\S]*?<\/annotation>/g, "")), label);
+		}
+	}
+});
+
+test("still renders ordinary math links", () => {
+	const math = String.raw`$\href{https://example.com/a?b=1}{ok} + \frac{1}{2}$`;
+	const mathjax = renderMath("mathjax", math);
+	ok(mathjax.includes('<a href="https://example.com/a?b=1">'), mathjax);
+	ok(mathjax.includes("<mjx-container"));
+	ok(!mathjax.includes("marp-math-rejected"));
+	const katex = renderMath("katex", math);
+	ok(katex.includes('class="katex"'));
+	ok(!katex.includes("marp-math-rejected"));
+});
+
+test("replaces math with unexpected markup by its escaped source", () => {
+	const html = renderMath("mathjax", String.raw`$\href{https://x"><script>alert(1)</script>}{y}$`);
+	ok(html.includes('<code class="marp-math-rejected">'), html);
+	ok(!/<script/i.test(html));
+	equal(sanitizeMathMarkup('<a href="https://x" onclick="alert(1)">y</a>'), null);
+	equal(sanitizeMathMarkup("<g><!-- x --></g>"), null);
+	equal(sanitizeMathMarkup("<g class='x'></g>"), null);
+	equal(sanitizeMathMarkup('<a href="javascript:x">y</a>'), "<a>y</a>");
+	equal(sanitizeMathMarkup('<a href="https://x/">y</a>'), '<a href="https://x/">y</a>');
 });
