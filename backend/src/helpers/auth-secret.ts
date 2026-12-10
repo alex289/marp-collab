@@ -1,5 +1,13 @@
 const MIN_AUTH_SECRET_LENGTH = 32;
-const PLACEHOLDER_SECRETS = new Set(["your-secret-key", "changeme", "change-me", "secret"]);
+/** The value in `backend/.env.example`, so a fresh development checkout works without setup. */
+export const DEV_AUTH_SECRET = "dev-only-auth-secret-do-not-use-in-production";
+const PLACEHOLDER_SECRETS = new Set([
+	"your-secret-key",
+	"changeme",
+	"change-me",
+	"secret",
+	DEV_AUTH_SECRET,
+]);
 
 /**
  * AUTH_SECRET signs session cookies, asset tokens and the key for stored Git credentials.
