@@ -10,9 +10,14 @@ describe("restoring a repository snapshot", () => {
 	let tempDir: string;
 	let source: string;
 	let count = 0;
+	// Ignores the machine's Git config and turns off housekeeping, which on some hosts repacks
+	// after a fetch and would make every test look like a repack happened.
+	const gitConfig = ["user.name=T", "user.email=t@e", "maintenance.auto=false", "gc.auto=0"];
+	const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 	const run = (dir: string, ...args: string[]) =>
-		execFileSync("git", ["-C", dir, "-c", "user.name=T", "-c", "user.email=t@e", ...args], {
+		execFileSync("git", ["-C", dir, ...gitConfig.flatMap((c) => ["-c", c]), ...args], {
 			encoding: "utf8",
+			env: gitEnv,
 		}).trim();
 
 	before(async () => {
@@ -70,7 +75,13 @@ describe("restoring a repository snapshot", () => {
 		const packsBefore = await packs(dir);
 		const refsBefore = refs(dir);
 		await fetchNewCommit(dir);
-		notDeepEqual(await packs(dir), packsBefore);
+		const packsAfter = await packs(dir);
+		notDeepEqual(packsAfter, packsBefore);
+		deepEqual(
+			packsAfter.filter((name) => packsBefore.includes(name)),
+			packsBefore,
+			"the fetch must not repack the snapshot's packs",
+		);
 
 		deepEqual(await restoreRepository(dir, snapshot), { repacked: false });
 		deepEqual(await packs(dir), packsBefore);
