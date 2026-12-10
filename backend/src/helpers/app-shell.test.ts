@@ -69,17 +69,11 @@ describe("serveAppShell", () => {
 
 		const nonce = /nonce="([^"]+)"/.exec(firstBody)?.[1];
 		assert.ok(nonce);
-		assert.doesNotMatch(firstBody, new RegExp(CSP_NONCE_PLACEHOLDER));
+		assert.ok(!firstBody.includes(CSP_NONCE_PLACEHOLDER));
 		assert.equal(firstBody.split(`nonce="${nonce}"`).length, 3);
-		assert.match(
-			first.headers.get("Content-Security-Policy") ?? "",
-			new RegExp(`'nonce-${nonce.replace(/[+/]/g, "\\$&")}'`),
-		);
+		assert.ok((first.headers.get("Content-Security-Policy") ?? "").includes(`'nonce-${nonce}'`));
 		assert.equal(first.headers.get("Cache-Control"), "no-store");
 		assert.match(first.headers.get("Content-Type") ?? "", /^text\/html/);
-		assert.doesNotMatch(
-			await second.text(),
-			new RegExp(`nonce="${nonce.replace(/[+/]/g, "\\$&")}"`),
-		);
+		assert.ok(!(await second.text()).includes(`nonce="${nonce}"`));
 	});
 });
