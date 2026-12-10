@@ -471,7 +471,7 @@ describe("project Git sync", () => {
 			await writeFile(marker, '{"comm');
 			await writeFile(join(dir, "after-cut.md"), "After\n");
 			await gitSync.pushProjectToGit({ projectId, author });
-			await rejects(stat(marker), { code: "ENOENT" });
+			await rejects(readFile(marker), { code: "ENOENT" });
 			equal(run(remote, "show", "slides:after-cut.md"), "After");
 
 			// The commit survived, so the rollback finishes without the snapshot.
@@ -480,7 +480,7 @@ describe("project Git sync", () => {
 			await rm(join(repository, "after-cut.md"));
 			await rm(join(repository, ".git", "index"));
 			await gitSync.pullProjectFromGit({ projectId, author });
-			await rejects(stat(marker), { code: "ENOENT" });
+			await rejects(readFile(marker), { code: "ENOENT" });
 			await rejects(stat(`${marker}.tmp`), { code: "ENOENT" });
 			equal(await head(), commit);
 			await stat(join(repository, "after-cut.md"));
