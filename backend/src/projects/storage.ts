@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { createReadStream, type Stats } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { ZipArchive } from "archiver";
 import { getFileType, MARKDOWN_EXTENSIONS } from "../helpers/file-allowlist.ts";
@@ -252,10 +252,11 @@ export async function documentFileExists(documentName: string): Promise<boolean>
 /**
  * Concurrent saves of the same document must never interleave into a corrupt file, which for
  * `.yjs` state would make the document impossible to open. The hidden temp file stays out of
- * listings, Git sync and exports.
+ * listings, Git sync and exports. Its name does not include the target's, so file names near the
+ * file system's length limit still save.
  */
 async function writeFileAtomically(filePath: string, data: string | Uint8Array): Promise<void> {
-	const tempPath = join(dirname(filePath), `.${basename(filePath)}.${randomUUID()}.tmp`);
+	const tempPath = join(dirname(filePath), `.${randomUUID()}.tmp`);
 	try {
 		await writeFile(tempPath, data);
 		await rename(tempPath, filePath);
