@@ -16,7 +16,13 @@ import {
 	withProjectOwnerStorage,
 } from "./storage-quota.ts";
 import { ProjectGitProcessError, runGitTask } from "./git-process.ts";
-import { configureBranchTracking, PROJECT_GIT_REMOTE, type GitAuthor } from "./git-repository.ts";
+import {
+	configureBranchTracking,
+	PROJECT_GIT_REMOTE,
+	snapshotRepository,
+	type GitAuthor,
+	type RepositorySnapshot,
+} from "./git-repository.ts";
 import {
 	ProjectGitRejectedError,
 	ProjectGitRemoteError,
@@ -49,8 +55,17 @@ export {
 };
 
 const CREDENTIALS_FILE = "marp-collab-credentials";
-/** Holds the commit to reset to while a rollback has not finished. */
+/** Holds the commit and repository state to restore while a rollback has not finished. */
 const RESET_FILE = "marp-collab-reset";
+
+type Rollback = { commit: string; snapshot?: RepositorySnapshot };
+
+function parseRollback(saved: string): Rollback {
+	// Earlier versions saved only the commit.
+	return saved.trimStart().startsWith("{")
+		? (JSON.parse(saved) as Rollback)
+		: { commit: saved.trim() };
+}
 
 type StoredCredentials = {
 	username?: string;
@@ -253,9 +268,9 @@ async function saveProjectGitConfig({
 /** Finish a pending rollback before committing an incomplete working tree. */
 async function finishRollback(dir: string, branch: string): Promise<void> {
 	const marker = join(dir, ".git", RESET_FILE);
-	const commit = await readFile(marker, "utf8").catch(() => null);
-	if (commit) {
-		await runGitTask({ type: "reset", repository: dir, branch, commit: commit.trim() });
+	const saved = await readFile(marker, "utf8").catch(() => null);
+	if (saved) {
+		await runGitTask({ type: "reset", repository: dir, branch, ...parseRollback(saved) });
 		await rm(marker);
 	}
 }
@@ -284,9 +299,11 @@ export async function pullProjectFromGit({
 		message,
 	});
 	// Until the project files are updated, committing them would revert the pull.
-	// Persist the rollback target so the next sync can recover after a restart.
+	// Persist the rollback target so the next sync can recover after a restart. Rolling back
+	// also removes what the pull fetched, which no quota counts.
 	const marker = join(dir, ".git", RESET_FILE);
-	await writeFile(marker, commit);
+	const rollback: Rollback = { commit, snapshot: await snapshotRepository(dir) };
+	await writeFile(marker, JSON.stringify(rollback));
 	const rollBack = async () => {
 		try {
 			await finishRollback(dir, branch);

@@ -1,7 +1,7 @@
 import { after, before, describe, test, mock } from "node:test";
 import { deepEqual, doesNotMatch, equal, rejects } from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -497,6 +497,62 @@ describe("project Git sync", () => {
 			await rm(join(dir, "agenda.md"), { recursive: true });
 			equal((await gitSync.pullProjectFromGit({ projectId, author })).pulled, true);
 			equal(await readFile(join(dir, "agenda.md"), "utf8"), "Agenda\n");
+		});
+
+		test("removes what a refused pull fetched", async (t) => {
+			const projectId = "slides-refused-fetch";
+			const { dir, repository } = await pulledProject(t, projectId);
+			// Keep what is fetched as a pack, as a fetch from a real remote does.
+			t.mock.method(git, "fetch", ({ dir }: { dir: string }) => {
+				run(
+					dir,
+					"-c",
+					"fetch.unpackLimit=1",
+					"fetch",
+					remote,
+					"+slides:refs/remotes/origin/slides",
+				);
+				return Promise.resolve();
+			});
+			const packDir = join(repository, ".git", "objects", "pack");
+			const packs = async () =>
+				(await readdir(packDir).catch(() => [])).sort((a, b) => a.localeCompare(b));
+			const refs = () => run(repository, "for-each-ref", "--format=%(refname) %(objectname)");
+			const packsBefore = await packs();
+			const refsBefore = refs();
+
+			const blob = execFileSync("git", ["-C", remote, "hash-object", "-w", "--stdin"], {
+				input: "Refused\n",
+				encoding: "utf8",
+			}).trim();
+			const tree = execFileSync("git", ["-C", remote, "mktree"], {
+				input: `${run(remote, "ls-tree", "slides")}\n100644 blob ${blob}\trefused.md\n`,
+				encoding: "utf8",
+			}).trim();
+			const previous = run(remote, "rev-parse", "slides");
+			const commit = ["-c", "user.name=T", "-c", "user.email=t@e", "commit-tree", tree];
+			run(
+				remote,
+				"update-ref",
+				"refs/heads/slides",
+				run(remote, ...commit, "-p", previous, "-m", "Refused"),
+			);
+			// Something in the way makes applying the pull fail after the fetch, as the quota would.
+			await mkdir(join(dir, "refused.md"));
+			await writeFile(join(dir, "refused.md", "code.ts"), "unsupported");
+			try {
+				await rejects(gitSync.pullProjectFromGit({ projectId, author }));
+				deepEqual(await packs(), packsBefore);
+				equal(refs(), refsBefore);
+				// Everything the refs need is still there. The reflog is the test's own Git fetch's.
+				run(repository, "fsck", "--connectivity-only", "--no-reflogs");
+
+				await rm(join(dir, "refused.md"), { recursive: true });
+				equal((await gitSync.pullProjectFromGit({ projectId, author })).pulled, true);
+				equal(await readFile(join(dir, "refused.md"), "utf8"), "Refused\n");
+			} finally {
+				run(remote, "update-ref", "refs/heads/slides", previous);
+			}
 		});
 	});
 });

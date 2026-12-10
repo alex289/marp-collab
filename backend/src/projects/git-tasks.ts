@@ -17,7 +17,10 @@ import {
 	configureBranchTracking,
 	PROJECT_GIT_REMOTE,
 	remoteBranchRef,
+	restoreRepository,
+	snapshotRepository,
 	type GitAuthor,
+	type RepositorySnapshot,
 } from "./git-repository.ts";
 
 /*
@@ -69,7 +72,7 @@ export type GitTask =
 			author: GitAuthor;
 			resolutions?: Record<string, ProjectGitResolution>;
 	  } & Remote)
-	| ({ type: "reset"; commit: string } & Repository)
+	| ({ type: "reset"; commit: string; snapshot?: RepositorySnapshot } & Repository)
 	| ({ type: "push" } & ProjectFiles & Remote);
 
 type GitTaskResults = {
@@ -281,7 +284,12 @@ async function verifyRemote(remoteUrl: string, credentials: GitCredentials): Pro
 	return undefined;
 }
 
-async function resetBranch({ repository: dir, branch, commit }: Repository & { commit: string }) {
+async function resetBranch({
+	repository: dir,
+	branch,
+	commit,
+	snapshot,
+}: Repository & { commit: string; snapshot?: RepositorySnapshot }) {
 	const ref = branchRef(branch);
 	await git.writeRef({ fs, dir, ref, value: commit, force: true });
 	// A stopped checkout leaves files the index does not know about, which the next sync would
@@ -293,13 +301,16 @@ async function resetBranch({ repository: dir, branch, commit }: Repository & { c
 	}
 	await rm(join(dir, ".git", "index"), { force: true });
 	await git.checkout({ fs, dir, ref, force: true });
+	if (snapshot) {
+		await restoreRepository(dir, snapshot);
+	}
 	return undefined;
 }
 
 /**
  * A fetch stores the received pack before its tree can be checked, and nothing collects garbage
- * later. When the fetch or the check fails, remove the new packs and restore the remote-tracking
- * ref, so that repeatedly pulling an oversized branch cannot fill the disk.
+ * later. When the fetch or the check fails, undo the fetch, so that repeatedly pulling an
+ * oversized branch cannot fill the disk.
  */
 async function fetchWithinLimits(
 	dir: string,
@@ -307,24 +318,12 @@ async function fetchWithinLimits(
 	sizes: BlobSizes,
 	fetch: () => Promise<unknown>,
 ): Promise<void> {
-	const packDir = join(dir, ".git", "objects", "pack");
-	const packsBefore = new Set(await readdir(packDir).catch(() => [] as string[]));
-	const remoteBefore = await git.resolveRef({ fs, dir, ref: remoteRef }).catch(() => undefined);
+	const snapshot = await snapshotRepository(dir);
 	try {
 		await fetch();
 		await assertTreeWithinLimits(dir, remoteRef, sizes);
 	} catch (error) {
-		const packsAfter = await readdir(packDir).catch(() => [] as string[]);
-		await Promise.all(
-			packsAfter
-				.filter((name) => !packsBefore.has(name))
-				.map((name) => rm(join(packDir, name), { force: true })),
-		);
-		if (remoteBefore) {
-			await git.writeRef({ fs, dir, ref: remoteRef, value: remoteBefore, force: true });
-		} else {
-			await git.deleteRef({ fs, dir, ref: remoteRef }).catch(() => undefined);
-		}
+		await restoreRepository(dir, snapshot);
 		throw error;
 	}
 }
