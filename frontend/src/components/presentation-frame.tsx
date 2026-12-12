@@ -424,8 +424,9 @@ const staticSrcDoc = `<!doctype html>
           var slide = slides[active];
           if (slide) {
             var rect = slide.getBoundingClientRect();
-            zoomOriginX = ((e.clientX - rect.left) / rect.width) * 100;
-            zoomOriginY = ((e.clientY - rect.top) / rect.height) * 100;
+            // Synced windows clamp origins to the slide, so zoom the same way here.
+            zoomOriginX = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+            zoomOriginY = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
           }
 
           var delta = -e.deltaY * 0.005;

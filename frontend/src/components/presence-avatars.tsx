@@ -9,6 +9,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getInitials } from "@/lib/utils";
 import { useAwarenessSnapshot } from "@/hooks/use-awareness-snapshot";
+import { parsePresenceParticipant } from "@/features/project-files/project-file-presence";
 
 type Participant = {
 	id: string;
@@ -24,18 +25,11 @@ function selectParticipants(states: Map<number, Record<string, unknown>>): Parti
 	const byId = new Map<string, Participant>();
 
 	for (const state of states.values()) {
-		const user = state.user as Partial<Participant> | undefined;
-		if (!user) {
-			continue;
+		// Presence comes from other clients; a non-string name would crash rendering for everyone.
+		const participant = parsePresenceParticipant(state.user);
+		if (participant) {
+			byId.set(participant.id, participant);
 		}
-
-		const id = user.id ?? crypto.randomUUID();
-		byId.set(id, {
-			id,
-			name: user.name ?? "Unknown",
-			color: user.color ?? "#0ea5e9",
-			image: user.image ?? null,
-		});
 	}
 
 	return Array.from(byId.values());

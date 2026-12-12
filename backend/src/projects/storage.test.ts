@@ -87,6 +87,18 @@ describe("project storage", () => {
 			ok(result instanceof Uint8Array);
 			deepEqual(Array.from(result!), [0, 1, 2, 255]);
 		});
+
+		test("saves text and state for names close to the file system's length limit", async () => {
+			const documentName = `project/proj-long-name/${"a".repeat(247)}.md`;
+			await files.saveDocumentContent(documentName, "long");
+			await files.saveDocumentBinary(documentName, new Uint8Array([9]));
+			equal(await files.getDocumentContent(documentName), "long");
+			deepEqual(Array.from((await files.getDocumentBinary(documentName))!), [9]);
+			deepEqual(
+				(await files.getDeckFiles("proj-long-name")).map((file) => file.id),
+				[`${"a".repeat(247)}.md`],
+			);
+		});
 	});
 
 	describe("getDeckFiles", () => {

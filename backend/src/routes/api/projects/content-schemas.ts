@@ -1,5 +1,10 @@
 import z from "zod";
 
+/** `images/` or `a//b.md` name the same place as `images` and `a/b.md`; storage rejects the former. */
+function collapseSlashes(path: string): string {
+	return path.split("/").filter(Boolean).join("/");
+}
+
 export const createFileSchema = z.object({
 	name: z
 		.string()
@@ -11,7 +16,8 @@ export const createFileSchema = z.object({
 			"File name must end in .md, .markdown, or .css and contain only letters, numbers, spaces, hyphens, underscores, dots, or slashes",
 		)
 		.refine((name) => !name.split("/").includes(".."), "Path traversal not allowed")
-		.refine((name) => !name.startsWith("/"), "Absolute paths not allowed"),
+		.refine((name) => !name.startsWith("/"), "Absolute paths not allowed")
+		.transform(collapseSlashes),
 });
 
 export const createFolderSchema = z.object({
@@ -25,7 +31,8 @@ export const createFolderSchema = z.object({
 			"Folder name must contain only letters, numbers, spaces, hyphens, underscores, dots, or slashes",
 		)
 		.refine((name) => !name.split("/").includes(".."), "Path traversal not allowed")
-		.refine((name) => !name.startsWith("/"), "Absolute paths not allowed"),
+		.refine((name) => !name.startsWith("/"), "Absolute paths not allowed")
+		.transform(collapseSlashes),
 });
 
 export const renameEntrySchema = z.object({
@@ -51,12 +58,14 @@ export const uploadDestinationSchema = z
 		"Upload destination must contain only letters, numbers, spaces, hyphens, underscores, dots, or slashes",
 	)
 	.refine((destination) => !destination.split("/").includes(".."), "Path traversal not allowed")
-	.refine((destination) => !destination.startsWith("/"), "Absolute paths not allowed");
+	.refine((destination) => !destination.startsWith("/"), "Absolute paths not allowed")
+	.transform(collapseSlashes);
 
 export const moveFileSchema = z.object({
 	destination: z
 		.string()
 		.max(255)
 		.refine((d) => !d.split("/").includes(".."), "Path traversal not allowed")
-		.refine((d) => !d.startsWith("/"), "Absolute paths not allowed"),
+		.refine((d) => !d.startsWith("/"), "Absolute paths not allowed")
+		.transform(collapseSlashes),
 });
