@@ -1,9 +1,8 @@
 import { TOO_MANY_OPEN_DOCUMENTS_REASON } from "../../../shared/collaboration.ts";
 
 /**
- * Documents one user may have open at once over all connections. Each document is capped on its
- * own, so this bounds the memory one user can claim. An editor tab opens two: its file and the
- * project's presence document.
+ * Bounds the memory one user can claim over all connections. An editor tab opens two documents:
+ * its file and the project's presence document.
  */
 export const MAX_OPEN_DOCUMENTS_PER_USER = 20;
 /** An open that authenticated but never connected (its document failed to load) stops counting. */
@@ -27,10 +26,8 @@ export class TooManyOpenDocumentsError extends Error {
 }
 
 /**
- * Throws if opening the document would take the user past MAX_OPEN_DOCUMENTS_PER_USER distinct
- * documents, counting the documents they are connected to and opens still connecting. Otherwise
- * counts this open until `finishDocumentOpen`. Call it synchronously as the last step of
- * authentication, so concurrent opens can't all pass the same check.
+ * Throws past MAX_OPEN_DOCUMENTS_PER_USER; otherwise counts this open until `finishDocumentOpen`.
+ * Call it synchronously as the last step of authentication, so concurrent opens can't all pass.
  */
 export function reserveDocumentOpen(
 	documents: Iterable<OpenDocument>,

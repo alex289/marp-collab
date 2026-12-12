@@ -22,11 +22,11 @@ const HAS_PARENT_SUB = 0b0010_0000;
 const HAS_RIGHT_ORIGIN = 0b0100_0000;
 const HAS_ORIGIN = 0b1000_0000;
 
-/** Past the editable file cap, only edits inserting this much or less are accepted (like deleting). */
+/** Past the editable file cap, only inserts up to this size are accepted. */
 const SMALL_INSERT_CHARACTERS = 64 * 1024;
 /**
- * Items stay in memory (and in the saved state) even when deleted; each costs ~100+ bytes. Past
- * this, only deletions are accepted, and nothing past twice this.
+ * Deleted items stay in memory and in the saved state. Past this, only deletions are accepted,
+ * and nothing past twice this.
  */
 export const MAX_DOCUMENT_STRUCTS = 500_000;
 
@@ -37,7 +37,7 @@ type Growth = {
 };
 
 export type UpdateSummary = Growth & {
-	/** The update only deletes; any items it adds come from splitting existing ones. */
+	/** Any `structs` come only from splitting existing items. */
 	onlyDeletes: boolean;
 };
 
@@ -94,10 +94,7 @@ function countDeleteSplits(
 	return splits;
 }
 
-/**
- * An honest client gets here after the server lost some of its updates (a restart before saving,
- * a connection that died with messages in flight) and it sends an edit before the handshake.
- */
+/** An honest client hits this when the server lost some of its updates, so it resyncs. */
 export function missingChanges(): RejectedUpdateError {
 	return new RejectedUpdateError("Update depends on missing changes", { resync: true });
 }
@@ -106,14 +103,12 @@ function tooMuchHistory(): RejectedUpdateError {
 	return new RejectedUpdateError("Document has too much edit history");
 }
 
-/** A struct of an update: its clock range, and the client and clock pairs it is placed next to. */
+/** `dependencies` holds flat client, clock pairs of the items it is placed next to. */
 type UpdateStruct = { clock: number; end: number; dependencies: number[] };
 
 /**
- * Integrates the update's structs in an order Yjs could (like its `integrateStructs`), without
- * touching the document, and returns the end clock each client reaches. Throws if any struct can
- * never be integrated: one after a gap, or one placed next to an item that is neither in the
- * document nor reachable in this update (missing, later in its own client, or in a cycle).
+ * Integrates the structs in an order Yjs could, without touching the document, and returns each
+ * client's end clock. Throws if a struct could never be integrated.
  */
 function simulateIntegration(
 	store: Y.Doc["store"],
@@ -123,8 +118,7 @@ function simulateIntegration(
 	const endOf = (client: number) => ends.get(client) ?? Y.getState(store, client);
 	const nextIndex = new Map<number, number>();
 	for (const start of structsByClient.keys()) {
-		// Each frame integrates a client's structs in clock order until it passes `target`. A client
-		// appears at most once: needing more of a client that already waits on a dependency is a cycle.
+		// A client is on the stack at most once: needing one that already waits is a cycle.
 		const stack: Array<{ client: number; target: number }> = [{ client: start, target: Infinity }];
 		const waiting = new Set([start]);
 		while (stack.length > 0) {
@@ -168,13 +162,8 @@ function simulateIntegration(
 }
 
 /**
- * Walks a V1 update against the document without integrating it, and throws if it holds anything
- * a well-behaved editor never sends:
- * - Content other than plain strings in the `content` text (other root types, nested types,
- *   embeds, formatting, JSON or binary content). None of it counts toward the text length.
- * - Structs or deletes Yjs could not apply yet because something they depend on is missing, or
- *   could never apply because their dependencies form a cycle. Yjs queues those, uncounted, in
- *   memory and in the saved state. The client is asked to resync instead.
+ * Summarizes a V1 update without applying it. Throws for anything but plain strings in the
+ * `content` text, and asks the client to resync if Yjs would have to queue part of it.
  */
 export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummary {
 	const { store } = document;
@@ -244,9 +233,7 @@ export function inspectUpdate(document: Y.Doc, update: Uint8Array): UpdateSummar
 	}
 	const ends = simulateIntegration(store, structsByClient);
 
-	// Yjs writes each client's delete ranges once, sorted, merged and non-empty. Applying a range
-	// walks every item it covers, so overlapping or repeated ranges could make one small update
-	// walk the same items over and over.
+	// Yjs writes each client's delete ranges once, sorted, merged and non-empty; refuse anything else.
 	const deleteClients = decoding.readVarUint(decoder.restDecoder);
 	const deleteClientsSeen = new Set<number>();
 	for (let clientIndex = 0; clientIndex < deleteClients; clientIndex++) {
@@ -285,9 +272,8 @@ function countStructs(document: Y.Doc): number {
 }
 
 /**
- * Discards structs and deletes Yjs queued because something they depend on is missing, and returns
- * whether there were any. `inspectUpdate` refuses such updates, so this is a safety net: a queue
- * that never drains would be saved with the document and block edits for everyone.
+ * Discards what Yjs queued for missing dependencies and returns whether there was any. A safety
+ * net behind `inspectUpdate`: a queue that never drains would be saved and block all edits.
  */
 export function dropPendingUpdates(document: Y.Doc): boolean {
 	const { store } = document;
@@ -300,25 +286,20 @@ export function dropPendingUpdates(document: Y.Doc): boolean {
 }
 
 /**
- * Growth admitted by `reserveUpdate` but not applied yet. Updates from different connections are
- * checked while others wait to be applied; without this, each would pass against the same state.
+ * Growth admitted but not applied yet, so updates checked while others wait to be applied don't
+ * all pass against the same state.
  */
 const reserved = new WeakMap<Y.Doc, Growth>();
 const reservations = new WeakMap<Uint8Array, { document: Y.Doc; summary: Growth }>();
 
 /**
- * Throws if applying an update would grow the document past its limits, and otherwise reserves
- * that growth until `releaseUpdate` is called with the same message after it was applied. The
- * WebSocket frame limit bounds a single message, not how far a document grows. Editable files are
- * capped at MAX_EDITABLE_FILE_BYTES; past that, only small inserts are accepted, and nothing past
- * twice the cap. Past MAX_DOCUMENT_STRUCTS items, only deletions are accepted, and nothing past
- * twice that. Call it synchronously right before the update is applied.
+ * Throws if the update would grow the document past its limits; otherwise reserves the growth until
+ * `releaseUpdate(message)`. Call it synchronously right before the update is applied.
  */
 export function reserveUpdate(document: Y.Doc, message: Uint8Array, summary: UpdateSummary): void {
 	const pending = reserved.get(document) ?? { structs: 0, insertedCharacters: 0 };
-	// Updates that add nothing (the client's half of the handshake, already applied deletes) always
-	// pass, so a document that is already over a limit still opens. Deletions pass the text cap, so
-	// text can always be removed.
+	// Updates that add nothing (like the handshake) always pass, so a document over a limit still
+	// opens. Deletions pass the text cap, so text can always be removed.
 	const length =
 		document.getText(DOCUMENT_CONTENT_KEY).length +
 		pending.insertedCharacters +
@@ -330,8 +311,7 @@ export function reserveUpdate(document: Y.Doc, message: Uint8Array, summary: Upd
 	) {
 		throw new RejectedUpdateError("Document is too large");
 	}
-	// Deleting splits at most two items per range, so it may pass the item cap: it would otherwise
-	// leave a document at the cap unable to change at all.
+	// Deletions may pass the item cap, or a document at the cap could never change again.
 	const maxStructs = summary.onlyDeletes ? 2 * MAX_DOCUMENT_STRUCTS : MAX_DOCUMENT_STRUCTS;
 	if (
 		summary.structs > 0 &&

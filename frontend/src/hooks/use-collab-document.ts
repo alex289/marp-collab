@@ -181,8 +181,7 @@ export const useCollabDocument = (
 			onAuthenticated: ({ scope }) => {
 				gitSyncing = false;
 				clearTimeout(retryTimer);
-				// Stay read-only until synced. An edit sent before the handshake can depend on changes
-				// the server lost, and the server would refuse it.
+				// Stay read-only until synced: an earlier edit can depend on changes the server lost.
 				writable = scope !== "readonly";
 			},
 		});

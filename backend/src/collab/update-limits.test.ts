@@ -153,7 +153,7 @@ describe("collaborative update limits", () => {
 			text.delete(0, 1);
 		});
 		const target = new Y.Doc();
-		// The insert and the delete both depend on the first update. The client resyncs, keeping its edits.
+		// The insert and the delete both depend on the first update.
 		throws(() => inspectUpdate(target, updates[1]!), isResync);
 		throws(() => inspectUpdate(target, updates[2]!), isResync);
 		Y.applyUpdate(target, updates[0]!);
@@ -225,7 +225,6 @@ describe("collaborative update limits", () => {
 			const text = peer.getText(DOCUMENT_CONTENT_KEY);
 			text.insert(index * 3, `[${index}]`);
 			text.delete(text.length - 2, 1);
-			// Each peer builds on the edits of the ones before it.
 			if (index + 1 < peers.length) {
 				Y.applyUpdate(peers[index + 1]!, Y.encodeStateAsUpdate(peer));
 			}
@@ -273,7 +272,6 @@ describe("collaborative update limits", () => {
 	test("lets deletions through when the document is over a limit", () => {
 		const document = new Y.Doc();
 		document.getText(DOCUMENT_CONTENT_KEY).insert(0, "x".repeat(2 * MAX_EDITABLE_FILE_BYTES + 1));
-		// Deleting text from a document over the text cap.
 		reserveUpdate(document, new Uint8Array(1), {
 			structs: 2,
 			insertedCharacters: 0,

@@ -129,8 +129,7 @@ export const collabServer = new Hocuspocus({
 		releaseUpdate(message);
 		if (dropPendingUpdates(document)) {
 			logger.warn({ documentName }, "collab dropped changes that could not be applied");
-			// The client resyncs, as when `inspectUpdate` refuses an update. 4205 is Hocuspocus's
-			// ResetConnection, which it uses for errors thrown from beforeHandleMessage.
+			// 4205 is Hocuspocus's ResetConnection; the missing-changes reason makes the client resync.
 			connection.close({ code: 4205, reason: missingChanges().reason });
 		}
 	},
