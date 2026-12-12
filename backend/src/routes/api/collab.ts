@@ -1,5 +1,9 @@
 import { upgradeWebSocket } from "@hono/node-server";
-import { collabServer } from "../../collab/hocuspocus.ts";
+import {
+	CollabAccessDenials,
+	collabServer,
+	type CollabConnectionContext,
+} from "../../collab/hocuspocus.ts";
 import {
 	attachCollabHeartbeat,
 	isHocuspocusPongMessage,
@@ -11,31 +15,49 @@ import { logger } from "../../helpers/logger.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
+export const POLICY_VIOLATION_CLOSE_CODE = 1008;
+
+export function binaryFrameData(data: unknown): Uint8Array | null {
+	if (data instanceof ArrayBuffer) {
+		return new Uint8Array(data);
+	}
+	if (data instanceof Uint8Array) {
+		return data;
+	}
+	return null;
+}
+
 app.get(
 	"",
 	upgradeWebSocket(
 		(c) => {
 			let clientConnection: ReturnType<typeof collabServer.handleConnection> | undefined;
 			let heartbeat: CollabHeartbeat | undefined;
+			let closing = false;
 			return {
 				onOpen(_evt, ws) {
 					if (!ws.raw) {
 						throw new Error("WebSocket upgrade failed, raw WebSocket not available");
 					}
 					ws.binaryType = "arraybuffer";
-					clientConnection = collabServer.handleConnection(ws.raw, c.req.raw, {});
+					const context: CollabConnectionContext = {
+						accessDenials: new CollabAccessDenials(() => {
+							closing = true;
+							ws.close(POLICY_VIOLATION_CLOSE_CODE, "Too many denied documents");
+						}),
+					};
+					clientConnection = collabServer.handleConnection(ws.raw, c.req.raw, context);
 					heartbeat = attachCollabHeartbeat(ws.raw, clientConnection);
 				},
-				onMessage(evt) {
-					let uint8ArrayData: Uint8Array;
-					if (typeof evt.data === "string") {
-						uint8ArrayData = new TextEncoder().encode(evt.data);
-					} else if (evt.data instanceof ArrayBuffer) {
-						uint8ArrayData = new Uint8Array(evt.data);
-					} else if (evt.data instanceof Uint8Array) {
-						uint8ArrayData = evt.data;
-					} else {
-						throw new Error(`Unsupported WebSocket message data type: ${typeof evt.data}`);
+				onMessage(evt, ws) {
+					if (closing) {
+						return;
+					}
+					const uint8ArrayData = binaryFrameData(evt.data);
+					if (!uint8ArrayData) {
+						closing = true;
+						ws.close(POLICY_VIOLATION_CLOSE_CODE, "Binary messages only");
+						return;
 					}
 					if (isHocuspocusPongMessage(uint8ArrayData)) {
 						heartbeat?.recordPong();
