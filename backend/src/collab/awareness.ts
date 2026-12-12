@@ -183,8 +183,8 @@ export function sanitizeAwarenessUpdate(
 		removedClients,
 	}: Pick<
 		beforeHandleAwarenessPayload<CollabContext>,
-		"connection" | "context" | "documentName" | "socketId" | "states" | "removedClients"
-	> & { document: Y.Doc },
+		"context" | "documentName" | "socketId" | "states" | "removedClients"
+	> & { connection?: unknown; document: Y.Doc },
 	now = Date.now(),
 ) {
 	// Server-internal updates have no connection and are trusted.

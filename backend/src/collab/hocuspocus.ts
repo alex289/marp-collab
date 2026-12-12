@@ -67,10 +67,15 @@ export class CollabAccessDenials {
 	}
 }
 
-export type CollabConnectionContext = {
-	userId?: string;
+export type CollabConnectionContext = Partial<CollabContext> & {
 	accessDenials?: CollabAccessDenials;
 };
+
+function isAuthenticated(
+	context: CollabConnectionContext,
+): context is CollabConnectionContext & CollabContext {
+	return context.userId !== undefined;
+}
 
 export function handleAuthenticationFailure(
 	error: unknown,
@@ -171,7 +176,14 @@ export const collabServer = new Hocuspocus({
 	},
 	// oxlint-disable-next-line require-await
 	async beforeHandleAwareness(payload) {
-		sanitizeAwarenessUpdate(payload);
+		const { context } = payload;
+		// Hocuspocus handles awareness only after onAuthenticate filled in the context.
+		if (context && !isAuthenticated(context)) {
+			payload.states.clear();
+			payload.removedClients.clear();
+			return;
+		}
+		sanitizeAwarenessUpdate({ ...payload, context });
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
