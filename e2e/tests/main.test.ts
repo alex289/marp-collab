@@ -181,8 +181,7 @@ async function getPreviewSlideMetrics(page: Page) {
 	};
 }
 
-// Slide frames inherit the app's Content-Security-Policy, so a blocked script there breaks
-// previews silently. Fail any test that triggers a violation in a page or its popups.
+// Slide frames inherit the app's CSP, so a blocked script there fails silently.
 const cspViolations: string[] = [];
 
 test.beforeEach(({ context }) => {

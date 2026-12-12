@@ -6,7 +6,6 @@ import type { Context } from "hono";
 /** Must match `html.cspNonce` in frontend/vite.config.ts. */
 export const CSP_NONCE_PLACEHOLDER = "__CSP_NONCE__";
 
-/** WebSocket origin for the collab connection, derived from the public app URL. */
 function webSocketOrigin(appUrl: string | undefined): string | undefined {
 	if (!appUrl) {
 		return undefined;
@@ -23,10 +22,8 @@ function webSocketOrigin(appUrl: string | undefined): string | undefined {
 }
 
 /**
- * Policy for the app shell. Slide previews are `srcdoc` iframes, which inherit this policy, so it
- * must also cover slide content: user Markdown and themes may load images, fonts and stylesheets
- * from anywhere. Scripts are the part worth restricting: only the bundle and nonce-tagged inline
- * scripts run, so injected markup cannot execute code even if it gets past sanitizing.
+ * Slide previews are `srcdoc` iframes that inherit this policy, so slide content may load images,
+ * fonts and styles from anywhere; only scripts are restricted.
  */
 export function buildContentSecurityPolicy(nonce: string, appUrl: string | undefined): string {
 	const connectSrc = ["'self'", webSocketOrigin(appUrl)].filter(Boolean).join(" ");
@@ -67,7 +64,6 @@ export function renderAppShell(template: string, nonce: string): string {
 	return template.replaceAll(CSP_NONCE_PLACEHOLDER, nonce);
 }
 
-/** Serves index.html with a fresh CSP nonce per response. */
 export function serveAppShell(root: string) {
 	return async (c: Context) => {
 		const nonce = createCspNonce();
