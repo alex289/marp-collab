@@ -16,7 +16,6 @@ const JSON_RAW_LINE_BREAKS = /[\u0085\u2028\u2029]/g;
 // oxlint-disable-next-line no-control-regex
 const UNSAFE_CONTROL_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
 
-/** Escapes line breaks so a value cannot continue on a new log line. */
 export function escapeLineBreaks(value: string): string {
 	return value.replace(LINE_BREAKS, (lineBreak) => LINE_BREAK_ESCAPES[lineBreak] ?? "");
 }
@@ -104,7 +103,7 @@ const prettyOptions: pretty.PrettyOptions = {
 	colorize: process.stdout.isTTY === true && pretty.isColorSupported,
 	ignore: "pid,hostname",
 	translateTime: false,
-	// Messages may contain user input; a line break must not be able to start a fake log line.
+	// Messages may contain user input, so they must stay on one line.
 	messageFormat: (log, messageKey) => {
 		const message = log[messageKey];
 		if (

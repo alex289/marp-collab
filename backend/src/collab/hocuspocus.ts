@@ -28,10 +28,7 @@ function isSyncingProjectDocument(documentName: string): boolean {
 	);
 }
 
-/**
- * A routine refusal (no session, no access, bad document name) rather than a server fault.
- * Its message stays empty: Hocuspocus prints every hook error that has a message, with its stack.
- */
+/** Message stays empty: Hocuspocus prints every hook error that has a message, with its stack. */
 class CollabAccessDenied extends Error {
 	readonly detail: string;
 
@@ -41,10 +38,8 @@ class CollabAccessDenied extends Error {
 	}
 }
 
-/** A connection is closed once this many documents were refused on it. */
 export const MAX_ACCESS_DENIALS_PER_CONNECTION = 20;
 
-/** Counts refused documents across all documents of one WebSocket connection. */
 export class CollabAccessDenials {
 	readonly #closeConnection: () => void;
 	readonly #limit: number;
@@ -67,7 +62,6 @@ export class CollabAccessDenials {
 }
 
 export type CollabConnectionContext = {
-	/** Set once a document on the connection is authenticated. */
 	userId?: string;
 	accessDenials?: CollabAccessDenials;
 };
@@ -88,7 +82,7 @@ export function handleAuthenticationFailure(
 		return;
 	}
 	if ((error as { reason?: unknown } | undefined)?.reason === GIT_SYNC_REJECTION_REASON) {
-		// Clients retry until the sync finishes, so this is neither logged loudly nor counted.
+		// Clients retry until the sync finishes, so this is not counted as a denial.
 		logger.debug({ documentName }, "collab document is syncing with Git");
 		return;
 	}
@@ -97,7 +91,7 @@ export function handleAuthenticationFailure(
 
 function gitSyncRejection(): Error {
 	// Hocuspocus forwards only `reason` to the client; the message alone becomes "permission-denied".
-	// Clients retry every second during a sync, so the message stays empty to keep Hocuspocus from printing it.
+	// Clients retry every second during a sync; an empty message keeps Hocuspocus from printing it.
 	return Object.assign(new Error(), { reason: GIT_SYNC_REJECTION_REASON });
 }
 
@@ -189,8 +183,7 @@ export const collabServer = new Hocuspocus({
 				throw error;
 			}
 			logger.error({ err: error, documentName }, "collab onLoadDocument failed");
-			// Hocuspocus prints hook errors that have a message with console.error, unescaped. File
-			// system errors include the document path, so only the escaped log line above may show it.
+			// Hocuspocus prints hook error messages unescaped, so only the log line above carries details.
 			throw new Error();
 		}
 	},

@@ -65,7 +65,6 @@ test("logs denied authentication quietly and counts it toward closing the connec
 			context: { accessDenials },
 		} as never);
 
-	// An empty message keeps Hocuspocus from printing the error with its stack.
 	await rejects(authenticate("project/one/deck.md"), (thrown: Error) => thrown.message === "");
 	equal(closed, 0);
 	await rejects(authenticate("project/two/deck.md"));

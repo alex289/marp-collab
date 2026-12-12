@@ -81,7 +81,6 @@ describe("logger", () => {
 
 		deepEqual(serializeError("not an error"), "not an error");
 
-		// `$&` in a replacement string would put the unescaped message back.
 		const dollar = serializeError(new Error("a$&\nb")) as { stack: string };
 		equal(dollar.stack.split("\n")[0], "Error: a$&\\nb");
 	});
@@ -141,7 +140,6 @@ describe("logger", () => {
 			/ERROR: x\\n\[2026-01-01T00:00:00\.000Z\] INFO: forged\\r\\nforged\\u2028forged\\u2029forged\n/,
 		);
 		match(output, /INFO: Uploaded x\\n/);
-		// Stack frames still print on their own indented lines.
 		match(output, /Error: x\\n\[2026[^\n]*\n\s+at /);
 	});
 });

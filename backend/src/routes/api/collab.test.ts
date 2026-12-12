@@ -25,7 +25,6 @@ function encodeVarString(value: string): number[] {
 	return [bytes.length, ...bytes];
 }
 
-/** A Hocuspocus authentication message for one document. */
 function authMessage(documentName: string): Uint8Array {
 	const tokenSubmessage = 0;
 	return new Uint8Array([

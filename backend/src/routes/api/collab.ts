@@ -15,10 +15,8 @@ import { logger } from "../../helpers/logger.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
-/** WebSocket close code for a message that violates the server's policy (RFC 6455). */
 export const POLICY_VIOLATION_CLOSE_CODE = 1008;
 
-/** Returns the bytes of a binary frame, or null for any other frame; the collab protocol is binary only. */
 export function binaryFrameData(data: unknown): Uint8Array | null {
 	if (data instanceof ArrayBuffer) {
 		return new Uint8Array(data);
