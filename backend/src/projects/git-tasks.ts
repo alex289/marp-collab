@@ -79,7 +79,6 @@ type GitTaskResults = {
 	verify: undefined;
 	commit: string;
 	pull: { commit: string; pulled: boolean; overlapping: string[] };
-	/** `repacked`: packs added since the snapshot were kept; see restoreRepository. */
 	reset: { repacked: boolean };
 	push: { commit: string; committed: boolean; pushed: boolean };
 };
@@ -308,9 +307,8 @@ async function resetBranch({
 }
 
 /**
- * A fetch stores the received pack before its tree can be checked, and nothing collects garbage
- * later. When the fetch or the check fails, undo the fetch, so that repeatedly pulling an
- * oversized branch cannot fill the disk.
+ * A fetch stores its pack before the tree can be checked, and nothing collects garbage later, so
+ * a failed fetch is undone to keep repeated pulls from filling the disk.
  */
 async function fetchWithinLimits(
 	dir: string,

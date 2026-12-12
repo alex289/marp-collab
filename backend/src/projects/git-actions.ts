@@ -103,10 +103,7 @@ function requireExistingProject(projectId: string) {
 	return project;
 }
 
-/**
- * isomorphic-git writes `name <email>` into the commit header without escaping. Display names are
- * user-editable, so angle brackets or newlines could forge another author or inject header lines.
- */
+/** isomorphic-git writes `name <email>` into the commit header unescaped; names are user input. */
 export function gitAuthor(name: string, email: string): { name: string; email: string } {
 	const clean = (value: string) =>
 		value

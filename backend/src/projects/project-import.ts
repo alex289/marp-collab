@@ -128,7 +128,6 @@ export async function importProjectFromZip(
 			const data = await readEntryStreamToBuffer(entryStream);
 			await saveDocumentContent(toDocumentName(projectId, fileId), data.toString("utf8"));
 		} else {
-			// Binary entries can be hundreds of megabytes; stream them instead of buffering.
 			await saveProjectFileFromStream(projectId, fileId, entryStream);
 		}
 

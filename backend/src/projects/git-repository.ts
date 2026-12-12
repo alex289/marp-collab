@@ -24,12 +24,10 @@ export async function configureBranchTracking(dir: string, branch: string): Prom
 	await git.setConfig({ fs, dir, path: `branch.${branch}.merge`, value: branchRef(branch) });
 }
 
-/** Refs and stored objects at one point in time; see restoreRepository. */
 export type RepositorySnapshot = {
 	refs: Record<string, string>;
-	/** File names in the pack directory. */
 	packs: string[];
-	/** Number of loose objects. Absent in markers written before it was recorded. */
+	/** Absent in markers written by older versions. */
 	looseObjects?: number;
 };
 
@@ -79,9 +77,8 @@ function sameRefs(a: Record<string, string>, b: Record<string, string>): boolean
 }
 
 /**
- * isomorphic-git only ever adds packs and loose objects. If a pack from the snapshot is gone or
- * there are fewer loose objects, something else (such as `git gc` or `git repack`) moved objects
- * the snapshot's refs need into a new pack, so packs added since may not be deleted.
+ * isomorphic-git only adds packs and loose objects, so a missing pack or fewer loose objects means
+ * something like `git gc` moved objects the snapshot's refs need into a new pack.
  */
 async function repackedSince(dir: string, snapshot: RepositorySnapshot): Promise<boolean> {
 	if (snapshot.looseObjects === undefined) {
@@ -95,12 +92,8 @@ async function repackedSince(dir: string, snapshot: RepositorySnapshot): Promise
 }
 
 /**
- * Fetches store packs that nothing collects later. Put every branch and remote-tracking ref back
- * where it was in the snapshot, then delete the packs added since. Objects reachable from those
- * refs were all stored before the snapshot, so the new packs hold nothing a ref still needs,
- * unless the repository was repacked in between: then the new packs are kept.
- *
- * Returns whether new packs were kept because of a repack.
+ * Resets branch and remote-tracking refs to the snapshot and deletes packs added since, unless the
+ * repository was repacked in between: then they are kept and `repacked` is true.
  */
 export async function restoreRepository(
 	dir: string,

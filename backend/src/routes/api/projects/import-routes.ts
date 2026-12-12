@@ -11,7 +11,6 @@ import { projectNameAndFolderInput } from "./project-folder-schema.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
-/** At most two imports at a time, and one per user, so no single user holds every slot. */
 const beginImport = createConcurrencyLimit(2, 1);
 
 app.post("/", async (c) => {
@@ -20,8 +19,7 @@ app.post("/", async (c) => {
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 
-	// Each import buffers its upload and can write up to a gigabyte. Take the slot before reading
-	// the body so concurrent uploads are refused before they are held in memory.
+	// Take the slot before reading the body, which is buffered in memory.
 	const release = beginImport(user.id);
 	if (!release) {
 		return c.json({ error: "Another import is running. Try again shortly." }, 429);

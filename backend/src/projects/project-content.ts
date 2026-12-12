@@ -94,7 +94,6 @@ async function relocateContent(
 	const close = kind === "file" ? closeProjectFileDocument : closeProjectFolderDocuments;
 	await flush(projectId, path);
 	const id = await relocate();
-	// Moving replaces nothing today, but rescan anyway rather than reason about each case.
 	invalidateProjectStorageUsage(projectId);
 	if (!id) {
 		return { ok: false };

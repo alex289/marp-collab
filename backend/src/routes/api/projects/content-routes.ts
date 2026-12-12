@@ -53,10 +53,7 @@ const requireContentWrite = createMiddleware<{ Variables: ProjectRouteVariables 
 	requireProjectWriteAccess(c, () => withProjectContentMutation(c.req.param("projectId")!, next)),
 );
 
-/**
- * Each upload is held in memory while its body is parsed, so only a few may run at once. Take the
- * slot before reading the body, so excess uploads are refused before they are buffered.
- */
+// Uploads are buffered in memory while parsed, so take a slot before reading the body.
 const beginUpload = createConcurrencyLimit(4, 2);
 const limitUploads = createMiddleware<{ Variables: ProjectRouteVariables }>(async (c, next) => {
 	const user = c.get("user");

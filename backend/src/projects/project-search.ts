@@ -241,7 +241,6 @@ export async function replaceProjectMatch(
 	});
 }
 
-/** Above this many matches, replace-all rewrites the changed span as a single edit. */
 const MAX_GRANULAR_REPLACEMENTS = 1000;
 
 export async function replaceAllProjectMatches(
@@ -326,7 +325,7 @@ export async function replaceAllProjectMatches(
 							text.insert(match.startOffset, input.replacement);
 						}
 					} else {
-						// One Yjs edit per match is quadratic: 100k matches blocked the server for a minute.
+						// One Yjs edit per match is quadratic in the number of matches.
 						const splice = computeMinimalSplice(current, replaced.text);
 						if (splice) {
 							text.delete(splice.index, splice.deleteCount);

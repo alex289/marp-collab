@@ -10,11 +10,8 @@ function userStorageLimitBytes(): number {
 	return (Number.isFinite(megabytes) && megabytes > 0 ? megabytes : 5120) * 1024 * 1024;
 }
 
-/**
- * Usage is summed over every project a user owns, which walks the file system. Results are
- * cached briefly (in-flight scans are shared) so frequent checks, like one per collaborative
- * edit, cannot keep the disk busy. A cache lets a user overshoot by what they write in that time.
- */
+// Scans walk the file system and checks can run per collaborative edit, so results are cached.
+// A user can overshoot the quota by what they write while a result is cached.
 const USAGE_CACHE_MS = 60_000;
 const projectBytesCache = new Map<string, { bytes: Promise<number>; expires: number }>();
 
@@ -50,7 +47,6 @@ export function invalidateProjectStorageUsage(projectId: string): void {
 	projectBytesCache.delete(projectId);
 }
 
-/** Bytes stored across every project a user owns. */
 export async function getUserStorageUsage(userId: string): Promise<number> {
 	let total = 0;
 	for (const project of getProjectsByOwnerId(userId)) {
@@ -59,11 +55,6 @@ export async function getUserStorageUsage(userId: string): Promise<number> {
 	return total;
 }
 
-/**
- * Per-project limits alone let anyone who can sign in fill the disk by creating projects, so
- * content written on a user's behalf also counts toward a quota across all projects they own.
- * Writes to a shared project count toward its owner.
- */
 export async function getRemainingUserStorage(userId: string): Promise<number> {
 	return Math.max(0, userStorageLimitBytes() - (await getUserStorageUsage(userId)));
 }
@@ -91,10 +82,7 @@ export async function assertProjectOwnerStorageAvailable(
 	}
 }
 
-/**
- * Checks happen before the write, so two writes checked at the same time could both pass. Run a
- * project owner's checks and the writes they allow one at a time.
- */
+// Serializes an owner's quota checks with their writes, or two racing writes could both pass.
 const ownerStorageQueues = new Map<string, Promise<void>>();
 
 export function withProjectOwnerStorage<Result>(
@@ -125,9 +113,8 @@ export async function withUserStorage<Result>(
 }
 
 /**
- * Checks the project's file count and size limits and its owner's storage quota before writing
- * `bytes` to `fileId` (replacing any existing file there), then runs `write`. Use it from every
- * route that adds project content: uploads, file and folder creation, and the MCP tools.
+ * Checks project limits and the owner's quota for writing `bytes` to `fileId`, then runs `write`.
+ * Every path that adds project content must go through this.
  */
 export function writeWithinProjectLimits<Result>(
 	projectId: string,
@@ -173,9 +160,8 @@ async function assertProjectWriteWithinLimits(
 }
 
 /**
- * Edits grow files in place (collaborative typing, MCP edits, search and replace), each bounded
- * by the document size limit. Rather than measuring every edit, refuse growth once the project
- * or its owner is already at the limit, using cached usage.
+ * For in-place edits, which the document size limit already bounds: refuses only once the project
+ * or its owner is at the limit, using cached usage.
  */
 export async function assertProjectStorageAvailable(projectId: string): Promise<void> {
 	const project = getProjectById(projectId);

@@ -166,10 +166,7 @@ function matchPattern(query: string, caseSensitive: boolean): RegExp {
 	return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), caseSensitive ? "gu" : "giu");
 }
 
-/**
- * Replaces every match and counts them, without the per-match line previews
- * `findTextMatches` builds: a million one-character matches would need hundreds of megabytes.
- */
+/** Unlike `findTextMatches`, builds no per-match previews, which huge match counts can't afford. */
 export function replaceTextMatches(
 	content: string,
 	query: string,
