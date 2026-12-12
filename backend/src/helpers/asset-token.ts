@@ -43,9 +43,8 @@ function quantizedExpiry(ttlSeconds: number): number {
 /**
  * Signs a short-lived, read-only, project-scoped token for loading project
  * assets (images, fonts, theme CSS) from contexts that can't send the
- * session cookie, e.g. the sandboxed presentation/preview iframes. The token
- * names its user so that access is re-checked on every use and ends as soon
- * as the user is removed from the project.
+ * session cookie, e.g. the sandboxed presentation/preview iframes.
+ * Project access is re-checked for `userId` on every use.
  */
 export function signAssetToken(
 	projectId: string,

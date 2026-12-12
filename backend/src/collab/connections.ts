@@ -44,8 +44,7 @@ export function registerProjectConnection({
 		connectionsBySocketId.set(socketId, { userId, sessionId, documents: [document] });
 	}
 
-	// Removes exactly this entry. A socket can hold the same document twice, so removing by name
-	// could drop the entry of the connection that is still open.
+	// Remove by identity: a socket can hold the same document twice.
 	return () => {
 		const socket = connectionsBySocketId.get(socketId);
 		const index = socket?.documents.indexOf(document) ?? -1;
@@ -88,7 +87,7 @@ function closeSockets(matches: (socket: SocketConnections) => boolean): number {
 
 	for (const [socketId, socket] of socketsToClose) {
 		connectionsBySocketId.delete(socketId);
-		// Every document on the socket closes, so each one can stop accepting updates.
+		// Close every connection, not just the socket, so each one stops accepting updates.
 		for (const connection of new Set(socket.documents.map((document) => document.connection))) {
 			connection.close();
 		}

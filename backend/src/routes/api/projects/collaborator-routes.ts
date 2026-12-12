@@ -38,10 +38,7 @@ app.get("/:projectId/collaborators", (c) => {
 	return c.json({ owner, collaborators: listProjectCollaborators(projectId) });
 });
 
-/**
- * Any signed-in user owns at least one project, so candidate search is a directory of every
- * user's name and email. Throttle it so the directory cannot be harvested by brute-force queries.
- */
+// Every signed-in user owns a project, so candidate search can reach every user's name and email.
 const CANDIDATE_SEARCHES_PER_MINUTE = 30;
 const candidateSearches = new Map<string, number[]>();
 

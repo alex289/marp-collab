@@ -4,9 +4,6 @@ import { closeSessionConnections, getConnectedSessionIds } from "./connections.t
 
 export const COLLAB_SESSION_SWEEP_INTERVAL_MS = 60_000;
 
-/**
- * Closes collab connections whose session has ended.
- */
 export function sweepEndedSessions(): number {
 	const sessionIds = getConnectedSessionIds();
 	if (sessionIds.size === 0) {
@@ -15,11 +12,7 @@ export function sweepEndedSessions(): number {
 	return closeSessionConnections(findEndedSessionIds(sessionIds));
 }
 
-/**
- * Sign-out and revocation close connections right away through the session delete hook. Sessions
- * can also expire, or be removed without that hook (for example by a cascading user delete), so
- * re-check the sessions of open connections periodically.
- */
+/** Catches sessions that end without the delete hook, e.g. by expiry or a cascading user delete. */
 export function startCollabSessionSweep(intervalMs = COLLAB_SESSION_SWEEP_INTERVAL_MS): () => void {
 	const timer = setInterval(() => {
 		try {

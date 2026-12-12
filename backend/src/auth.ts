@@ -68,9 +68,7 @@ export const auth = betterAuth({
 			refreshTokenReuseInterval: 0,
 			allowDynamicClientRegistration,
 			allowUnauthenticatedClientRegistration: allowDynamicClientRegistration,
-			// Without this hook every signed-in user could create, list and edit OAuth clients through
-			// /oauth2/create-client and friends, regardless of the registration setting. Clients come
-			// from CIMD, or from registration when an operator enables it.
+			// Clients come only from CIMD or opt-in registration; users must not manage them directly.
 			clientPrivileges: ({ action }) => action === "create" && allowDynamicClientRegistration,
 			clientRegistrationDefaultApplicationType: "infer",
 			clientRegistrationDefaultScopes: MCP_SCOPES,

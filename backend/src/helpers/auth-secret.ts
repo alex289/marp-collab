@@ -9,11 +9,7 @@ const PLACEHOLDER_SECRETS = new Set([
 	DEV_AUTH_SECRET,
 ]);
 
-/**
- * AUTH_SECRET signs session cookies, asset tokens and the key for stored Git credentials.
- * Better Auth only warns about weak values, but anyone who knows the secret can forge a session
- * for any user, so refuse placeholders and short values outside development.
- */
+/** Better Auth only warns about weak secrets, so callers must refuse any problem found here. */
 export function authSecretProblem(secret: string | undefined): string | null {
 	if (!secret) {
 		return "AUTH_SECRET is not set";

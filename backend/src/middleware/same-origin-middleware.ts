@@ -3,11 +3,8 @@ import { createMiddleware } from "hono/factory";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * The API authenticates with a cookie, so `SameSite=Lax` is the only thing stopping other pages
- * from sending writes or opening the collab WebSocket. That does not cover same-site pages (for
- * example a sibling subdomain), and `c.req.json()` also parses simple `text/plain` form posts.
- * Browsers always send `Origin` on these requests, so require it to be the app's own origin.
- * Requests without browser metadata (scripts, tests) carry no ambient cookies and pass.
+ * Rejects cross-origin writes and WebSocket upgrades, which `SameSite=Lax` cookies do not fully
+ * cover. Requests without browser metadata (scripts, tests) carry no ambient cookies and pass.
  */
 export function sameOriginMiddleware(appUrl: string) {
 	const appOrigin = new URL(appUrl).origin;

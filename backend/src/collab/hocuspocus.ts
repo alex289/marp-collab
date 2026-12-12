@@ -87,8 +87,7 @@ export const collabServer = new Hocuspocus({
 	},
 	// oxlint-disable-next-line require-await
 	async connected({ socketId, documentName, context, connection, connectionConfig }) {
-		// Closing the socket does not stop updates that are already queued for this connection, and
-		// Hocuspocus applies those before running disconnect hooks. Read-only connections reject them.
+		// Hocuspocus still applies updates queued before the socket closed; read-only rejects them.
 		const revoke = () => {
 			connection.readOnly = true;
 			connection.webSocket.close();
@@ -101,8 +100,8 @@ export const collabServer = new Hocuspocus({
 			connection: { close: revoke },
 		});
 		connection.onClose(unregister);
-		// Access or the session can change while the document loads, before the connection was
-		// registered for revocation above. Re-check both now that later changes will close it.
+		// Access or the session may have changed while the document loaded, before this connection
+		// was registered for revocation.
 		let stillAllowed = false;
 		try {
 			const parsed = parseProjectDocumentName(documentName);
