@@ -43,6 +43,15 @@ cd e2e && pnpm test
 cd e2e && pnpm test:ui   # headed + UI mode
 ```
 
+## Code Comments
+
+Write a comment only when the code can't say it: a non-obvious reason, a constraint from a library or protocol, or an invariant a later change could easily break (such as a security check). Name things well instead of explaining them.
+
+- Don't restate what the code does, narrate the change, or describe review history ("now", "previously", "fixed").
+- Keep comments to a line or two. Put longer reasoning, trade-offs and test notes in the commit message or PR description.
+- Tests rarely need comments; a descriptive test name usually says enough.
+- When touching code, remove comments that no longer add anything.
+
 ## Backend Architecture
 
 The backend is a single Hono app (`backend/src/app.ts`) that handles:

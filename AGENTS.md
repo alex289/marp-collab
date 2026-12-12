@@ -27,6 +27,15 @@ For local manual startup, copy `backend/.env.example` to `backend/.env`, then ru
 
 Write TypeScript as ESM. Follow the existing tab-indented style and let Oxfmt make final formatting decisions. Use kebab-case for route/component filenames such as `file-sidebar.tsx`, and prefer named exports for reusable helpers. Keep backend modules grouped by domain: routes in `backend/src/routes/`, database code in `backend/src/db/`, and collaboration logic in `backend/src/collab/`.
 
+### Comments
+
+Write a comment only when the code can't say it: a non-obvious reason, a constraint from a library or protocol, or an invariant a later change could easily break (such as a security check). Name things well instead of explaining them.
+
+- Don't restate what the code does, narrate the change, or describe review history ("now", "previously", "fixed").
+- Keep comments to a line or two. Put longer reasoning, trade-offs and test notes in the commit message or PR description.
+- Tests rarely need comments; a descriptive test name usually says enough.
+- When touching code, remove comments that no longer add anything.
+
 ## Testing Guidelines
 
 Place backend unit tests next to the code under test as `*.test.ts`. Keep Playwright specs in `e2e/tests/*.test.ts`; use `*.setup.ts` only for test state setup. Run `pnpm typecheck`, `pnpm lint`, and the relevant test command before opening a PR.
