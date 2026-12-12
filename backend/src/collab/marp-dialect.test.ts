@@ -130,7 +130,6 @@ const allowedMathAttributes = new Set([
 	"href",
 ]);
 
-/** Every tag in `html`, with its attribute names, rejecting any tag that is not well formed. */
 function parseTags(html: string): { name: string; attributes: [string, string][] }[] {
 	return [...html.matchAll(/<\/?([A-Za-z][\w:-]*)([^>]*)>/g)].map(([tag, name, rest]) => {
 		const attributes = [...rest!.matchAll(/\s+([^\s"'<>/=]+)\s*=\s*"([^"]*)"/g)];

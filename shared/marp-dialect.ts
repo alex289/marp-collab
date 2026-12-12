@@ -32,12 +32,9 @@ const lineBreak = /\r\n|[\n\r\u2028\u2029]/g;
 const metaPrefixRun = /[*!\s]{3,}/g;
 
 /**
- * Marpit reads theme metadata from comments with `/^[*!\s]*@([\w-]+)\s+(.+)$/gim`. On a run of
- * `*`, `!` and whitespace spanning many lines, it retries `[*!\s]*` from every line start in the
- * run, which is quadratic: a 64 KB comment took seconds. Keeping at most two line breaks per run
- * makes that linear wherever the run is, so this holds even if the comment scan below and PostCSS
- * disagree about what is a comment. Such runs are blank lines in CSS, where breaks are just
- * whitespace, and a valid string cannot contain two unescaped line breaks in a row.
+ * Marpit's metadata regex `/^[*!\s]*@([\w-]+)\s+(.+)$/gim` is quadratic on `[*!\s]` runs spanning
+ * many lines. Applied to all CSS, not just comments, in case our scan and PostCSS disagree. Safe:
+ * such runs are blank lines, and a valid string cannot hold two unescaped line breaks in a row.
  */
 function limitLineBreakRuns(css: string): string {
 	return css.replace(metaPrefixRun, (run) => {
@@ -61,9 +58,8 @@ function skipString(css: string, start: number): number {
 }
 
 /**
- * Keeps only the `@key value` lines of CSS comments, found with a linear scan, so Marpit's
- * metadata pattern (see `limitLineBreakRuns`) has little to look at. Theme CSS is untrusted and
- * parsed on the server and in every collaborator's browser.
+ * Reduces CSS comments to their `@key value` lines so Marpit's metadata regex stays fast on
+ * untrusted theme CSS.
  */
 export function sanitizeThemeComments(css: string): { css: string; hasThemeName: boolean } {
 	let output = "";
@@ -124,11 +120,9 @@ const MATH_RENDER_RULES = ["marp_math_inline", "marp_math_block"];
 
 /** Elements MathJax (SVG output) and KaTeX emit, compared in lower case. */
 const MATH_ELEMENTS = new Set([
-	// Wrappers
 	"p",
 	"span",
 	"mjx-container",
-	// SVG
 	"svg",
 	"g",
 	"path",
@@ -138,7 +132,6 @@ const MATH_ELEMENTS = new Set([
 	"text",
 	"title",
 	"a",
-	// MathML
 	"math",
 	"semantics",
 	"annotation",
@@ -188,7 +181,6 @@ const MATH_ATTRIBUTES = new Set(
 		"display",
 		"xmlns",
 		"xmlns:xlink",
-		// SVG
 		"viewBox",
 		"preserveAspectRatio",
 		"width",
@@ -212,7 +204,6 @@ const MATH_ATTRIBUTES = new Set(
 		"font-weight",
 		"font-style",
 		"text-anchor",
-		// MathML
 		"encoding",
 		"mathvariant",
 		"mathcolor",
@@ -251,24 +242,17 @@ const MATH_ATTRIBUTES = new Set(
 );
 const dataAttribute = /^data-[a-z0-9-]+$/;
 const linkAttributes = new Set(["href", "xlink:href"]);
-/**
- * Checked on the raw value, so character references cannot spell a different scheme. Quotes,
- * angle brackets, whitespace and backslashes never appear in a well-formed target.
- */
+/** Matched against the raw value, so character references cannot change the scheme. */
 const safeLinkTarget = /^(?:#|https?:\/\/|mailto:)[^\s"'<>\\`]*$/i;
 const quoteReference = /&(?:quot|apos|#0*3[49]|#x0*2[27]);?/i;
 
-/**
- * Text, or a tag whose attributes all have double-quoted values. Anything else (comments,
- * unquoted or single-quoted values, a stray `<`) stops the scan and rejects the output.
- */
+/** Text, or a tag with only double-quoted attribute values. Anything else rejects the output. */
 const mathMarkup = /[^<]+|<(\/?)([A-Za-z][\w:-]*)((?:\s+[^\s"'<>/=]+\s*=\s*"[^"]*")*)\s*(\/?)>/y;
 const markupAttribute = /\s+([^\s"'<>/=]+)\s*=\s*"([^"]*)"/g;
 
 /**
- * Rebuilds rendered math from the elements and attributes MathJax and KaTeX legitimately emit,
- * keeping links only to fragments, http(s) and mailto. Returns `null` if the output contains
- * anything else, such as an attribute or element smuggled in through a TeX argument.
+ * Rebuilds rendered math from allowlisted elements and attributes, keeping links only to
+ * fragments, http(s) and mailto. Returns `null` if anything else is present.
  */
 export function sanitizeMathMarkup(html: string): string | null {
 	let output = "";
@@ -316,10 +300,7 @@ function escapeHtml(text: string): string {
 
 type MathToken = { content?: string };
 
-/**
- * A Marp plugin passing every math render through `sanitizeMathMarkup`. Output it rejects is
- * replaced by the escaped TeX source, so unexpected markup never reaches the slide.
- */
+/** Marp plugin: sanitizes every math render, falling back to the escaped TeX source if rejected. */
 export function installMathSanitizer(md: MarkdownRenderer) {
 	for (const name of MATH_RENDER_RULES) {
 		const render = md.renderer.rules[name];

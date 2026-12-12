@@ -5,12 +5,7 @@ const HELLO_MESSAGE = "slide-frame-hello";
 const LINK_MESSAGE = "slide-frame-link";
 const KEYBOARD_MESSAGE = "presentation-key";
 
-/**
- * Proves that the document answering on a port is one of our srcdoc frames. A slide link can
- * navigate a sandboxed frame to another page, and that page receives the next `init-port`
- * because the opaque sandbox origin cannot be targeted. It cannot read this value, so the
- * parent never trusts or feeds its port.
- */
+/** A port is trusted only once it echoes this nonce: `init-port` is posted to any origin. */
 const FRAME_NONCE = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
 	byte.toString(16).padStart(2, "0"),
 ).join("");

@@ -128,7 +128,6 @@ section { background-image: url("../assets/local.png"); }
 
 	test("rewrites CSS URLs in linear time", async () => {
 		// Unclosed `url(` and `@import` runs used to backtrack quadratically (seconds at this size).
-		// Whitespace runs after `@import` used to backtrack exponentially (hours at 2,000 spaces).
 		const css = `/* @theme slow */\nsection { --x: "${"url(".repeat(20_000)}${"@import ".repeat(20_000)}"; }\n@import${" ".repeat(5_000)}\n@import a${" ".repeat(5_000)}\n@import url(b${" ".repeat(5_000)}`;
 		await storage.saveDocumentContent("project/pdf-slow-css/slow.css", css);
 		const started = performance.now();

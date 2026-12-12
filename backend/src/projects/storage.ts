@@ -173,8 +173,7 @@ export async function createProjectZipStream(projectId: string): Promise<Readabl
 		}
 	}
 
-	// finalize() resolves only after the archive has been read, so it must not be awaited before
-	// the caller starts streaming; awaiting it hung every export larger than the stream buffer.
+	// finalize() resolves only once the archive has been consumed, so awaiting it here deadlocks.
 	void (async () => {
 		try {
 			await archive.finalize();

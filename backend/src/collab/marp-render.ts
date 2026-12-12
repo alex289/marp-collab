@@ -47,9 +47,8 @@ export const MARP_SCRIPT_CSP_SOURCE = marpScript
 	? `'sha256-${createHash("sha256").update(marpScript).digest("base64")}'`
 	: "'none'";
 
-// Excluding `@` keeps a failed match from scanning into later at-rules. The target also excludes
-// whitespace and the closing `\s*(?:\)\s*)?` has no adjacent `\s*` runs: overlapping whitespace
-// quantifiers made `@import` followed by a few thousand spaces backtrack for hours.
+// Excluding `@` keeps a failed match from scanning into later at-rules. Keep whitespace out of
+// the target and no two `\s*` runs adjacent, or long whitespace runs backtrack exponentially.
 const importRuleRegex = /@import\s+(?:url\(\s*)?(['"]?)([^'");@\s]+)\1\s*(?:\)\s*)?;/gi;
 
 function sanitizeThemeImports(css: string): string {

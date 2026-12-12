@@ -265,7 +265,6 @@ describe("Gotenberg PDF request", () => {
 	test("fails a render whose assets exceed the size limit", async () => {
 		const { RenderAssetsTooLargeError } = await import("./gotenberg.ts");
 		await storage.saveProjectFile("too-large", "big.png", new Uint8Array([1]));
-		// A sparse file, so the test does not write the bytes.
 		await truncate(join(tempDir, "presentations", "too-large", "big.png"), 257 * 1024 * 1024);
 
 		const originalFetch = globalThis.fetch;
@@ -283,7 +282,6 @@ describe("Gotenberg PDF request", () => {
 				),
 				RenderAssetsTooLargeError,
 			);
-			// The slot is free again afterwards.
 			equal((await renderPdfViaGotenberg("too-large", "user-1", pdfInput())).status, 200);
 		} finally {
 			globalThis.fetch = originalFetch;
@@ -296,8 +294,7 @@ describe("Gotenberg PDF request", () => {
 		await storage.saveProjectFile("grown", "small.png", new Uint8Array([1]));
 		const path = join(tempDir, "presentations", "grown", "small.png");
 
-		// The storage module reads files with `fs/promises.readFile`. Grow the file (sparsely)
-		// just before it is read, after the size check has seen one byte.
+		// Storage reads through `fs/promises.readFile`, so this grows the file after the size check.
 		const fsPromises = createRequire(import.meta.url)("node:fs/promises") as {
 			readFile: (...args: unknown[]) => Promise<Buffer>;
 		};

@@ -8,10 +8,7 @@ function isTabOrSpace(character: string | undefined): boolean {
 	return character === " " || character === "\t";
 }
 
-/**
- * Parses a standalone `<!-- @include: path -->` line without a backtracking regex:
- * a lazy path followed by optional whitespace made long unterminated lines quadratic.
- */
+/** Parsed by hand: a regex with a lazy path before optional whitespace backtracks quadratically. */
 function includeMarkerPath(line: string): string | undefined {
 	const start = markerStart.exec(line);
 	if (!start) {

@@ -26,7 +26,7 @@ const MAX_RENDER_ASSET_BYTES = 256 * 1024 * 1024;
 /** Each render holds its assets in memory and keeps Chromium busy. */
 export const MAX_CONCURRENT_GOTENBERG_RENDERS = 2;
 let runningRenders = 0;
-/** Users with a render in progress. Each user gets one slot, so nobody can hold them all. */
+/** One slot per user, so a single user cannot hold every render slot. */
 const usersRendering = new Set<string>();
 
 export class GotenbergBusyError extends Error {
@@ -141,8 +141,7 @@ async function appendProjectAssets(
 			continue;
 		}
 		try {
-			// Rejects an oversized file before reading it. The file can change between the stat
-			// and the read, so the total counts the bytes actually read.
+			// The file can change after the stat, so the total below counts the bytes actually read.
 			const size = await getProjectFileSize(projectId, fileId);
 			if (size === undefined) {
 				continue;
@@ -189,9 +188,8 @@ async function requestPdf(projectId: string, rendered: RenderedPdfInput): Promis
 	form.append("nativeBookmarks", "true");
 	form.append("stages", buildStages(rendered));
 
-	// The render slot is released once headers arrive and the body streams to the client at its
-	// own pace, so the download gets a separate, longer bound than the render. Otherwise slow
-	// readers could hold any number of Gotenberg responses open.
+	// The render slot is freed once headers arrive, so the body download gets its own, longer bound
+	// to keep slow readers from holding Gotenberg responses open.
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), PDF_TIMEOUT_MS);
 	try {
