@@ -1,5 +1,33 @@
 # marp-collab
 
+## 0.8.1
+
+### Patch Changes
+
+- [#141](https://github.com/alex289/marp-collab/pull/141) [`f4986a1`](https://github.com/alex289/marp-collab/commit/f4986a17a63b68033a4b169f035fb23f231a10a0) Thanks [@alex289](https://github.com/alex289)! - Harden live documents and presence.
+
+  - Document names and file paths that alias another file (`a.md/`, `dir//a.md`) are rejected or normalized, and `.yjs` state files can no longer be addressed as project files.
+  - Document files are written atomically and flushed under the document save lock, so concurrent saves cannot corrupt them. Files with long names still save.
+  - Presence data is rewritten from the session: names and avatars come from the signed-in user, colors are restricted, timestamps are clamped, and connections can no longer overwrite other clients' presence, including after a reconnect.
+  - Presentation windows ignore far-future timestamps, which could freeze a presentation, and keep syncing when a computer's clock is a few minutes off.
+  - Read-only collaborators follow presentations but no longer drive them, and slide, zoom and laser values are kept in displayable ranges.
+  - Malformed editor cursors are dropped instead of turning off remote cursors for everyone.
+  - The presence document is read-only.
+  - Deleting a project closes its open documents.
+  - Files with `%` in their names can be opened again.
+
+- [#139](https://github.com/alex289/marp-collab/pull/139) [`74b857c`](https://github.com/alex289/marp-collab/commit/74b857c4440b274426532b2691976cfb783b54e0) Thanks [@alex289](https://github.com/alex289)! - Fix the editor reconnecting every second after a Git sync and losing the edits made meanwhile. Retries now reconnect the socket instead of detaching and reattaching the provider.
+
+- [#145](https://github.com/alex289/marp-collab/pull/145) [`aeaa91b`](https://github.com/alex289/marp-collab/commit/aeaa91b2aa151f353901ef526c5ae10b607ceb67) Thanks [@alex289](https://github.com/alex289)! - Update transitive dependencies with published security advisories (cross-spawn, fast-uri, brace-expansion, terser, serialize-javascript, minimatch, glob).
+
+- [#147](https://github.com/alex289/marp-collab/pull/147) [`de527fa`](https://github.com/alex289/marp-collab/commit/de527fa32de9afae654e0d86742a38addf47e009) Thanks [@alex289](https://github.com/alex289)! - Keep each backend log entry on its own line and stop rejected collaboration connections from filling the logs.
+
+- [#138](https://github.com/alex289/marp-collab/pull/138) [`fa78b2f`](https://github.com/alex289/marp-collab/commit/fa78b2f320770da19c50eff8a40e236853ad5bc0) Thanks [@alex289](https://github.com/alex289)! - Use readable text for backend logs in Docker and local runs, with color in supported terminals.
+
+- [#137](https://github.com/alex289/marp-collab/pull/137) [`b560a6f`](https://github.com/alex289/marp-collab/commit/b560a6f39eb9437f223386785944c05d7cec6adf) Thanks [@alex289](https://github.com/alex289)! - Fix unreliable slide synchronization between the presenter view and clean screen window: sync same-device presentation windows directly via `BroadcastChannel` so slide changes, blanking, live demos, zoom, and laser pointer updates stay instant even if the WebSocket drops, keep collaboration WebSockets alive with server-side ping/pong heartbeats, fix reconnect close-message queuing and awareness clock recovery, and stop redundant zoom/laser frame reports from echoing stale presentation state.
+
+- [#135](https://github.com/alex289/marp-collab/pull/135) [`f1ae9ca`](https://github.com/alex289/marp-collab/commit/f1ae9ca2920a40193183c5d55b6a603500079512) Thanks [@alex289](https://github.com/alex289)! - Polish the interface across overview, editor, presenter view, and dialogs: improve dark-mode primary button contrast, remove decorative gradients and glow blurs from the AI assistant callout and presenter cards, align sidebar and preview headers, unify copy casing and date formatting, add tabular figures to numeric readouts, and replace broad `transition-all` / layout-property transitions with explicit transitions.
+
 ## 0.8.0
 
 ### Minor Changes
