@@ -1,7 +1,7 @@
 import { after, before, describe, test, mock } from "node:test";
 import { deepEqual, doesNotMatch, equal, rejects } from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -37,6 +37,54 @@ describe("project Git sync", () => {
 		await rm(tempDir, { recursive: true, force: true });
 		delete process.env.DATA_PATH;
 		delete process.env.AUTH_SECRET;
+	});
+
+	test("validates rollback markers", () => {
+		const commit = "a".repeat(40);
+		const snapshot = {
+			refs: {
+				"refs/heads/main": commit,
+				"refs/remotes/origin/HEAD": "refs/remotes/origin/main",
+			},
+			packs: ["pack-1.idx", "pack-1.pack"],
+			looseObjects: 3,
+		};
+		const parse = (saved: string) => gitSync.parseRollback(saved);
+		deepEqual(parse(`${commit}\n`), { rollback: { commit }, damaged: false });
+		deepEqual(parse(JSON.stringify({ commit, snapshot })), {
+			rollback: { commit, snapshot },
+			damaged: false,
+		});
+		deepEqual(parse(JSON.stringify({ commit, snapshot }).slice(0, 60)), {
+			rollback: { commit },
+			damaged: true,
+		});
+		for (const saved of [
+			"",
+			"{",
+			'{"commit":"abc',
+			"not a commit",
+			JSON.stringify({ commit: "HEAD" }),
+		]) {
+			deepEqual(parse(saved), { rollback: null, damaged: true }, saved);
+		}
+		for (const invalid of [
+			{ ...snapshot, packs: ["../objects"] },
+			{ ...snapshot, packs: [".."] },
+			{ ...snapshot, packs: "pack-1.pack" },
+			{ ...snapshot, refs: { "refs/tags/v1": commit } },
+			{ ...snapshot, refs: { "refs/heads/../../config": commit } },
+			{ ...snapshot, refs: { "refs/heads/main": 1 } },
+			{ ...snapshot, refs: { "refs/heads/main": "../config" } },
+			{ ...snapshot, looseObjects: -1 },
+			{ refs: snapshot.refs },
+		]) {
+			deepEqual(
+				parse(JSON.stringify({ commit, snapshot: invalid })),
+				{ rollback: { commit }, damaged: true },
+				JSON.stringify(invalid),
+			);
+		}
 	});
 
 	test("reads Git configuration stored with the project", async () => {
@@ -413,6 +461,52 @@ describe("project Git sync", () => {
 			equal(run(remote, "show", "slides:code.ts"), "private code");
 		});
 
+		test("recovers from a rollback marker that was cut short", async (t) => {
+			const projectId = "slides-cut-marker";
+			const { dir, repository } = await pulledProject(t, projectId);
+			const marker = join(repository, ".git", "marp-collab-reset");
+			const head = () => git.resolveRef({ fs, dir: repository, ref: "refs/heads/slides" });
+
+			await writeFile(marker, '{"comm');
+			await writeFile(join(dir, "after-cut.md"), "After\n");
+			await gitSync.pushProjectToGit({ projectId, author });
+			await rejects(readFile(marker), { code: "ENOENT" });
+			equal(run(remote, "show", "slides:after-cut.md"), "After");
+
+			const commit = await head();
+			await writeFile(marker, `{"commit":"${commit}","snapshot":{"refs":{"refs/hea`);
+			await rm(join(repository, "after-cut.md"));
+			await rm(join(repository, ".git", "index"));
+			await gitSync.pullProjectFromGit({ projectId, author });
+			await rejects(readFile(marker), { code: "ENOENT" });
+			await rejects(stat(`${marker}.tmp`), { code: "ENOENT" });
+			equal(await head(), commit);
+			await stat(join(repository, "after-cut.md"));
+		});
+
+		test("resets the branch but keeps packs when the marker's snapshot is invalid", async (t) => {
+			const projectId = "slides-invalid-snapshot";
+			const { repository } = await pulledProject(t, projectId);
+			const marker = join(repository, ".git", "marp-collab-reset");
+			const packDir = join(repository, ".git", "objects", "pack");
+			const commit = await git.resolveRef({ fs, dir: repository, ref: "refs/heads/slides" });
+			const tracking = () =>
+				git.resolveRef({ fs, dir: repository, ref: "refs/remotes/origin/slides" });
+			const trackingBefore = await tracking();
+			await mkdir(packDir, { recursive: true });
+			const kept = join(packDir, "kept.keep");
+			await writeFile(kept, "");
+			await writeFile(
+				marker,
+				JSON.stringify({ commit, snapshot: { refs: {}, packs: ["../../config"] } }),
+			);
+			await gitSync.pushProjectToGit({ projectId, author });
+			await rejects(stat(marker), { code: "ENOENT" });
+			await stat(kept);
+			await stat(join(repository, ".git", "config"));
+			equal(await tracking(), trackingBefore);
+		});
+
 		test("marks the repository for rollback until pulled files are in the project", async (t) => {
 			const projectId = "slides-rollback-marker";
 			const { repository } = await pulledProject(t, projectId);
@@ -497,6 +591,62 @@ describe("project Git sync", () => {
 			await rm(join(dir, "agenda.md"), { recursive: true });
 			equal((await gitSync.pullProjectFromGit({ projectId, author })).pulled, true);
 			equal(await readFile(join(dir, "agenda.md"), "utf8"), "Agenda\n");
+		});
+
+		test("removes what a refused pull fetched", async (t) => {
+			const projectId = "slides-refused-fetch";
+			const { dir, repository } = await pulledProject(t, projectId);
+			// Keep what is fetched as a pack, as a fetch from a real remote does.
+			t.mock.method(git, "fetch", ({ dir }: { dir: string }) => {
+				run(
+					dir,
+					"-c",
+					"fetch.unpackLimit=1",
+					"fetch",
+					remote,
+					"+slides:refs/remotes/origin/slides",
+				);
+				return Promise.resolve();
+			});
+			const packDir = join(repository, ".git", "objects", "pack");
+			const packs = async () =>
+				(await readdir(packDir).catch(() => [])).sort((a, b) => a.localeCompare(b));
+			const refs = () => run(repository, "for-each-ref", "--format=%(refname) %(objectname)");
+			const packsBefore = await packs();
+			const refsBefore = refs();
+
+			const blob = execFileSync("git", ["-C", remote, "hash-object", "-w", "--stdin"], {
+				input: "Refused\n",
+				encoding: "utf8",
+			}).trim();
+			const tree = execFileSync("git", ["-C", remote, "mktree"], {
+				input: `${run(remote, "ls-tree", "slides")}\n100644 blob ${blob}\trefused.md\n`,
+				encoding: "utf8",
+			}).trim();
+			const previous = run(remote, "rev-parse", "slides");
+			const commit = ["-c", "user.name=T", "-c", "user.email=t@e", "commit-tree", tree];
+			run(
+				remote,
+				"update-ref",
+				"refs/heads/slides",
+				run(remote, ...commit, "-p", previous, "-m", "Refused"),
+			);
+			// Something in the way makes applying the pull fail after the fetch, as the quota would.
+			await mkdir(join(dir, "refused.md"));
+			await writeFile(join(dir, "refused.md", "code.ts"), "unsupported");
+			try {
+				await rejects(gitSync.pullProjectFromGit({ projectId, author }));
+				deepEqual(await packs(), packsBefore);
+				equal(refs(), refsBefore);
+				// The reflog only references the test's own fetch.
+				run(repository, "fsck", "--connectivity-only", "--no-reflogs");
+
+				await rm(join(dir, "refused.md"), { recursive: true });
+				equal((await gitSync.pullProjectFromGit({ projectId, author })).pulled, true);
+				equal(await readFile(join(dir, "refused.md"), "utf8"), "Refused\n");
+			} finally {
+				run(remote, "update-ref", "refs/heads/slides", previous);
+			}
 		});
 	});
 });

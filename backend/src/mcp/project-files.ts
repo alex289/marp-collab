@@ -10,6 +10,7 @@ import {
 import { getMimeType, isAllowedUpload } from "../helpers/file-allowlist.ts";
 import { isProjectFolderEmpty } from "../projects/storage.ts";
 import { PresentationToolError, withProjectToolWrite } from "./presentations.ts";
+import { writeWithinProjectLimits } from "../projects/storage-quota.ts";
 
 const MAX_MCP_ASSET_BYTES = 2 * 1024 * 1024;
 export const MAX_MCP_ASSET_BASE64 = 4 * Math.ceil(MAX_MCP_ASSET_BYTES / 3);
@@ -20,18 +21,20 @@ export function isAtOrBelow(path: string, root: string): boolean {
 
 export function addFolder(projectId: string, userId: string, path: string) {
 	return withProjectToolWrite(projectId, userId, async () => {
-		try {
-			await createProjectFolder(projectId, path);
-		} catch (error) {
-			if (
-				error instanceof Error &&
-				"code" in error &&
-				["EEXIST", "ENOTDIR"].includes(String(error.code))
-			) {
-				throw new PresentationToolError("A file is blocking the folder path.");
+		await writeWithinProjectLimits(projectId, `${path}/`, 0, async () => {
+			try {
+				await createProjectFolder(projectId, path);
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					"code" in error &&
+					["EEXIST", "ENOTDIR"].includes(String(error.code))
+				) {
+					throw new PresentationToolError("A file is blocking the folder path.");
+				}
+				throw error;
 			}
-			throw error;
-		}
+		});
 		return { path };
 	});
 }
@@ -116,18 +119,20 @@ export function uploadAsset(projectId: string, userId: string, path: string, bas
 		if (!data.length || data.length > MAX_MCP_ASSET_BYTES || data.toString("base64") !== base64) {
 			throw new PresentationToolError("Provide a non-empty standard base64 asset of up to 2 MiB.");
 		}
-		try {
-			const file = await saveBinaryProjectFile(projectId, path, data, "wx");
-			return { file, mimeType, size: data.length };
-		} catch (error) {
-			if (
-				error instanceof Error &&
-				"code" in error &&
-				["EEXIST", "EISDIR", "ENOTDIR"].includes(String(error.code))
-			) {
-				throw new PresentationToolError("Path conflicts with an existing file or folder.");
+		return await writeWithinProjectLimits(projectId, path, data.length, async () => {
+			try {
+				const file = await saveBinaryProjectFile(projectId, path, data, "wx");
+				return { file, mimeType, size: data.length };
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					"code" in error &&
+					["EEXIST", "EISDIR", "ENOTDIR"].includes(String(error.code))
+				) {
+					throw new PresentationToolError("Path conflicts with an existing file or folder.");
+				}
+				throw error;
 			}
-			throw error;
-		}
+		});
 	});
 }

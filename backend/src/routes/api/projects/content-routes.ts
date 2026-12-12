@@ -28,6 +28,12 @@ import {
 	isValidProjectFileLocation,
 	openProjectFile,
 } from "../../../projects/storage.ts";
+import {
+	MAX_EDITABLE_FILE_BYTES,
+	MAX_PROJECT_FILE_BYTES,
+} from "../../../projects/content-limits.ts";
+import { writeWithinProjectLimits } from "../../../projects/storage-quota.ts";
+import { createConcurrencyLimit } from "../../../helpers/concurrency-limit.ts";
 import { toDocumentName } from "../../../../../shared/collaboration.ts";
 import { getCurrentDocumentContent } from "../../../collab/document-content.ts";
 import {
@@ -46,6 +52,24 @@ const app = new Hono<{ Variables: ProjectRouteVariables }>();
 const requireContentWrite = createMiddleware<{ Variables: ProjectRouteVariables }>((c, next) =>
 	requireProjectWriteAccess(c, () => withProjectContentMutation(c.req.param("projectId")!, next)),
 );
+
+// Uploads are buffered in memory while parsed, so take a slot before reading the body.
+const beginUpload = createConcurrencyLimit(4, 2);
+const limitUploads = createMiddleware<{ Variables: ProjectRouteVariables }>(async (c, next) => {
+	const user = c.get("user");
+	if (!user) {
+		return next();
+	}
+	const release = beginUpload(user.id);
+	if (!release) {
+		return c.json({ error: "Too many uploads at once. Try again shortly." }, 429);
+	}
+	try {
+		await next();
+	} finally {
+		release();
+	}
+});
 
 function isFresh(ifNoneMatch: string | undefined, etag: string): boolean {
 	if (!ifNoneMatch) {
@@ -79,7 +103,10 @@ app.post("/:projectId/files", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
-	return c.json({ file: await createEditableProjectFile(projectId, parseResult.data.name) });
+	const file = await writeWithinProjectLimits(projectId, parseResult.data.name, 0, () =>
+		createEditableProjectFile(projectId, parseResult.data.name),
+	);
+	return c.json({ file });
 });
 
 app.post("/:projectId/folders", requireContentWrite, async (c) => {
@@ -91,12 +118,15 @@ app.post("/:projectId/folders", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
-	await createProjectFolder(projectId, parseResult.data.name);
+	// Folders are not files, but each one costs an inode; count it against the same limit.
+	await writeWithinProjectLimits(projectId, `${parseResult.data.name}/`, 0, () =>
+		createProjectFolder(projectId, parseResult.data.name),
+	);
 
 	return c.json({ success: true });
 });
 
-app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
+app.post("/:projectId/files/upload", limitUploads, requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
 	const body = await c.req.parseBody();
@@ -146,13 +176,20 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 		return c.json({ error: "Invalid upload destination" }, 400);
 	}
 
-	if (isEditable) {
-		const content = await uploadedFile.text();
-		return c.json({ file: await saveEditableProjectFile(projectId, fileId, content) });
+	// Editable files become in-memory collaborative documents, so they get a much smaller cap.
+	const maxFileBytes = isEditable ? MAX_EDITABLE_FILE_BYTES : MAX_PROJECT_FILE_BYTES;
+	if (uploadedFile.size > maxFileBytes) {
+		return c.json(
+			{ error: `File is too large (limit: ${Math.floor(maxFileBytes / 1024 / 1024)} MB)` },
+			413,
+		);
 	}
-
-	const data = new Uint8Array(await uploadedFile.arrayBuffer());
-	return c.json({ file: await saveBinaryProjectFile(projectId, fileId, data) });
+	const file = await writeWithinProjectLimits(projectId, fileId, uploadedFile.size, async () =>
+		isEditable
+			? saveEditableProjectFile(projectId, fileId, await uploadedFile.text())
+			: saveBinaryProjectFile(projectId, fileId, new Uint8Array(await uploadedFile.arrayBuffer())),
+	);
+	return c.json({ file });
 });
 
 app.get("/:projectId/files/:fileId{.+}", async (c) => {

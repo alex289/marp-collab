@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { type Context, Hono, type Next } from "hono";
 import { auth } from "./auth.ts";
 import { timeout } from "hono/timeout";
 import { trimTrailingSlash } from "hono/trailing-slash";
@@ -16,6 +16,7 @@ import { logger } from "./helpers/logger.ts";
 import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
+import { StorageQuotaError } from "./projects/storage-quota.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
 
@@ -31,18 +32,24 @@ app.use((c, next) => {
 	return next();
 });
 
+const bodyTooLarge = (c: Context) => c.text("Body is too large", { status: 413 });
 const maxBodySizeMb = Number(process.env.MAX_BODY_SIZE_MB ?? 200);
-app.use(
-	bodyLimit({
-		maxSize: maxBodySizeMb * 1024 * 1024,
-		onError: (c) => {
-			return c.text("Body is too large", { status: 413 });
-		},
-	}),
-);
+// Hono buffers chunked bodies up to the limit, so only authenticated upload routes get the large one.
+const uploadBodyLimit = bodyLimit({ maxSize: maxBodySizeMb * 1024 * 1024, onError: bodyTooLarge });
+const mcpBodyLimit = bodyLimit({ maxSize: 4 * 1024 * 1024, onError: bodyTooLarge });
+const defaultBodyLimit = bodyLimit({ maxSize: 1024 * 1024, onError: bodyTooLarge });
+const uploadPathPattern = /^\/api\/v1\/projects\/(?:import|[^/]+\/files\/upload)$/;
+app.use((c, next) => {
+	if (c.req.method === "POST" && uploadPathPattern.test(c.req.path)) {
+		// Limited after authentication below.
+		return next();
+	}
+	return c.req.path === "/mcp" || c.req.path.startsWith("/mcp/")
+		? mcpBodyLimit(c, next)
+		: defaultBodyLimit(c, next);
+});
 app.use(compress());
 
-app.use("/mcp", bodyLimit({ maxSize: 4 * 1024 * 1024 }));
 // Browser MCP clients need to read OAuth challenge and DPoP nonce headers.
 app.use(
 	"/mcp",
@@ -60,6 +67,12 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 });
 
 app.use("/api/*", apiAuthMiddleware);
+// Hono's body limit buffers chunked bodies in memory before any handler runs. Browsers send a
+// length for these requests.
+const requireContentLength = (c: Context, next: Next) =>
+	c.req.header("transfer-encoding") ? c.text("Content-Length required", { status: 411 }) : next();
+app.post("/api/v1/projects/import", requireContentLength, uploadBodyLimit);
+app.post("/api/v1/projects/:projectId/files/upload", requireContentLength, uploadBodyLimit);
 
 app.route("/api/v1", apiRouter);
 
@@ -98,13 +111,17 @@ app.onError((err, c) => {
 	if (err instanceof HTTPException) {
 		return c.json({ error: err.message }, err.status);
 	}
+	if (err instanceof StorageQuotaError) {
+		return c.json({ error: err.message }, 413);
+	}
 
 	logger.error(err);
 
 	return c.json({ error: "Internal Server Error" }, 500);
 });
 
-const wss = new WebSocketServer({ noServer: true });
+// The ws default is 100 MiB; editable files are capped at 10 MiB.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
 // An unhandled WebSocket server error would throw synchronously.
 wss.on("error", (err) => {
 	logger.error(err, "WebSocket server error");

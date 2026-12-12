@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, readdir, rm, rmdir, stat } from "node:fs/promis
 import { dirname, join, relative } from "node:path";
 import { getFileType, isEditableExtension } from "../helpers/file-allowlist.ts";
 import {
+	MAX_EDITABLE_FILE_BYTES,
 	MAX_PROJECT_CONTENT_BYTES,
 	MAX_PROJECT_FILE_BYTES,
 	MAX_PROJECT_FILE_COUNT,
@@ -11,14 +12,15 @@ import { documentStatePath } from "./document-state-path.ts";
 export class ProjectGitContentError extends Error {}
 
 /** Pulled documents are loaded into memory to update their collaboration state. */
-export const MAX_GIT_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_GIT_DOCUMENT_BYTES = MAX_EDITABLE_FILE_BYTES;
 const MAX_GIT_DOCUMENTS_TOTAL_BYTES = 100 * 1024 * 1024; // 100 MB
 
 /** Hidden files, Git metadata, collaboration state and unsupported types stay private. */
 async function supportedFiles(dir: string, prefix = ""): Promise<string[]> {
 	const files: string[] = [];
 	for (const entry of await readdir(join(dir, prefix), { withFileTypes: true })) {
-		if (entry.name.startsWith(".")) {
+		// Backslashes are legal in Git names on Linux but not in project paths.
+		if (entry.name.startsWith(".") || entry.name.includes("\\")) {
 			continue;
 		}
 		const path = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -39,7 +41,7 @@ async function assertWithinLimits(
 	dir: string,
 	files: string[],
 	intoProject: boolean,
-): Promise<void> {
+): Promise<number> {
 	if (files.length > MAX_PROJECT_FILE_COUNT) {
 		throw new ProjectGitContentError(
 			`Git sync supports at most ${MAX_PROJECT_FILE_COUNT} files per project`,
@@ -78,6 +80,15 @@ async function assertWithinLimits(
 			}
 		}
 	}
+	return total;
+}
+
+async function totalSize(dir: string, files: string[]): Promise<number> {
+	let total = 0;
+	for (const path of files) {
+		total += (await stat(join(dir, path))).size;
+	}
+	return total;
 }
 
 async function removeEmptiedParents(root: string, path: string): Promise<void> {
@@ -146,14 +157,22 @@ async function assertNothingInTheWay(
 export async function syncSupportedFiles(
 	source: string,
 	destination: string,
-	{ intoProject = false }: { intoProject?: boolean } = {},
+	{
+		intoProject = false,
+		checkStorage,
+	}: {
+		intoProject?: boolean;
+		checkStorage?: (incomingBytes: number, replacedBytes: number) => Promise<void>;
+	} = {},
 ): Promise<void> {
 	await mkdir(source, { recursive: true });
 	await mkdir(destination, { recursive: true });
 	const sourceFiles = await supportedFiles(source);
-	await assertWithinLimits(source, sourceFiles, intoProject);
+	const incomingBytes = await assertWithinLimits(source, sourceFiles, intoProject);
+	const destinationFiles = await supportedFiles(destination);
+	await checkStorage?.(incomingBytes, await totalSize(destination, destinationFiles));
 	const files = new Set(sourceFiles);
-	const removedFiles = (await supportedFiles(destination)).filter((path) => !files.has(path));
+	const removedFiles = destinationFiles.filter((path) => !files.has(path));
 	const removed = new Set(removedFiles);
 	if (intoProject) {
 		for (const path of removedFiles) {
