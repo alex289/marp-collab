@@ -13,6 +13,7 @@ import builtinTransitionKeyframes from "@/lib/marp-transition-keyframes.css?raw"
 import { ArrowRightIcon, LaptopIcon, Mic2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoControls } from "@/components/demo-controls";
+import { withCspNonce } from "@/lib/csp-nonce";
 import {
 	findPresenterImage,
 	getNextPresenterChange,
@@ -699,7 +700,7 @@ function SlideFrame({
 	return (
 		<iframe
 			title={title}
-			srcDoc={staticSrcDoc}
+			srcDoc={withCspNonce(staticSrcDoc)}
 			className={className ?? "h-full w-full border-0"}
 			sandbox="allow-scripts"
 			onLoad={handleFrameLoad}

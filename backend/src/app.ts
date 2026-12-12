@@ -10,6 +10,7 @@ import { HTTPException } from "hono/http-exception";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { extname } from "node:path";
 import { isDev } from "./helpers/isDev.ts";
+import { serveAppShell } from "./helpers/app-shell.ts";
 import type { HonoVariables } from "./types.ts";
 import { WebSocketServer } from "ws";
 import { logger } from "./helpers/logger.ts";
@@ -68,7 +69,10 @@ app.all("/api/*", (c) => {
 });
 
 if (!isDev()) {
+	const appShell = serveAppShell("./frontend");
 	app.get("/index.html", (c) => c.redirect("/", 301));
+	// The shell carries a per-response CSP nonce, so it must not come from the static handler.
+	app.get("/", appShell);
 
 	app.use(
 		"*",
@@ -91,7 +95,7 @@ if (!isDev()) {
 	);
 
 	// Client-side routes need the app shell when no static file matches.
-	app.get("*", serveStatic({ root: "./frontend", path: "index.html", precompressed: true }));
+	app.get("*", appShell);
 }
 
 app.onError((err, c) => {
