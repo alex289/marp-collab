@@ -105,9 +105,8 @@ export const useCollabDocument = (
 				if (websocketProvider.status !== WebSocketStatus.Connected) {
 					return;
 				}
-				// Reconnect the socket instead of detaching and attaching the provider. After the server
-				// closed this document, a detach sends a Close the server queues for the next connection
-				// under this name, which then closes that connection right after it authenticates.
+				// Not provider.detach(): Hocuspocus queues that Close for the next connection to this
+				// document and drops it right after it authenticates.
 				websocketProvider.webSocket?.close();
 			}, 1000);
 		};
