@@ -250,10 +250,8 @@ export async function documentFileExists(documentName: string): Promise<boolean>
 }
 
 /**
- * Concurrent saves of the same document must never interleave into a corrupt file, which for
- * `.yjs` state would make the document impossible to open. The hidden temp file stays out of
- * listings, Git sync and exports. Its name does not include the target's, so file names near the
- * file system's length limit still save.
+ * The hidden temp file stays out of listings, Git sync and exports. Its name omits the target's,
+ * so names near the file system's length limit still save.
  */
 async function writeFileAtomically(filePath: string, data: string | Uint8Array): Promise<void> {
 	const tempPath = join(dirname(filePath), `.${randomUUID()}.tmp`);

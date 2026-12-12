@@ -140,11 +140,7 @@ export function nextPresentationTimestamp(maxTimestamp: number, now = Date.now()
 	return Math.max(now, maxTimestamp + 1);
 }
 
-/**
- * The server lowers timestamps to at most `MAX_PRESENTATION_CLOCK_SKEW_MS` ahead of its clock.
- * Accept that much plus this window's own clock skew, so a slow clock never drops states the
- * server let through, including ones peers built on top of them.
- */
+/** Server allowance plus this window's own skew, so slow clocks accept what the server relays. */
 const MAX_PEER_TIMESTAMP_AHEAD_MS = 2 * MAX_PRESENTATION_CLOCK_SKEW_MS;
 
 export function parsePresentationSyncState(data: unknown): PresentationSyncState | null {

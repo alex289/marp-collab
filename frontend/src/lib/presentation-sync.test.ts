@@ -20,10 +20,7 @@ import { MAX_PRESENTATION_CLOCK_SKEW_MS } from "../../../shared/presentation-syn
 
 let serverNow = Date.now();
 
-/**
- * Mirrors the server, which lowers presentation timestamps to its clock plus the allowed skew.
- * Each relayed update arrives a little later than the previous one.
- */
+/** Mirrors the server's timestamp cap; each relayed update arrives a little later than the last. */
 function relayThroughServer(state: Record<string, unknown>): PresentationSyncState | null {
 	serverNow = Math.max(serverNow + 20, Date.now());
 	const relayed: Record<string, unknown> = { ...state };
@@ -105,7 +102,6 @@ describe("presentation sync", () => {
 		receive(viewer, [presenterState]);
 		equal(viewer.snapshot.slideIndex, 3);
 
-		// The slow window outbids the fast one's timestamp, so the fast window follows it.
 		const viewerState = goToSlide(viewer, 5);
 		receive(presenter, [viewerState]);
 		equal(presenter.snapshot.slideIndex, 5);
@@ -134,7 +130,6 @@ describe("presentation sync", () => {
 				updatedAt: timestamp,
 				viewUpdatedAt: timestamp,
 			};
-			// Unrelayed values are never accepted.
 			equal(parsePresentationSyncState(hostile), null);
 
 			// Peers keep the hostile state in their awareness while the presenter moves on.
@@ -146,7 +141,6 @@ describe("presentation sync", () => {
 			equal(viewer.snapshot.slideIndex, presenter.snapshot.slideIndex, String(timestamp));
 			ok(Number.isSafeInteger(viewer.clock.maxTimestamp));
 
-			// Control can also move back from the viewer to the presenter.
 			const viewerState = goToSlide(viewer, 4);
 			receive(presenter, [relayed, viewerState]);
 			equal(presenter.snapshot.slideIndex, 4, String(timestamp));
@@ -588,7 +582,6 @@ describe("presentation sync", () => {
 		});
 		equal(state?.slideIndex, 2);
 		equal(state?.blanked, true);
-		// Out-of-range views from peers are clamped to what every window can display.
 		const extreme = parsePresentationSyncState({
 			...state,
 			slideIndex: 1e300,
@@ -606,7 +599,6 @@ describe("presentation sync", () => {
 		equal(extreme?.laserYPercent, 100);
 		equal(parsePresentationSyncState({ ...state, zoom: 1e6 })?.zoom, 4);
 		equal(parsePresentationSyncState({ fileId: 123 }), null);
-		// Far-future timestamps would win every comparison and lock the presentation.
 		const farFuture = Date.now() + 60 * 60_000;
 		equal(parsePresentationSyncState({ ...state, updatedAt: farFuture }), null);
 		equal(parsePresentationSyncState({ ...state, viewUpdatedAt: farFuture }), null);

@@ -75,8 +75,7 @@ export const collabServer = new Hocuspocus({
 				throw gitSyncRejection();
 			}
 
-			// The presence document only carries awareness; nobody needs to write Yjs updates to it, and
-			// it is never stored, so writes would only grow server memory.
+			// Presence only carries awareness and is never stored, so Yjs writes would only grow memory.
 			connectionConfig.readOnly =
 				authorization.access.readOnly || fileId === PROJECT_PRESENCE_DOCUMENT_ID;
 

@@ -1,12 +1,9 @@
 /**
- * Presentation windows follow whichever peer state has the newest `Date.now()` timestamp, so a
- * timestamp far in the future would win every comparison until that time. The server lowers
- * timestamps to at most this far ahead of its clock; machines whose clocks are off by less keep
- * syncing, and every peer can still outbid a lowered timestamp by one.
+ * Presentation windows follow the newest `Date.now()` timestamp, so the server caps timestamps at
+ * this far ahead of its clock. Clocks that are off by less still sync.
  */
 export const MAX_PRESENTATION_CLOCK_SKEW_MS = 5 * 60_000;
 
-/** Zoom range of the presentation frame. */
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 /** Far beyond any real deck; larger indexes only show the last slide. */
@@ -20,9 +17,8 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
 }
 
 /**
- * Keeps the view fields present on a presentation state in ranges every window can display, so a
- * peer cannot make slides unreadable for everyone following it. Zoom origins and laser positions
- * are percentages of the slide; the laser uses -1 while hidden.
+ * Clamps the view fields present to ranges every window can display. Zoom origins and laser
+ * positions are slide percentages; the laser is -1 while hidden.
  */
 export function clampPresentationView(fields: Record<string, unknown>): void {
 	if ("slideIndex" in fields) {

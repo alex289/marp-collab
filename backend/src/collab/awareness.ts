@@ -10,24 +10,21 @@ export type CollabContext = {
 	userId: string;
 	userName: string;
 	userImage: string | null;
-	/** Read-only collaborators follow presentations but cannot drive them. */
 	readOnly: boolean;
 };
 
 /** One tab normally owns one Yjs client per document; allow a little slack for reconnects. */
 const MAX_CLIENTS_PER_CONNECTION = 4;
-/** Presence carries cursors and a few small fields; anything larger is abuse. */
 const MAX_STATE_BYTES = 16 * 1024;
 const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 const DEFAULT_COLOR = "#0ea5e9";
 
-/** Disconnected clients each user keeps reserved per document; their oldest are forgotten first. */
 const MAX_DETACHED_CLIENTS_PER_USER = 16;
 
 /** `socketId` is null once the connection closed; the client stays reserved for its user. */
 type ClientOwner = { socketId: string | null; userId: string };
 
-/** Yjs client id → the user and connection that introduced it, per loaded document. */
+/** Document name → Yjs client id → owner. */
 const clientOwners = new Map<string, Map<number, ClientOwner>>();
 
 function ownersFor(documentName: string): Map<number, ClientOwner> {
@@ -39,10 +36,7 @@ function ownersFor(documentName: string): Map<number, ClientOwner> {
 	return owners;
 }
 
-/**
- * Detaches the clients of a closed connection. A provider keeps its client id when it reconnects,
- * so the id stays bound to its user: only that user may claim it again.
- */
+/** Detached ids stay reserved for their user: a provider keeps its client id across reconnects. */
 export function releaseAwarenessClients(documentName: string, socketId: string) {
 	const owners = clientOwners.get(documentName);
 	if (!owners) {
@@ -51,8 +45,7 @@ export function releaseAwarenessClients(documentName: string, socketId: string) 
 	const users = new Set<string>();
 	for (const [clientId, owner] of owners) {
 		if (owner.socketId === socketId) {
-			// Re-inserting keeps the map ordered by detach time. The loop visits the detached entry
-			// again and skips it.
+			// Re-inserting orders the map by detach time; the loop skips the entry when it revisits it.
 			owners.delete(clientId);
 			owners.set(clientId, { socketId: null, userId: owner.userId });
 			users.add(owner.userId);
@@ -68,7 +61,7 @@ export function releaseAwarenessClients(documentName: string, socketId: string) 
 	}
 }
 
-/** Forgets every client of a document once it is unloaded, when no connections remain. */
+/** Call only once the document is unloaded, when no connections remain. */
 export function forgetAwarenessClients(documentName: string) {
 	clientOwners.delete(documentName);
 }
@@ -105,9 +98,7 @@ function clampTimestamp(value: unknown, now: number): number | undefined {
 	if (typeof value !== "number" || !Number.isFinite(value)) {
 		return undefined;
 	}
-	// Peers outbid the newest timestamp they saw by one, so a bounded one cannot freeze them. Clocks
-	// that run fast by less than the bound keep their timestamps, which the window itself still
-	// compares against.
+	// Peers outbid the newest timestamp they saw by one, so a bounded one cannot freeze them.
 	return Math.min(value, now + MAX_PRESENTATION_CLOCK_SKEW_MS);
 }
 
@@ -132,11 +123,8 @@ function parseId(value: unknown): { client: number; clock: number } | null | und
 }
 
 /**
- * Editors resolve remote cursors against their copy of the document, and a malformed position
- * makes that throw, which turns off remote cursors for everyone. Positions are rebuilt in the
- * shape the editor binding writes for the document's text. They are not resolved here: that walks
- * the text up to the position on every cursor move. A well-formed position that points elsewhere
- * resolves to nothing or to another type, which editors skip.
+ * Peers' editors throw on malformed positions, so rebuild them in the shape the binding writes.
+ * Not resolved here: that walks the text on every cursor move, and editors skip stray positions.
  */
 function sanitizeCursorPosition(value: unknown): Y.RelativePosition | null {
 	if (!value || typeof value !== "object") {
@@ -181,10 +169,8 @@ function byteLength(value: unknown): number {
 }
 
 /**
- * Presence comes straight from clients, including read-only collaborators. Identity is
- * rewritten from the authenticated session so nobody can appear as someone else, colors are
- * limited to hex values because the editor writes them into `style` attributes, and
- * timestamps cannot be pushed into the future to win "newest state" comparisons forever.
+ * Presence comes straight from clients. Identity is taken from the session, and colors must stay
+ * hex because editors write them into `style` attributes.
  */
 export function sanitizeAwarenessUpdate(
 	{
@@ -246,7 +232,6 @@ export function sanitizeAwarenessUpdate(
 			fields.userId = context.userId;
 			clampPresentationView(fields);
 			fields.updatedAt = clampTimestamp(fields.updatedAt, now);
-			// Presentation windows follow whichever state has the newest of these.
 			for (const key of ["viewUpdatedAt", "blankedUpdatedAt", "demoUpdatedAt"]) {
 				if (key in fields) {
 					fields[key] = clampTimestamp(fields[key], now);

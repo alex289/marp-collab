@@ -188,7 +188,6 @@ describe("awareness sanitizing", () => {
 			Y.createAbsolutePositionFromRelativePosition(cursor.head, peer);
 		}
 
-		// Documents without text, like presence, have no cursors.
 		const presence = new Y.Doc();
 		const { states: presenceStates } = update(
 			"s2",
@@ -231,7 +230,6 @@ describe("awareness sanitizing", () => {
 		equal(states.size, 0);
 		equal(removedClients.size, 0);
 
-		// The client stays bound to its user after the victim disconnects, until the document unloads.
 		releaseAwarenessClients("project/p/deck.md", "victim");
 		equal(update("attacker", new Map([[7, {}]]), new Set(), "user-2").states.size, 0);
 		equal(update("victim-reconnected", new Map([[7, {}]])).states.size, 1);
