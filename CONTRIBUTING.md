@@ -28,7 +28,7 @@ For breaking changes or major new features, open an issue beforehand to discuss 
 1. Install all required tools listed above.
 2. Clone the repository and navigate to the project directory.
 3. Install the depencies with `pnpm i --frozen-lockfile` from the root of the project.
-4. Copy the `.env.example` file in the `backend/` directory to `.env` and adjust any necessary environment variables.
+4. Copy the `.env.example` file in the `backend/` directory to `.env` and adjust any necessary environment variables. Its `AUTH_SECRET` is a development-only placeholder; the server refuses to start with it outside development.
 5. Run the project with `pnpm dev` from the root of the project.
 6. Access the app at `http://localhost:5173`.
 

@@ -6,6 +6,9 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { MCP_SCOPES, mcpResource } from "./mcp/config.ts";
 import { getAuthProviders, loadAuthIpAddressConfig } from "./auth/config.ts";
+import { closeSessionConnections } from "./collab/connections.ts";
+
+const allowDynamicClientRegistration = process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true";
 
 export const auth = betterAuth({
 	baseURL: process.env.URL ?? "http://localhost:5173",
@@ -17,6 +20,18 @@ export const auth = betterAuth({
 		cookieCache: {
 			enabled: true,
 			maxAge: 1 * 60,
+		},
+	},
+	databaseHooks: {
+		session: {
+			delete: {
+				// Sign-out and session revocation must also end open collab connections, which are
+				// only authenticated when they are set up.
+				// oxlint-disable-next-line require-await
+				after: async (session) => {
+					closeSessionConnections([session.id]);
+				},
+			},
 		},
 	},
 	telemetry: {
@@ -51,9 +66,10 @@ export const auth = betterAuth({
 			scopes: MCP_SCOPES,
 			grantTypes: ["authorization_code", "refresh_token"],
 			refreshTokenReuseInterval: 0,
-			allowDynamicClientRegistration: process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true",
-			allowUnauthenticatedClientRegistration:
-				process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true",
+			allowDynamicClientRegistration,
+			allowUnauthenticatedClientRegistration: allowDynamicClientRegistration,
+			// Clients come only from CIMD or opt-in registration; users must not manage them directly.
+			clientPrivileges: ({ action }) => action === "create" && allowDynamicClientRegistration,
 			clientRegistrationDefaultApplicationType: "infer",
 			clientRegistrationDefaultScopes: MCP_SCOPES,
 		}),

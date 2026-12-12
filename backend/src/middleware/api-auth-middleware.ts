@@ -4,7 +4,9 @@ import { auth } from "../auth.ts";
 import type { HonoVariables } from "../types.ts";
 import { verifyAssetToken } from "../helpers/asset-token.ts";
 
-function getAssetTokenProjectId(c: Context<{ Variables: HonoVariables }>): string | undefined {
+function getAssetTokenAccess(
+	c: Context<{ Variables: HonoVariables }>,
+): { projectId: string; userId: string } | undefined {
 	if (c.req.method !== "GET") {
 		return undefined;
 	}
@@ -18,9 +20,15 @@ function getAssetTokenProjectId(c: Context<{ Variables: HonoVariables }>): strin
 		return undefined;
 	}
 
-	const projectId = decodeURIComponent(c.req.path.split("/")[4] ?? "");
+	let projectId: string;
+	try {
+		projectId = decodeURIComponent(c.req.path.split("/")[4] ?? "");
+	} catch {
+		return undefined;
+	}
 
-	return verifyAssetToken(token, projectId) ? projectId : undefined;
+	const userId = verifyAssetToken(token, projectId);
+	return userId ? { projectId, userId } : undefined;
 }
 
 /**
@@ -36,9 +44,10 @@ export const apiAuthMiddleware = createMiddleware<{ Variables: HonoVariables }>(
 		return next();
 	}
 
-	const assetTokenProjectId = getAssetTokenProjectId(c);
-	if (assetTokenProjectId) {
-		c.set("assetTokenProjectId", assetTokenProjectId);
+	const assetTokenAccess = getAssetTokenAccess(c);
+	if (assetTokenAccess) {
+		c.set("assetTokenProjectId", assetTokenAccess.projectId);
+		c.set("assetTokenUserId", assetTokenAccess.userId);
 		return next();
 	}
 
