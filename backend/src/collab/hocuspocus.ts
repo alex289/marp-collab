@@ -8,11 +8,22 @@ import {
 import { documentFileExists } from "../projects/storage.ts";
 import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
+import { assertProjectStorageAvailable, StorageQuotaError } from "../projects/storage-quota.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
+import { finishDocumentOpen, reserveDocumentOpen } from "./open-documents.ts";
+import {
+	dropPendingUpdates,
+	inspectUpdate,
+	missingChanges,
+	readMessageUpdate,
+	RejectedUpdateError,
+	releaseUpdate,
+	reserveUpdate,
+} from "./update-limits.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);
@@ -70,6 +81,7 @@ export const collabServer = new Hocuspocus({
 			}
 
 			connectionConfig.readOnly = authorization.access.readOnly;
+			reserveDocumentOpen(collabServer.documents.values(), session.user.id, documentName);
 
 			return { userId: session.user.id };
 		} catch (error) {
@@ -79,12 +91,47 @@ export const collabServer = new Hocuspocus({
 	},
 	// oxlint-disable-next-line require-await
 	async connected({ socketId, documentName, context, connection }) {
+		finishDocumentOpen(context.userId, documentName);
 		registerProjectConnection({
 			socketId,
 			documentName,
 			userId: context.userId,
 			connection: connection.webSocket,
 		});
+	},
+	async beforeHandleMessage({ connection, document, documentName, update: message }) {
+		const parsed = parseProjectDocumentName(documentName);
+		// Hocuspocus never applies updates from read-only connections.
+		if (!parsed || parsed.fileId === PROJECT_PRESENCE_DOCUMENT_ID || connection.readOnly) {
+			return;
+		}
+		const update = readMessageUpdate(message);
+		if (!update) {
+			return;
+		}
+		let summary = inspectUpdate(document, update);
+		if (summary.insertedCharacters > 0) {
+			try {
+				await assertProjectStorageAvailable(parsed.projectId);
+			} catch (error) {
+				if (error instanceof StorageQuotaError) {
+					throw new RejectedUpdateError(error.message);
+				}
+				throw error;
+			}
+			// Other connections' updates may have been applied while waiting.
+			summary = inspectUpdate(document, update);
+		}
+		reserveUpdate(document, message, summary);
+	},
+	// oxlint-disable-next-line require-await
+	async afterHandleMessage({ connection, document, documentName, update: message }) {
+		releaseUpdate(message);
+		if (dropPendingUpdates(document)) {
+			logger.warn({ documentName }, "collab dropped changes that could not be applied");
+			// 4205 is Hocuspocus's ResetConnection; the missing-changes reason makes the client resync.
+			connection.close({ code: 4205, reason: missingChanges().reason });
+		}
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
@@ -104,6 +151,9 @@ export const collabServer = new Hocuspocus({
 			if (!document) {
 				// Refuse to reopen a renamed or deleted file from a stale client connection.
 				throw new Error(`Document not found: ${documentName}`);
+			}
+			if (dropPendingUpdates(document)) {
+				logger.warn({ documentName }, "collab dropped saved changes that could not be applied");
 			}
 
 			return document;

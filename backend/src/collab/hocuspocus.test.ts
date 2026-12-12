@@ -3,7 +3,9 @@ import { equal, rejects } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
+import { REJECTED_UPDATE_REASON_PREFIX } from "../../../shared/collaboration.ts";
 
 let tempDir: string;
 let collab: typeof import("./hocuspocus.ts");
@@ -42,4 +44,53 @@ test("refuses to load or store project documents while the project syncs with Gi
 		sync.release();
 		document.destroy();
 	}
+});
+
+test("refuses unsupported edits with a reason the client recognizes", async () => {
+	const documentName = "project/refusal/deck.md";
+	const source = new Y.Doc();
+	let update: Uint8Array | undefined;
+	source.on("update", (next: Uint8Array) => {
+		update = next;
+	});
+	source.getMap("junk").set("x", "y");
+	const encoder = encoding.createEncoder();
+	encoding.writeVarString(encoder, documentName);
+	encoding.writeVarUint(encoder, 0);
+	encoding.writeVarUint(encoder, 2);
+	encoding.writeVarUint8Array(encoder, update!);
+
+	await rejects(
+		collab.collabServer.configuration.beforeHandleMessage!({
+			connection: { readOnly: false },
+			document: new Y.Doc(),
+			documentName,
+			update: encoding.toUint8Array(encoder),
+		} as never),
+		(error: { reason?: string }) =>
+			error.reason === `${REJECTED_UPDATE_REASON_PREFIX}Unsupported document content`,
+	);
+});
+
+test("drops changes Yjs queued and asks the client to resync", async () => {
+	const source = new Y.Doc();
+	const updates: Uint8Array[] = [];
+	source.on("update", (update: Uint8Array) => updates.push(update));
+	source.getText("content").insert(0, "a");
+	source.getText("content").insert(1, "b");
+	const document = new Y.Doc();
+	// The second edit depends on the first, so Yjs queues it.
+	Y.applyUpdate(document, updates[1]!);
+	const closed: Array<{ reason: string }> = [];
+
+	await collab.collabServer.configuration.afterHandleMessage!({
+		connection: { close: (event: { reason: string }) => closed.push(event) },
+		document,
+		documentName: "project/pending/deck.md",
+		update: new Uint8Array(1),
+	} as never);
+
+	equal(document.store.pendingStructs, null);
+	equal(closed.length, 1);
+	equal(closed[0]!.reason.startsWith(REJECTED_UPDATE_REASON_PREFIX), false);
 });
