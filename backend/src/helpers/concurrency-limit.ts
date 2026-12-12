@@ -1,7 +1,4 @@
-/**
- * Admits at most `total` operations at a time, and at most `perUser` for any one user, so one
- * user cannot take every slot. Returns a release function, or null when the operation must wait.
- */
+/** Returns a release function, or null when all slots or the user's slots are taken. */
 export function createConcurrencyLimit(
 	total: number,
 	perUser: number,

@@ -10,8 +10,7 @@ describe("restoring a repository snapshot", () => {
 	let tempDir: string;
 	let source: string;
 	let count = 0;
-	// Ignores the machine's Git config and turns off housekeeping, which on some hosts repacks
-	// after a fetch and would make every test look like a repack happened.
+	// Host Git config or auto gc could repack after a fetch, which these tests must control.
 	const gitConfig = ["user.name=T", "user.email=t@e", "maintenance.auto=false", "gc.auto=0"];
 	const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 	const run = (dir: string, ...args: string[]) =>
@@ -34,7 +33,6 @@ describe("restoring a repository snapshot", () => {
 		await rm(tempDir, { recursive: true, force: true });
 	});
 
-	/** A repository with a local commit and the source's main branch, optionally fetched as a pack. */
 	async function repository(packed: boolean) {
 		const dir = join(tempDir, `repo-${count++}`);
 		await mkdir(dir);
@@ -56,7 +54,6 @@ describe("restoring a repository snapshot", () => {
 		return dir;
 	}
 
-	/** Fetches a new commit from the source as a pack, as a pull would. */
 	async function fetchNewCommit(dir: string) {
 		await writeFile(join(source, `slide-${count++}.md`), "New\n");
 		run(source, "add", ".");
@@ -94,7 +91,6 @@ describe("restoring a repository snapshot", () => {
 		const snapshot = await snapshotRepository(dir);
 		const refsBefore = refs(dir);
 		await fetchNewCommit(dir);
-		// Replaces every pack, including those the snapshot lists, with one holding all objects.
 		run(dir, "repack", "-q", "-a", "-d");
 
 		deepEqual(await restoreRepository(dir, snapshot), { repacked: true });
@@ -103,7 +99,6 @@ describe("restoring a repository snapshot", () => {
 	});
 
 	test("keeps new packs when loose objects were packed", async () => {
-		// Only loose objects: no pack the snapshot lists can go missing.
 		const dir = await repository(false);
 		const snapshot = await snapshotRepository(dir);
 		deepEqual(snapshot.packs, []);

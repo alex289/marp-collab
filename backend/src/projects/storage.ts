@@ -125,11 +125,9 @@ export type ProjectContentUsage = {
 	fileCount: number;
 	/** Includes saved collaboration state, which grows with edit history. */
 	totalBytes: number;
-	/** Size of each existing file by project-relative id. */
 	fileBytes: Map<string, number>;
 };
 
-/** Counts the user-visible files of a project for upload quotas; collaboration state is excluded. */
 export async function getProjectContentUsage(projectId: string): Promise<ProjectContentUsage> {
 	const projectDir = await getProjectDirectory(projectId);
 	const fileBytes = new Map<string, number>();

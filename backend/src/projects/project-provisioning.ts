@@ -53,10 +53,8 @@ export function provisionProjectFromTemplate(
 }
 
 /**
- * `maxTotalBytes` refuses an archive early, while extracting. The owner's other writes can use
- * the same space meanwhile, so the staged files are checked against the quota again, with the
- * owner's writes held back, right before they are published. Extraction itself runs outside
- * that queue, so it does not hold up the owner's uploads.
+ * `maxTotalBytes` only refuses an archive early. Other writes can use the space meanwhile, so the
+ * staged files are checked against the quota again under the owner's storage lock.
  */
 export function provisionProjectFromZip(
 	project: ProjectToProvision,

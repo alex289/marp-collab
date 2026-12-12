@@ -1294,7 +1294,6 @@ describe("projects routes", () => {
 			const { provisionProjectFromZip } = await import("../../projects/project-provisioning.ts");
 			const { getProjectsByOwnerId } = await import("../../db/models/project.ts");
 			await limitStorage(t, 48 * 1024);
-			// The import route reads the allowance before extracting, while other writes can go on.
 			const allowance = await quota.getRemainingUserStorage("user-1");
 			const zip = await buildZipFile("raced.zip", [
 				{ name: "raced.png", content: "x".repeat(32 * 1024) },

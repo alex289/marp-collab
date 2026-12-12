@@ -467,14 +467,12 @@ describe("project Git sync", () => {
 			const marker = join(repository, ".git", "marp-collab-reset");
 			const head = () => git.resolveRef({ fs, dir: repository, ref: "refs/heads/slides" });
 
-			// Nothing to recover: the sync goes ahead without the marker.
 			await writeFile(marker, '{"comm');
 			await writeFile(join(dir, "after-cut.md"), "After\n");
 			await gitSync.pushProjectToGit({ projectId, author });
 			await rejects(readFile(marker), { code: "ENOENT" });
 			equal(run(remote, "show", "slides:after-cut.md"), "After");
 
-			// The commit survived, so the rollback finishes without the snapshot.
 			const commit = await head();
 			await writeFile(marker, `{"commit":"${commit}","snapshot":{"refs":{"refs/hea`);
 			await rm(join(repository, "after-cut.md"));
@@ -506,7 +504,6 @@ describe("project Git sync", () => {
 			await rejects(stat(marker), { code: "ENOENT" });
 			await stat(kept);
 			await stat(join(repository, ".git", "config"));
-			// The snapshot's (empty) refs were not applied.
 			equal(await tracking(), trackingBefore);
 		});
 
@@ -641,7 +638,7 @@ describe("project Git sync", () => {
 				await rejects(gitSync.pullProjectFromGit({ projectId, author }));
 				deepEqual(await packs(), packsBefore);
 				equal(refs(), refsBefore);
-				// Everything the refs need is still there. The reflog is the test's own Git fetch's.
+				// The reflog only references the test's own fetch.
 				run(repository, "fsck", "--connectivity-only", "--no-reflogs");
 
 				await rm(join(dir, "refused.md"), { recursive: true });

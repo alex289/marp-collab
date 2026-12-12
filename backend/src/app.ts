@@ -67,8 +67,8 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 });
 
 app.use("/api/*", apiAuthMiddleware);
-// Hono's body limit buffers chunked bodies in memory before any handler runs, so imports and
-// uploads could neither stream nor be refused early. Browsers send a length for these requests.
+// Hono's body limit buffers chunked bodies in memory before any handler runs. Browsers send a
+// length for these requests.
 const requireContentLength = (c: Context, next: Next) =>
 	c.req.header("transfer-encoding") ? c.text("Content-Length required", { status: 411 }) : next();
 app.post("/api/v1/projects/import", requireContentLength, uploadBodyLimit);
@@ -120,8 +120,7 @@ app.onError((err, c) => {
 	return c.json({ error: "Internal Server Error" }, 500);
 });
 
-// The ws default allows 100 MiB frames. Collab messages carry document updates, and editable
-// files are capped at 10 MiB, so anything much larger is abuse.
+// The ws default is 100 MiB; editable files are capped at 10 MiB.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
 // An unhandled WebSocket server error would throw synchronously.
 wss.on("error", (err) => {

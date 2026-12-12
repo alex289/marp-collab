@@ -30,7 +30,6 @@ import {
 	type GitCredentials,
 } from "./git-tasks.ts";
 
-/** Pulled files count toward the project owner's storage quota like uploads do. */
 async function assertPullWithinQuota(
 	projectId: string,
 	incomingBytes: number,
@@ -113,10 +112,7 @@ function parseSnapshot(value: unknown): RepositorySnapshot | null {
 	return { refs, packs: [...value.packs], ...(looseObjects === undefined ? {} : { looseObjects }) };
 }
 
-/**
- * Reads a rollback marker. `rollback` is null when no commit can be recovered from it; `damaged`
- * is set when the marker is not exactly what was written, so its snapshot is not trusted.
- */
+/** `rollback` is null when no commit can be recovered; when `damaged`, ignore the snapshot. */
 export function parseRollback(saved: string): { rollback: Rollback | null; damaged: boolean } {
 	const text = saved.trim();
 	if (!text.startsWith("{")) {
@@ -145,7 +141,6 @@ export function parseRollback(saved: string): { rollback: Rollback | null; damag
 		: { rollback: { commit: parsed.commit }, damaged: true };
 }
 
-/** Write to a temporary file and rename it, so the marker is never seen half written. */
 async function writeRollbackMarker(marker: string, rollback: Rollback): Promise<void> {
 	// Syncs on a repository run one at a time, so a fixed name cannot be shared.
 	const temporary = `${marker}.tmp`;
@@ -376,10 +371,8 @@ async function finishRollback(projectId: string, dir: string, branch: string): P
 	}
 	const { rollback, damaged } = parseRollback(saved);
 	if (!rollback) {
-		// The marker is complete on disk before the pull starts, so one that holds no commit was
-		// cut short while it was written (by a version that wrote it in place): the pull never ran
-		// and the branch is still where the marker would reset it. Refusing every sync until
-		// someone removes the file by hand would gain nothing.
+		// The marker is complete on disk before a pull starts, so one without a commit was cut short
+		// by an older version before its pull ran, and the branch has not moved.
 		logger.warn({ projectId }, "Removing an unreadable Git rollback marker");
 		await rm(marker, { force: true });
 		return;
@@ -423,8 +416,7 @@ export async function pullProjectFromGit({
 		message,
 	});
 	// Until the project files are updated, committing them would revert the pull.
-	// Persist the rollback target so the next sync can recover after a restart. Rolling back
-	// also removes what the pull fetched, which no quota counts.
+	// Persist the rollback target so the next sync can recover after a restart.
 	const marker = join(dir, ".git", RESET_FILE);
 	await writeRollbackMarker(marker, { commit, snapshot: await snapshotRepository(dir) });
 	const rollBack = async () => {
@@ -459,11 +451,8 @@ export async function pullProjectFromGit({
 	}
 	if (pull.pulled) {
 		try {
-			// Like uploads, check the owner's quota and copy the files without other writes between.
-			// Rebuilding collaboration state also writes to the project, so it happens before the
-			// next write for this owner is checked. The quota check does not count that state, but
-			// Yjs discards deleted text, so each file's state stays about the size of the Markdown
-			// it mirrors, which was counted and is bounded by the per-file limit.
+			// Collaboration state is rebuilt inside the owner's storage lock too. The quota check does
+			// not count it, but Yjs discards deleted text, so it stays about the size of the Markdown.
 			await withProjectOwnerStorage(projectId, async () => {
 				try {
 					await syncSupportedFiles(join(dir, folder), projectDirectory, {
