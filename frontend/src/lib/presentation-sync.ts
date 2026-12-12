@@ -1,3 +1,8 @@
+import {
+	clampPresentationView,
+	MAX_PRESENTATION_CLOCK_SKEW_MS,
+} from "../../../shared/presentation-sync.ts";
+
 export type PresentationZoomState = {
 	zoom: number;
 	originX: number;
@@ -135,6 +140,9 @@ export function nextPresentationTimestamp(maxTimestamp: number, now = Date.now()
 	return Math.max(now, maxTimestamp + 1);
 }
 
+/** Server allowance plus this window's own skew, so slow clocks accept what the server relays. */
+const MAX_PEER_TIMESTAMP_AHEAD_MS = 2 * MAX_PRESENTATION_CLOCK_SKEW_MS;
+
 export function parsePresentationSyncState(data: unknown): PresentationSyncState | null {
 	if (!data || typeof data !== "object") {
 		return null;
@@ -147,6 +155,8 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		!Number.isFinite(payload.slideIndex) ||
 		typeof payload.updatedAt !== "number" ||
 		!Number.isFinite(payload.updatedAt) ||
+		// A far-future timestamp would win every "newest state" comparison and lock the presentation.
+		payload.updatedAt > Date.now() + MAX_PEER_TIMESTAMP_AHEAD_MS ||
 		typeof payload.userId !== "string" ||
 		typeof payload.zoom !== "number" ||
 		!Number.isFinite(payload.zoom) ||
@@ -179,9 +189,9 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		return null;
 	}
 
-	return {
+	const state: PresentationSyncState = {
 		fileId: payload.fileId,
-		slideIndex: Math.max(0, Math.trunc(payload.slideIndex)),
+		slideIndex: payload.slideIndex,
 		blanked: typeof payload.blanked === "boolean" ? payload.blanked : undefined,
 		demo: typeof payload.demo === "boolean" ? payload.demo : undefined,
 		updatedAt: payload.updatedAt,
@@ -196,10 +206,17 @@ export function parsePresentationSyncState(data: unknown): PresentationSyncState
 		laserXPercent: payload.laserXPercent,
 		laserYPercent: payload.laserYPercent,
 	};
+	clampPresentationView(state);
+	return state;
 }
 
 function parseNonNegativeTimestamp(value: unknown): number | null {
-	if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+	if (
+		typeof value !== "number" ||
+		!Number.isFinite(value) ||
+		value < 0 ||
+		value > Date.now() + MAX_PEER_TIMESTAMP_AHEAD_MS
+	) {
 		return null;
 	}
 	return value;
