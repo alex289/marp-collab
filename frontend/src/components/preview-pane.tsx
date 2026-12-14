@@ -4,7 +4,7 @@ import {
 	useSlideFrameBridge,
 } from "@/hooks/use-slide-frame-bridge";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, MinusIcon, MonitorIcon, PlusIcon } from "lucide-react";
+import { Check, Copy, MinusIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SlideDisplay } from "@/lib/marp";
@@ -220,6 +220,7 @@ export const PreviewPane = ({
 
 		// Match --canvas in index.css because srcDoc cannot read the parent's custom properties.
 		const bg = resolvedTheme === "dark" ? "oklch(0.14 0 0)" : "oklch(0.92 0 0)";
+		const ring = getComputedStyle(document.documentElement).getPropertyValue("--ring");
 		const pageShadow =
 			resolvedTheme === "dark" ? "0 2px 12px rgb(0 0 0 / 0.55)" : "0 1px 6px rgb(0 0 0 / 0.18)";
 
@@ -252,14 +253,14 @@ export const PreviewPane = ({
         flex: 0 0 auto;
         border: 0;
         scroll-margin-block-start: 20px;
-        border-radius: 4px;
+        border-radius: 2px;
         box-shadow: ${pageShadow};
         height: auto !important;
         max-width: 100%;
         width: 100% !important;
       }
       div.marpit > svg[data-current-slide], body > section[data-current-slide] {
-        outline: 2px solid ${resolvedTheme === "dark" ? "#69b9ef" : "#0876b5"};
+        outline: 2px solid ${ring};
         outline-offset: 3px;
       }
     `,
@@ -277,13 +278,8 @@ export const PreviewPane = ({
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-canvas">
-			<div className="@container flex h-9 shrink-0 items-center gap-2 border-b bg-card px-3 lg:h-11">
+			<div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3">
 				<div className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground">
-					<MonitorIcon className="mr-1 size-4 shrink-0" />
-					<span className="hidden shrink-0 text-[13px] font-medium text-foreground @min-[480px]:inline">
-						Live preview
-					</span>
-
 					<span className="truncate">{label ? `Active file: ${label}` : "No file selected"}</span>
 					<Tooltip>
 						<TooltipTrigger
@@ -307,7 +303,7 @@ export const PreviewPane = ({
 						Slide {followSlideIndex + 1}
 					</span>
 				)}
-				<div className="flex shrink-0 items-center gap-1 border-l pl-2">
+				<div className="flex shrink-0 items-center gap-1">
 					<Tooltip>
 						<TooltipTrigger
 							render={

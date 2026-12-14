@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, FilePlus, FolderPlus, Upload } from "lucide-react";
+import { Download, FilePlus, Files, FolderPlus, Upload } from "lucide-react";
 import type { DeckFile } from "../../lib/types";
 import { CreateProjectEntryDialog } from "../../components/dialog/create-project-entry";
 import { DeleteFileDialog } from "../../components/dialog/delete-file";
@@ -108,9 +108,13 @@ export function ProjectFilesPanel({ workspace }: ProjectFilesPanelProps) {
 					}
 				}}
 			/>
-			<SidebarGroup className="pt-0">
-				<SidebarGroupLabel className="-mx-2 mb-2 flex h-11 items-center justify-between rounded-none border-b px-3 text-[13px] font-medium text-sidebar-foreground">
-					Files
+			<SidebarGroup>
+				<SidebarGroupLabel className="flex items-center justify-between pr-1 pl-0 pb-2 group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:opacity-100">
+					<div className="flex items-center gap-2">
+						<Files className="size-4" />
+						Files
+					</div>
+
 					<div className="flex items-center gap-1 group-data-[collapsible=icon]:hidden">
 						<ProjectFilesHeaderAction onClick={() => setCreateFileOpen(true)} label="New file">
 							<FilePlus />

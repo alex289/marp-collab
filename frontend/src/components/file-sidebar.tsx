@@ -73,12 +73,11 @@ const WorkspaceRailButton = ({
 					<button
 						type="button"
 						onClick={onClick}
-						aria-pressed={active}
 						aria-label={`${label} (${displayHotkey})`}
 						className={cn(
-							"flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-[18px]",
+							"flex h-9 w-9 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4",
 							active &&
-								"bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:text-sky-300",
+								"bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
 						)}
 					>
 						{children}
@@ -383,7 +382,7 @@ export const FileSidebar = ({
 			>
 				<SidebarContent className="h-full overflow-hidden border-r border-sidebar-border bg-sidebar">
 					<div className="flex h-full min-h-0 flex-1">
-						<div className="flex w-12 shrink-0 flex-col items-center gap-2 border-r border-sidebar-border px-1.5 py-3 [&>button:last-child]:mt-auto group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:border-r-0">
+						<div className="flex w-12 shrink-0 flex-col items-center gap-2 border-r border-sidebar-border px-1.5 py-2 group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:border-r-0">
 							<WorkspaceRailButtons
 								activePanel={activePanel}
 								onPanelClick={handlePanelButtonClick}

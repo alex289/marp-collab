@@ -232,7 +232,7 @@ function FileTreeItem({ node }: { node: FileTreeNode }) {
 					<SidebarMenuButton
 						isActive={selectedFileId === file.id}
 						className={cn(
-							"pr-14! text-[13px] hover:bg-accent hover:text-accent-foreground data-active:bg-primary/10 data-active:text-primary dark:data-active:text-sky-300",
+							"pr-14! hover:bg-accent hover:text-accent-foreground",
 							filePresence.length > 0 && "pr-24!",
 						)}
 						onClick={() => selectFile(file)}
