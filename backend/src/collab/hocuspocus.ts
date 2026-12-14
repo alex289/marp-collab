@@ -10,9 +10,17 @@ import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
-import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
+import { registerProjectConnection } from "./connections.ts";
+import { findEndedSessionIds } from "../db/models/session.ts";
+import { startCollabSessionSweep } from "./session-sweep.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
+import {
+	type CollabContext,
+	forgetAwarenessClients,
+	releaseAwarenessClients,
+	sanitizeAwarenessUpdate,
+} from "./awareness.ts";
 
 function isProjectPresenceDocument(documentName: string): boolean {
 	const parsed = parseProjectDocumentName(documentName);
@@ -28,10 +36,79 @@ function isSyncingProjectDocument(documentName: string): boolean {
 	);
 }
 
+/** Message stays empty: Hocuspocus prints every hook error that has a message, with its stack. */
+class CollabAccessDenied extends Error {
+	readonly detail: string;
+
+	constructor(detail: string) {
+		super();
+		this.detail = detail;
+	}
+}
+
+export const MAX_ACCESS_DENIALS_PER_CONNECTION = 20;
+
+export class CollabAccessDenials {
+	readonly #closeConnection: () => void;
+	readonly #limit: number;
+	#count = 0;
+
+	constructor(closeConnection: () => void, limit = MAX_ACCESS_DENIALS_PER_CONNECTION) {
+		this.#closeConnection = closeConnection;
+		this.#limit = limit;
+	}
+
+	/** Returns true when this denial reached the limit and closed the connection. */
+	record(): boolean {
+		this.#count += 1;
+		if (this.#count !== this.#limit) {
+			return false;
+		}
+		this.#closeConnection();
+		return true;
+	}
+}
+
+export type CollabConnectionContext = Partial<CollabContext> & {
+	accessDenials?: CollabAccessDenials;
+};
+
+function isAuthenticated(
+	context: CollabConnectionContext,
+): context is CollabConnectionContext & CollabContext {
+	return context.userId !== undefined;
+}
+
+export function handleAuthenticationFailure(
+	error: unknown,
+	{
+		documentName,
+		userId,
+		context,
+	}: { documentName: string; userId?: string; context?: CollabConnectionContext },
+): void {
+	if (error instanceof CollabAccessDenied) {
+		logger.debug({ documentName, userId, reason: error.detail }, "collab access denied");
+		if (context?.accessDenials?.record()) {
+			logger.warn({ userId }, "Closed collab connection after repeated access denials");
+		}
+		return;
+	}
+	if ((error as { reason?: unknown } | undefined)?.reason === GIT_SYNC_REJECTION_REASON) {
+		// Clients retry until the sync finishes, so this is not counted as a denial.
+		logger.debug({ documentName }, "collab document is syncing with Git");
+		return;
+	}
+	logger.error({ err: error, documentName }, "collab onAuthenticate failed");
+}
+
 function gitSyncRejection(): Error {
 	// Hocuspocus forwards only `reason` to the client; the message alone becomes "permission-denied".
-	return Object.assign(new Error(GIT_SYNC_REJECTION_REASON), { reason: GIT_SYNC_REJECTION_REASON });
+	// Clients retry every second during a sync; an empty message keeps Hocuspocus from printing it.
+	return Object.assign(new Error(), { reason: GIT_SYNC_REJECTION_REASON });
 }
+
+let stopSessionSweep: (() => void) | undefined;
 
 export const collabServer = new Hocuspocus({
 	timeout: 60_000,
@@ -40,55 +117,124 @@ export const collabServer = new Hocuspocus({
 		requestHeaders,
 		documentName,
 		connectionConfig,
+		context,
 	}: {
 		requestHeaders: Headers;
 		documentName: string;
 		connectionConfig: ConnectionConfiguration;
+		context: CollabConnectionContext;
 	}) {
-		// Hocuspocus does not log exceptions from this hook.
+		let userId: string | undefined;
 		try {
-			const session = await auth.api.getSession({ headers: requestHeaders });
+			// The cookie cache would accept a session for up to a minute after it was revoked.
+			const session = await auth.api.getSession({
+				headers: requestHeaders,
+				query: { disableCookieCache: true },
+			});
 			if (!session) {
-				throw new Error("Unauthorized");
+				throw new CollabAccessDenied("Unauthorized");
 			}
+			userId = session.user.id;
 
 			const parsed = parseProjectDocumentName(documentName);
 			if (!parsed) {
-				throw new Error("Invalid document name");
+				throw new CollabAccessDenied("Invalid document name");
 			}
 			const { projectId, fileId } = parsed;
 			if (fileId !== PROJECT_PRESENCE_DOCUMENT_ID && !isEditableExtension(fileId)) {
-				throw new Error("Only text files can be opened in the editor");
+				throw new CollabAccessDenied("Only text files can be opened in the editor");
 			}
 
-			const authorization = getProjectAuthorization(projectId, session.user.id, "read");
+			const authorization = getProjectAuthorization(projectId, userId, "read");
 			if (!authorization.allowed) {
-				throw new Error("Forbidden");
+				throw new CollabAccessDenied("Forbidden");
 			}
 			if (isSyncingProjectDocument(documentName)) {
 				throw gitSyncRejection();
 			}
 
-			connectionConfig.readOnly = authorization.access.readOnly;
+			// Presence only carries awareness and is never stored, so Yjs writes would only grow memory.
+			connectionConfig.readOnly =
+				authorization.access.readOnly || fileId === PROJECT_PRESENCE_DOCUMENT_ID;
 
-			return { userId: session.user.id };
+			return {
+				userId: session.user.id,
+				sessionId: session.session.id,
+				userName: session.user.name || session.user.email,
+				userImage: session.user.image ?? null,
+				readOnly: authorization.access.readOnly,
+			} satisfies CollabContext;
 		} catch (error) {
-			logger.error({ err: error, documentName }, "collab onAuthenticate failed");
+			handleAuthenticationFailure(error, { documentName, userId, context });
 			throw error;
 		}
 	},
 	// oxlint-disable-next-line require-await
-	async connected({ socketId, documentName, context, connection }) {
-		registerProjectConnection({
+	async connected({ socketId, documentName, context, connection, connectionConfig }) {
+		// Hocuspocus connects a document only after onAuthenticate returned the user.
+		if (!isAuthenticated(context)) {
+			return;
+		}
+		// Hocuspocus still applies updates queued before the socket closed; read-only rejects them.
+		const revoke = () => {
+			connection.readOnly = true;
+			connection.webSocket.close();
+		};
+		const unregister = registerProjectConnection({
 			socketId,
 			documentName,
 			userId: context.userId,
-			connection: connection.webSocket,
+			sessionId: context.sessionId,
+			connection: { close: revoke },
 		});
+		connection.onClose(unregister);
+		// Access or the session may have changed while the document loaded, before this connection
+		// was registered for revocation.
+		let stillAllowed = false;
+		try {
+			const parsed = parseProjectDocumentName(documentName);
+			const authorization = parsed
+				? getProjectAuthorization(parsed.projectId, context.userId, "read")
+				: undefined;
+			stillAllowed =
+				!!authorization?.allowed &&
+				!(authorization.access.readOnly && !connectionConfig.readOnly) &&
+				findEndedSessionIds([context.sessionId]).length === 0;
+		} catch (error) {
+			// Without an answer, the connection must not keep its write access.
+			logger.error({ err: error, documentName }, "collab access re-check failed");
+		}
+		if (!stillAllowed) {
+			revoke();
+		}
+	},
+	// oxlint-disable-next-line require-await
+	async onListen() {
+		stopSessionSweep ??= startCollabSessionSweep();
+	},
+	// oxlint-disable-next-line require-await
+	async onDestroy() {
+		stopSessionSweep?.();
+		stopSessionSweep = undefined;
+	},
+	// oxlint-disable-next-line require-await
+	async beforeHandleAwareness(payload) {
+		const { context } = payload;
+		// Hocuspocus handles awareness only after onAuthenticate filled in the context.
+		if (context && !isAuthenticated(context)) {
+			payload.states.clear();
+			payload.removedClients.clear();
+			return;
+		}
+		sanitizeAwarenessUpdate({ ...payload, context });
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
-		unregisterProjectConnection(socketId, documentName);
+		releaseAwarenessClients(documentName, socketId);
+	},
+	// oxlint-disable-next-line require-await
+	async afterUnloadDocument({ documentName }) {
+		forgetAwarenessClients(documentName);
 	},
 	async onLoadDocument({ documentName }: { documentName: string }) {
 		// A connection authenticated just before a sync started must not load pre-sync content.
@@ -103,13 +249,18 @@ export const collabServer = new Hocuspocus({
 			const document = await loadProjectDocument(documentName);
 			if (!document) {
 				// Refuse to reopen a renamed or deleted file from a stale client connection.
-				throw new Error(`Document not found: ${documentName}`);
+				logger.debug({ documentName }, "collab document not found");
+				throw new CollabAccessDenied("Document not found");
 			}
 
 			return document;
 		} catch (error) {
+			if (error instanceof CollabAccessDenied) {
+				throw error;
+			}
 			logger.error({ err: error, documentName }, "collab onLoadDocument failed");
-			throw error;
+			// Hocuspocus prints hook error messages unescaped, so only the log line above carries details.
+			throw new Error();
 		}
 	},
 	async onStoreDocument({ documentName, document }: { documentName: string; document: Y.Doc }) {

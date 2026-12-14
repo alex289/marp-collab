@@ -1,7 +1,9 @@
 import { describe, test } from "node:test";
-import { equal } from "node:assert/strict";
+import { deepEqual, equal } from "node:assert/strict";
 import {
 	closeProjectCollaboratorConnections,
+	closeSessionConnections,
+	getConnectedSessionIds,
 	registerProjectConnection,
 	unregisterProjectConnection,
 } from "./connections.ts";
@@ -22,6 +24,31 @@ const createConnection = () => {
 };
 
 describe("collab connection registry", () => {
+	test("keeps the open copy of a document that is open twice on one socket", () => {
+		const first = createConnection();
+		const second = createConnection();
+		const documentName = "project/dup-proj/presentation.md";
+		registerProjectConnection({
+			socketId: "dup-socket",
+			documentName,
+			userId: "dup-user",
+			sessionId: "dup-session",
+			connection: first.connection,
+		});
+		const unregisterSecond = registerProjectConnection({
+			socketId: "dup-socket",
+			documentName,
+			userId: "dup-user",
+			sessionId: "dup-session",
+			connection: second.connection,
+		});
+
+		unregisterSecond();
+		equal(closeSessionConnections(["dup-session"]), 1);
+		equal(first.closeCalls, 1);
+		equal(second.closeCalls, 0);
+	});
+
 	test("closes only the removed collaborator's connections for the project", () => {
 		const removedProjectConnection = createConnection();
 		const removedProjectConnectionTwo = createConnection();
@@ -32,24 +59,28 @@ describe("collab connection registry", () => {
 			socketId: "socket-1",
 			documentName: "project/project-1/presentation.md",
 			userId: "user-1",
+			sessionId: "user-1-session",
 			connection: removedProjectConnection.connection,
 		});
 		registerProjectConnection({
 			socketId: "socket-2",
 			documentName: "project/project-1/notes.md",
 			userId: "user-1",
+			sessionId: "user-1-session",
 			connection: removedProjectConnectionTwo.connection,
 		});
 		registerProjectConnection({
 			socketId: "socket-3",
 			documentName: "project/project-2/presentation.md",
 			userId: "user-1",
+			sessionId: "user-1-session",
 			connection: removedOtherProjectConnection.connection,
 		});
 		registerProjectConnection({
 			socketId: "socket-4",
 			documentName: "project/project-1/presentation.md",
 			userId: "user-2",
+			sessionId: "user-2-session",
 			connection: otherUserConnection.connection,
 		});
 
@@ -72,12 +103,14 @@ describe("collab connection registry", () => {
 			socketId: "socket-5",
 			documentName: "project/project-1/presentation.md",
 			userId: "user-1",
+			sessionId: "user-1-session",
 			connection: connection.connection,
 		});
 		registerProjectConnection({
 			socketId: "socket-5",
 			documentName: "project/project-2/presentation.md",
 			userId: "user-1",
+			sessionId: "user-1-session",
 			connection: connection.connection,
 		});
 
@@ -92,12 +125,14 @@ describe("collab connection registry", () => {
 			socketId: "rc-socket-1",
 			documentName: "project/rc-proj/presentation.md",
 			userId: "rc-user",
+			sessionId: "rc-user-session",
 			connection: connection.connection,
 		});
 		registerProjectConnection({
 			socketId: "rc-socket-1",
 			documentName: "project/rc-proj/notes.md",
 			userId: "rc-user",
+			sessionId: "rc-user-session",
 			connection: connection.connection,
 		});
 
@@ -113,6 +148,7 @@ describe("collab connection registry", () => {
 			socketId: "rc-socket-2",
 			documentName: "project/rc-proj-2/presentation.md",
 			userId: "rc-user-2",
+			sessionId: "rc-user-2-session",
 			connection: connection.connection,
 		});
 
@@ -129,11 +165,49 @@ describe("collab connection registry", () => {
 			socketId: "rc-socket-3",
 			documentName: "invalid-name",
 			userId: "rc-user-3",
+			sessionId: "rc-user-3-session",
 			connection: connection.connection,
 		});
 
 		equal(closeProjectCollaboratorConnections("invalid-name", "rc-user-3"), 0);
 		equal(connection.closeCalls, 0);
+	});
+
+	test("closes every document connection of an ended session", () => {
+		const presence = createConnection();
+		const deck = createConnection();
+		const otherSession = createConnection();
+
+		registerProjectConnection({
+			socketId: "session-socket-1",
+			documentName: "project/session-proj/presence",
+			userId: "session-user",
+			sessionId: "session-ended",
+			connection: presence.connection,
+		});
+		registerProjectConnection({
+			socketId: "session-socket-1",
+			documentName: "project/session-proj/deck.md",
+			userId: "session-user",
+			sessionId: "session-ended",
+			connection: deck.connection,
+		});
+		registerProjectConnection({
+			socketId: "session-socket-2",
+			documentName: "project/session-proj/deck.md",
+			userId: "session-user",
+			sessionId: "session-active",
+			connection: otherSession.connection,
+		});
+
+		deepEqual(getConnectedSessionIds(), new Set(["session-ended", "session-active"]));
+		equal(closeSessionConnections(["session-ended"]), 1);
+		equal(presence.closeCalls, 1);
+		equal(deck.closeCalls, 1);
+		equal(otherSession.closeCalls, 0);
+		deepEqual(getConnectedSessionIds(), new Set(["session-active"]));
+
+		unregisterProjectConnection("session-socket-2");
 	});
 
 	test("unregisterProjectConnection is a no-op for an unknown socket id", () => {

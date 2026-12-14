@@ -19,9 +19,21 @@ export function parseProjectDocumentName(documentName: string): ProjectDocumentI
 		return null;
 	}
 
+	const fileParts = parts.slice(2);
+	// Aliases such as `a.md/` or `dir//a.md` resolve to the same file on disk but would open as
+	// separate live documents that overwrite each other's saves.
+	if (
+		fileParts.some(
+			(part) =>
+				!part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"),
+		)
+	) {
+		return null;
+	}
+
 	return {
 		projectId: parts[1],
-		fileId: parts.slice(2).join("/"),
+		fileId: fileParts.join("/"),
 	};
 }
 

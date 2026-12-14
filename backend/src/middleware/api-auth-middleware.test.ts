@@ -50,26 +50,26 @@ describe("apiAuthMiddleware", () => {
 	});
 
 	test("rejects the file-listing route without a session, even with a valid token", async () => {
-		const token = signAssetToken("project-1");
+		const token = signAssetToken("project-1", "user-1");
 		const response = await app.request(`/api/v1/projects/project-1/files?token=${token}`);
 		equal(response.status, 401);
 	});
 
 	test("accepts a valid asset token on the file-download route without a session", async () => {
-		const token = signAssetToken("project-1");
+		const token = signAssetToken("project-1", "user-1");
 		const response = await app.request(`/api/v1/projects/project-1/files/image.png?token=${token}`);
 		equal(response.status, 200);
 		equal((await response.json()).assetTokenProjectId, "project-1");
 	});
 
 	test("rejects a token scoped to a different project than the URL", async () => {
-		const token = signAssetToken("project-1");
+		const token = signAssetToken("project-1", "user-1");
 		const response = await app.request(`/api/v1/projects/project-2/files/image.png?token=${token}`);
 		equal(response.status, 401);
 	});
 
 	test("rejects a valid token on non-GET requests to the file-download route", async () => {
-		const token = signAssetToken("project-1");
+		const token = signAssetToken("project-1", "user-1");
 		const response = await app.request(
 			`/api/v1/projects/project-1/files/image.png?token=${token}`,
 			{ method: "DELETE" },

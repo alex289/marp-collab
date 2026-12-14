@@ -87,6 +87,18 @@ describe("project storage", () => {
 			ok(result instanceof Uint8Array);
 			deepEqual(Array.from(result!), [0, 1, 2, 255]);
 		});
+
+		test("saves text and state for names close to the file system's length limit", async () => {
+			const documentName = `project/proj-long-name/${"a".repeat(247)}.md`;
+			await files.saveDocumentContent(documentName, "long");
+			await files.saveDocumentBinary(documentName, new Uint8Array([9]));
+			equal(await files.getDocumentContent(documentName), "long");
+			deepEqual(Array.from((await files.getDocumentBinary(documentName))!), [9]);
+			deepEqual(
+				(await files.getDeckFiles("proj-long-name")).map((file) => file.id),
+				[`${"a".repeat(247)}.md`],
+			);
+		});
 	});
 
 	describe("getDeckFiles", () => {
@@ -191,6 +203,17 @@ describe("project storage", () => {
 			ok(contents.includes("slides.md"));
 			ok(contents.includes("assets/logo.txt"));
 			ok(!contents.includes("slides.md.yjs"));
+		});
+
+		test("streams archives larger than the stream buffer", async () => {
+			const { randomBytes } = await import("node:crypto");
+			await files.saveProjectFile(
+				"zip-large",
+				"video.bin",
+				new Uint8Array(randomBytes(8 * 1024 * 1024)),
+			);
+			const archive = await readAll(await files.createProjectZipStream("zip-large"));
+			ok(archive.length > 8 * 1024 * 1024);
 		});
 	});
 

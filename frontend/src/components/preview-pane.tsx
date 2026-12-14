@@ -150,7 +150,7 @@ const staticSrcDoc = `<!doctype html>
       }
 
       ${SLIDE_FRAME_BRIDGE_SCRIPT}
-      listenForSlideFramePort(handlePortMessage);
+      listenForSlideFramePort(handlePortMessage, null, true);
     </script>
   </head>
   <body></body>

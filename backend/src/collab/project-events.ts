@@ -34,7 +34,8 @@ async function flushDocument(documentName: string): Promise<void> {
 		return;
 	}
 
-	await persistDocument(documentName, document);
+	// Hocuspocus stores under this mutex too; persisting outside it could race a debounced save.
+	await document.saveMutex.runExclusive(() => persistDocument(documentName, document));
 }
 
 function folderDocumentNames(projectId: string, folderPath: string): string[] {
