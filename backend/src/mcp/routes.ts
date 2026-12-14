@@ -42,8 +42,7 @@ const handleMcp = requireMcpAuth(
 	{
 		resource: mcpResource,
 		requiredScopes: [MCP_READ_SCOPE],
-		// Protected Resource Metadata omits offline_access; include write and
-		// offline_access here so new clients can edit and receive refresh tokens.
+		// Include write and offline_access so new clients can edit and receive refresh tokens.
 		challengeScopes: MCP_SCOPES,
 	},
 );
@@ -65,8 +64,51 @@ mcpRouter.all("/mcp", (c) => {
 	return c.body(null, 405);
 });
 
+const mcpResourcePath = new URL(mcpResource).pathname.replace(/\/$/, "");
+const protectedResourceMetadataPaths = new Set([
+	"/.well-known/oauth-protected-resource",
+	`/.well-known/oauth-protected-resource${mcpResourcePath}`,
+]);
+
+// @better-auth/mcp strips offline_access from Protected Resource Metadata, so clients that read
+// scopes only from PRM never request refresh tokens.
+async function handleWellKnown(request: Request): Promise<Response> {
+	const response = await auth.handler(request);
+	const { pathname } = new URL(request.url);
+	if (
+		request.method !== "GET" ||
+		response.status !== 200 ||
+		!protectedResourceMetadataPaths.has(pathname)
+	) {
+		return response;
+	}
+	const body = await response.text();
+	let metadata: unknown;
+	try {
+		metadata = JSON.parse(body);
+	} catch {
+		return new Response(body, { status: response.status, headers: response.headers });
+	}
+	if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+		return new Response(body, { status: response.status, headers: response.headers });
+	}
+	const record = metadata as Record<string, unknown>;
+	const scopes = Array.isArray(record.scopes_supported)
+		? record.scopes_supported.filter((scope): scope is string => typeof scope === "string")
+		: [];
+	const headers = new Headers(response.headers);
+	headers.delete("content-length");
+	return new Response(
+		JSON.stringify({
+			...record,
+			scopes_supported: [...new Set([...scopes, ...MCP_SCOPES])],
+		}),
+		{ status: response.status, headers },
+	);
+}
+
 // These discovery paths sit outside the normal auth base path and must be public.
-mcpRouter.on(["GET", "OPTIONS"], "/.well-known/*", (c) => auth.handler(c.req.raw));
+mcpRouter.on(["GET", "OPTIONS"], "/.well-known/*", (c) => handleWellKnown(c.req.raw));
 
 async function getConsentDetails(request: Request) {
 	const params = new URL(request.url).searchParams;
@@ -79,7 +121,7 @@ async function getConsentDetails(request: Request) {
 	const verified = new URLSearchParams(query);
 	const clientId = verified.get("client_id");
 	const redirectUri = verified.get("redirect_uri");
-	const scopes = verified.get("scope")?.split(" ").filter(Boolean) ?? [];
+	const scopes = [...new Set(verified.get("scope")?.split(" ").filter(Boolean) ?? [])];
 	if (!clientId || !redirectUri || scopes.some((scope) => !MCP_SCOPES.includes(scope))) {
 		return null;
 	}

@@ -192,9 +192,21 @@ async function call(name: string, args: Record<string, unknown>, token = accessT
 }
 
 test("publishes public discovery and challenges unauthenticated MCP calls", async () => {
-	const metadata = await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`);
-	equal(metadata.status, 200, await metadata.clone().text());
-	equal((await metadata.json()).resource, `${origin}/mcp`);
+	for (const path of [
+		"/.well-known/oauth-protected-resource",
+		"/.well-known/oauth-protected-resource/mcp",
+	]) {
+		const metadata = await fetch(`${origin}${path}`);
+		equal(metadata.status, 200, await metadata.clone().text());
+		ok(metadata.headers.get("cache-control"));
+		const body = await metadata.json();
+		equal(body.resource, `${origin}/mcp`);
+		deepEqual(body.scopes_supported, [
+			"presentations:read",
+			"presentations:write",
+			"offline_access",
+		]);
+	}
 	const issuer = await fetch(`${origin}/.well-known/oauth-authorization-server/api/v1/auth`);
 	equal(issuer.status, 200, await issuer.clone().text());
 	const config = await issuer.json();
@@ -226,6 +238,64 @@ test("completes consent and PKCE to obtain read/write and read-only MCP tokens",
 	readToken = (await tokenFor("presentations:read")).access_token;
 	ok(accessToken);
 	ok(readToken);
+});
+
+test("issues refresh tokens to clients that select scopes from Protected Resource Metadata", async () => {
+	const prm = await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)).json();
+	const registration = await fetch(`${origin}/api/v1/auth/oauth2/register`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			client_name: "Test assistant",
+			redirect_uris: ["http://127.0.0.1:9876/callback"],
+			token_endpoint_auth_method: "none",
+			grant_types: ["authorization_code", "refresh_token"],
+			response_types: ["code"],
+		}),
+	});
+	equal(registration.status, 201, await registration.clone().text());
+	const { client_id: prmClientId } = await registration.json();
+
+	const granted = await tokenFor(prm.scopes_supported.join(" "), { clientId: prmClientId });
+	ok(granted.refresh_token);
+
+	const refreshed = await fetch(`${origin}/api/v1/auth/oauth2/token`, {
+		method: "POST",
+		headers: { "content-type": "application/x-www-form-urlencoded" },
+		body: new URLSearchParams({
+			grant_type: "refresh_token",
+			refresh_token: granted.refresh_token,
+			client_id: prmClientId,
+			resource: `${origin}/mcp`,
+		}),
+	});
+	equal(refreshed.status, 200, await refreshed.clone().text());
+	const next = await refreshed.json();
+	ok(next.access_token);
+	ok(next.refresh_token);
+	equal((await rpc("tools/list", {}, next.access_token)).status, 200);
+
+	const duplicateQuery = new URLSearchParams({
+		client_id: prmClientId,
+		redirect_uri: "http://127.0.0.1:9876/callback",
+		response_type: "code",
+		scope: "presentations:read presentations:write offline_access offline_access",
+		resource: `${origin}/mcp`,
+		code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+		code_challenge_method: "S256",
+		state: "dup-scope-state",
+		prompt: "consent",
+	});
+	const authResponse = await fetch(`${origin}/api/v1/auth/oauth2/authorize?${duplicateQuery}`, {
+		headers: { cookie, accept: "application/json" },
+		redirect: "manual",
+	});
+	equal(authResponse.status, 200, await authResponse.clone().text());
+	const consentUrl = new URL((await authResponse.json()).url, origin);
+	const details = await (
+		await fetch(`${origin}/api/v1/mcp/consent${consentUrl.search}`, { headers: { cookie } })
+	).json();
+	deepEqual(details.scopes, ["presentations:read", "presentations:write", "offline_access"]);
 });
 
 test("rotates refresh tokens, replays retries within the reuse window, survives sign-out, and revokes on late reuse", async () => {
