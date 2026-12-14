@@ -640,43 +640,19 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 					: "flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-none py-0 ring-0"
 			}
 		>
-			<CardContent className="relative min-h-0 flex-1 p-0">
-				{yText ? (
-					<div ref={mountRef} className="h-full" />
-				) : (
-					<div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-						<div className="flex size-12 items-center justify-center rounded-md border border-dashed border-border bg-muted/40">
-							<FileText className="size-5" />
-						</div>
-						<span>Choose a file on the left to get started</span>
-					</div>
-				)}
-			</CardContent>
-
-			<Separator />
-			<CardFooter className="h-7 shrink-0 gap-3 bg-background px-2 py-1">
-				<div
-					className={cn(
-						"min-w-0 flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground tabular-nums",
-						isFocused ? "flex" : "hidden 2xl:flex",
-					)}
-				>
-					<span>{stats.words.toLocaleString()} words</span>
-					<span>{stats.chars.toLocaleString()} chars</span>
-					{fileKind === "Markdown" ? <span>{stats.slides.toLocaleString()} slides</span> : null}
-				</div>
-				<div className="ml-auto flex shrink-0 items-center gap-1">
-					{readOnly ? <Badge variant="outline">Read-only</Badge> : null}
-					<span className="mr-1 font-mono text-[11px] text-muted-foreground tabular-nums">
-						Ln {stats.cursorLine}, Col {stats.cursorColumn}
-					</span>
+			<div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[13px] font-medium lg:h-11">
+				<FileText className="size-4 shrink-0 text-muted-foreground" />
+				<span className="truncate" title={label ?? undefined}>
+					{label ?? "Editor"}
+				</span>
+				<div className="ml-auto flex items-center gap-1 text-muted-foreground">
 					<Tooltip>
 						<TooltipTrigger
 							render={
 								<Button
 									type="button"
-									variant="outline"
-									size="icon-sm"
+									variant="ghost"
+									size="icon"
 									aria-label="Format document"
 									disabled={!yText || !label || readOnly || fileKind === "No file" || isFormatting}
 									onClick={() => void handleFormat()}
@@ -694,8 +670,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							render={
 								<Button
 									type="button"
-									variant={wrapEnabled ? "secondary" : "outline"}
-									size="icon-sm"
+									variant={wrapEnabled ? "secondary" : "ghost"}
+									size="icon"
 									aria-label={wrapEnabled ? "Disable line wrapping" : "Enable line wrapping"}
 									onClick={() => setWrapEnabled((current) => !current)}
 								>
@@ -712,8 +688,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							render={
 								<Button
 									type="button"
-									variant={isFocused ? "secondary" : "outline"}
-									size="icon-sm"
+									variant={isFocused ? "secondary" : "ghost"}
+									size="icon"
 									aria-label={isFocused ? "Exit focus mode" : "Enter focus mode"}
 									onClick={() => setIsFocused((current) => !current)}
 								>
@@ -725,6 +701,38 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							<span>{isFocused ? "Exit focus mode" : "Enter focus mode"}</span>
 						</TooltipContent>
 					</Tooltip>
+				</div>
+			</div>
+			<CardContent className="relative min-h-0 flex-1 p-0">
+				{yText ? (
+					<div ref={mountRef} className="h-full" />
+				) : (
+					<div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+						<div className="flex size-12 items-center justify-center rounded-md border border-dashed border-border bg-muted/40">
+							<FileText className="size-5" />
+						</div>
+						<span>Choose a file on the left to get started</span>
+					</div>
+				)}
+			</CardContent>
+
+			<Separator />
+			<CardFooter className="h-8 shrink-0 gap-3 px-3 py-1">
+				<div
+					className={cn(
+						"min-w-0 truncate items-center gap-3 text-[11px] text-muted-foreground tabular-nums",
+						isFocused ? "hidden sm:flex" : "hidden 2xl:flex",
+					)}
+				>
+					<span>{stats.words.toLocaleString()} words</span>
+					<span>{stats.chars.toLocaleString()} chars</span>
+					{fileKind === "Markdown" ? <span>{stats.slides.toLocaleString()} slides</span> : null}
+				</div>
+				<div className="ml-auto flex shrink-0 items-center gap-1">
+					{readOnly ? <Badge variant="outline">Read-only</Badge> : null}
+					<span className="mr-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+						Ln {stats.cursorLine}, Col {stats.cursorColumn}
+					</span>
 				</div>
 			</CardFooter>
 		</Card>

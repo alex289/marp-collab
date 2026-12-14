@@ -4,7 +4,7 @@ import {
 	useSlideFrameBridge,
 } from "@/hooks/use-slide-frame-bridge";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, MinusIcon, PlusIcon } from "lucide-react";
+import { Check, Copy, MinusIcon, MonitorIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SlideDisplay } from "@/lib/marp";
@@ -60,9 +60,18 @@ const staticSrcDoc = `<!doctype html>
         window.scrollTo(0, 0);
       }
 
-      function scrollToSlide(index) {
+      var currentSlide = null;
+      function markCurrentSlide() {
         var slides = document.querySelectorAll('div.marpit > svg[data-marpit-svg], body > section');
-        var target = slides[index];
+        slides.forEach(function (slide, i) {
+          slide.toggleAttribute('data-current-slide', i === currentSlide);
+        });
+        return slides[currentSlide];
+      }
+
+      function scrollToSlide(index) {
+        currentSlide = index;
+        var target = markCurrentSlide();
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
 
@@ -142,6 +151,7 @@ const staticSrcDoc = `<!doctype html>
           document.getElementById('marp-styles').textContent = e.data.css;
         }
         document.body.innerHTML = e.data.html;
+        markCurrentSlide();
         if (e.data.scrollToTop) {
           window.scrollTo(0, 0);
           zoom = 1;
@@ -241,11 +251,16 @@ export const PreviewPane = ({
       body > section {
         flex: 0 0 auto;
         border: 0;
-        border-radius: 2px;
+        scroll-margin-block-start: 20px;
+        border-radius: 4px;
         box-shadow: ${pageShadow};
         height: auto !important;
         max-width: 100%;
         width: 100% !important;
+      }
+      div.marpit > svg[data-current-slide], body > section[data-current-slide] {
+        outline: 2px solid ${resolvedTheme === "dark" ? "#69b9ef" : "#0876b5"};
+        outline-offset: 3px;
       }
     `,
 			html: slides.html,
@@ -253,7 +268,7 @@ export const PreviewPane = ({
 	}, [load, slides, resolvedTheme, projectId, selectedFileId, port]);
 
 	useEffect(() => {
-		if (!load || followSlideIndex === null || !port.current) {
+		if (!load || !port.current) {
 			return;
 		}
 
@@ -262,8 +277,13 @@ export const PreviewPane = ({
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-canvas">
-			<div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3">
-				<div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+			<div className="@container flex h-9 shrink-0 items-center gap-2 border-b bg-card px-3 lg:h-11">
+				<div className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground">
+					<MonitorIcon className="mr-1 size-4 shrink-0" />
+					<span className="hidden shrink-0 text-[13px] font-medium text-foreground @min-[480px]:inline">
+						Live preview
+					</span>
+
 					<span className="truncate">{label ? `Active file: ${label}` : "No file selected"}</span>
 					<Tooltip>
 						<TooltipTrigger
@@ -282,7 +302,12 @@ export const PreviewPane = ({
 						<TooltipContent>{copiedLabel ? "Copied" : "Copy file name"}</TooltipContent>
 					</Tooltip>
 				</div>
-				<div className="flex shrink-0 items-center gap-1">
+				{followSlideIndex !== null && (
+					<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+						Slide {followSlideIndex + 1}
+					</span>
+				)}
+				<div className="flex shrink-0 items-center gap-1 border-l pl-2">
 					<Tooltip>
 						<TooltipTrigger
 							render={

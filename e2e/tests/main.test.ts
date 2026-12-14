@@ -486,6 +486,23 @@ test.describe("Editor page — file management", () => {
 		await expect(page.locator('iframe[title="Marp preview"]')).toBeVisible();
 	});
 
+	test("the current slide follows the cursor through preview updates", async ({ page }) => {
+		const editor = page.locator(".cm-content");
+		const current = page
+			.frameLocator('iframe[title="Marp preview"]')
+			.locator("[data-current-slide]");
+		await editor.click();
+		await page.keyboard.press("ControlOrMeta+A");
+		await page.keyboard.insertText("# One\n\n---\n\n# Two");
+		await expect(current).toContainText("Two");
+		await page.keyboard.insertText(" more");
+		await expect(current).toContainText("Two more");
+		await page.keyboard.press("ControlOrMeta+Home");
+		await expect(current).toContainText("One");
+		await page.getByRole("button", { name: "Enter focus mode" }).click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("button", { name: "Enter focus mode" })).toBeVisible();
+	});
 	test("auto-selects presentation.md and shows it in the editor", async ({ page }) => {
 		await expect(page.getByText("Active file: presentation.md")).toBeVisible();
 	});
