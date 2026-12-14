@@ -48,64 +48,53 @@
 }
 
 :root {
-	--background: oklch(0.97 0 0); /* light-gray chrome */
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0); /* white editor surface */
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: rgb(0, 105, 168);
-	--primary-foreground: oklch(0.977 0.013 236.62);
-	--secondary: oklch(0.94 0 0);
-	--secondary-foreground: oklch(0.21 0 0);
-	--muted: oklch(0.94 0 0);
-	--muted-foreground: oklch(0.5 0 0);
-	--accent: oklch(0.93 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0 0 0 / 10%);
-	--input: oklch(0 0 0 / 12%);
+	--background: #fbfcfe;
+	--foreground: #172434;
+	--card: #ffffff;
+	--card-foreground: var(--foreground);
+	--popover: #ffffff;
+	--popover-foreground: var(--foreground);
+	--primary: #006ba7;
+	--primary-foreground: #fff;
+	--secondary: #edf1f5;
+	--secondary-foreground: var(--foreground);
+	--muted: #eff3f7;
+	--muted-foreground: #58697b;
+	--accent: #e1effc;
+	--accent-foreground: #075e96;
+	--destructive: #bb3037;
+	--border: #dce2e9;
+	--input: #cbd5df;
 	--ring: var(--primary);
-	--radius: 0.5rem;
-	--canvas: oklch(0.92 0 0); /* preview desk, darker than chrome so pages read as paper */
-	--sidebar: oklch(0.97 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
+	--radius: 0.625rem;
+	--canvas: #edf1f5;
+	--sidebar: #f6f8fb;
+	--sidebar-foreground: var(--foreground);
 	--sidebar-primary: var(--primary);
 	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent: oklch(0.93 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0 0 0 / 10%);
-	--sidebar-ring: var(--primary);
+	--sidebar-accent: var(--accent);
+	--sidebar-accent-foreground: var(--accent-foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--ring);
 }
 
 .dark {
-	--background: oklch(0.16 0 0); /* app chrome: toolbar, rail */
-	--foreground: oklch(0.93 0 0);
-	--card: oklch(0.205 0 0); /* editor surface */
-	--card-foreground: oklch(0.93 0 0);
-	--popover: oklch(0.18 0 0); /* panels between chrome and editor */
-	--popover-foreground: oklch(0.93 0 0);
-	--primary: oklch(0.54 0.125 241); /* >=4.5:1 contrast with white on dark surfaces */
-	--primary-foreground: oklch(0.977 0.013 236.62);
-	--secondary: oklch(0.26 0 0);
-	--secondary-foreground: oklch(0.93 0 0);
-	--muted: oklch(0.24 0 0);
-	--muted-foreground: oklch(0.65 0 0);
-	--accent: oklch(0.26 0 0);
-	--accent-foreground: oklch(0.93 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 8%);
-	--input: oklch(1 0 0 / 12%);
-	--ring: var(--primary);
-	--canvas: oklch(0.14 0 0); /* deepest layer: preview desk */
-	--sidebar: oklch(0.16 0 0); /* rail+panel sit on chrome layer */
-	--sidebar-foreground: oklch(0.93 0 0);
-	--sidebar-primary: var(--primary);
-	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent: oklch(0.24 0 0);
-	--sidebar-accent-foreground: oklch(0.93 0 0);
-	--sidebar-border: oklch(1 0 0 / 8%);
-	--sidebar-ring: var(--primary);
+	--background: #161a1f;
+	--foreground: #eef1f6;
+	--card: #1c2127;
+	--popover: #222831;
+	--primary: #83c9ff;
+	--primary-foreground: #102438;
+	--secondary: #2c333d;
+	--muted: #282f38;
+	--muted-foreground: #acb7c5;
+	--accent: #203d56;
+	--accent-foreground: #a6d9ff;
+	--destructive: #ff8c90;
+	--border: #353d47;
+	--input: #485563;
+	--canvas: #101317;
+	--sidebar: #191d22;
 }
 
 @layer base {
@@ -123,6 +112,6 @@
 		@apply font-sans;
 	}
 	svg.lucide {
-		stroke-width: 1.5;
+		stroke-width: 1.75;
 	}
 }

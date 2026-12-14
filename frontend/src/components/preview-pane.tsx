@@ -208,8 +208,6 @@ export const PreviewPane = ({
 		const scrollToTop = prevFileKeyRef.current !== fileKey;
 		prevFileKeyRef.current = fileKey;
 
-		// Match --canvas in index.css because srcDoc cannot read the parent's custom properties.
-		const bg = resolvedTheme === "dark" ? "oklch(0.14 0 0)" : "oklch(0.92 0 0)";
 		const pageShadow =
 			resolvedTheme === "dark" ? "0 2px 12px rgb(0 0 0 / 0.55)" : "0 1px 6px rgb(0 0 0 / 0.18)";
 
@@ -221,7 +219,7 @@ export const PreviewPane = ({
         margin: 0;
         min-height: 100%;
         box-sizing: border-box;
-        background: ${bg};
+        background: transparent;
         overflow: auto;
       }
       *, *::before, *::after {
@@ -338,7 +336,7 @@ export const PreviewPane = ({
 			<iframe
 				title="Marp preview"
 				srcDoc={withCspNonce(staticSrcDoc)}
-				className="min-h-0 w-full flex-1"
+				className="min-h-0 w-full flex-1 scheme-light"
 				sandbox="allow-scripts"
 				onLoad={connect}
 			/>
