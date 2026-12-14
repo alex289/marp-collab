@@ -181,6 +181,26 @@ async function getPreviewSlideMetrics(page: Page) {
 	};
 }
 
+// Slide frames inherit the app's CSP, so a blocked script there fails silently.
+const cspViolations: string[] = [];
+
+test.beforeEach(({ context }) => {
+	cspViolations.length = 0;
+	const watch = (page: Page) => {
+		page.on("console", (message) => {
+			if (message.type() === "error" && /Content Security Policy/i.test(message.text())) {
+				cspViolations.push(message.text());
+			}
+		});
+	};
+	context.pages().forEach(watch);
+	context.on("page", watch);
+});
+
+test.afterEach(() => {
+	expect(cspViolations).toEqual([]);
+});
+
 test.describe("Dashboard", () => {
 	test("shows empty state on a fresh account", async ({ page }) => {
 		await page.goto("/");

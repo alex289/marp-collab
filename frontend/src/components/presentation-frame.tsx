@@ -5,7 +5,7 @@ import {
 } from "@/hooks/use-slide-frame-bridge";
 import type { SlideDisplay } from "@/lib/marp";
 import { getSectionMarkerSlides } from "@/lib/slide-blocks";
-import { useEffect, useMemo, type SyntheticEvent } from "react";
+import { useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
@@ -13,6 +13,7 @@ import builtinTransitionKeyframes from "@/lib/marp-transition-keyframes.css?raw"
 import { ArrowRightIcon, LaptopIcon, Mic2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoControls } from "@/components/demo-controls";
+import { withCspNonce } from "@/lib/csp-nonce";
 import {
 	findPresenterImage,
 	getNextPresenterChange,
@@ -583,7 +584,7 @@ const staticSrcDoc = `<!doctype html>
         }
 
         ${SLIDE_FRAME_BRIDGE_SCRIPT}
-        listenForSlideFramePort(handlePortMessage, report);
+        listenForSlideFramePort(handlePortMessage, report, true);
       })();
     </script>
   </body>
@@ -623,6 +624,19 @@ function SlideFrame({
 	onMetaChange,
 	className,
 }: SlideFrameProps) {
+	const frameConfig = { type: "presentation-config", interactive } as const;
+	const frameSlide = { type: "presentation-set-slide", index: slideIndex } as const;
+	const frameZoom = { type: "presentation-zoom", ...zoomState } as const;
+	const frameLaser = { type: "presentation-laser", ...laserState } as const;
+
+	// The document needs the requested slide and view state before the first content update.
+	const handleFrameConnect = (connection: MessagePort) => {
+		connection.postMessage(frameConfig);
+		connection.postMessage(frameSlide);
+		connection.postMessage(frameZoom);
+		connection.postMessage(frameLaser);
+	};
+
 	const { port, load, connect } = useSlideFrameBridge((event) => {
 		const payload = event.data;
 		if (!payload) {
@@ -658,24 +672,7 @@ function SlideFrame({
 		}
 
 		dispatchSlideFrameKey(payload);
-	});
-
-	const frameConfig = { type: "presentation-config", interactive } as const;
-	const frameSlide = { type: "presentation-set-slide", index: slideIndex } as const;
-	const frameZoom = { type: "presentation-zoom", ...zoomState } as const;
-	const frameLaser = { type: "presentation-laser", ...laserState } as const;
-
-	const handleFrameLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
-		const connection = connect(event);
-		if (!connection) {
-			return;
-		}
-		// The document needs the requested slide and view state before the first content update.
-		connection.postMessage(frameConfig);
-		connection.postMessage(frameSlide);
-		connection.postMessage(frameZoom);
-		connection.postMessage(frameLaser);
-	};
+	}, handleFrameConnect);
 
 	useEffect(() => {
 		port.current?.postMessage({ type: "marp-update", html, css });
@@ -700,10 +697,10 @@ function SlideFrame({
 	return (
 		<iframe
 			title={title}
-			srcDoc={staticSrcDoc}
+			srcDoc={withCspNonce(staticSrcDoc)}
 			className={className ?? "h-full w-full border-0"}
 			sandbox="allow-scripts"
-			onLoad={handleFrameLoad}
+			onLoad={connect}
 		/>
 	);
 }

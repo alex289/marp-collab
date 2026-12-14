@@ -10,7 +10,9 @@ import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
-import { registerProjectConnection, unregisterProjectConnection } from "./connections.ts";
+import { registerProjectConnection } from "./connections.ts";
+import { findEndedSessionIds } from "../db/models/session.ts";
+import { startCollabSessionSweep } from "./session-sweep.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
 import {
@@ -106,6 +108,8 @@ function gitSyncRejection(): Error {
 	return Object.assign(new Error(), { reason: GIT_SYNC_REJECTION_REASON });
 }
 
+let stopSessionSweep: (() => void) | undefined;
+
 export const collabServer = new Hocuspocus({
 	timeout: 60_000,
 	authenticationTimeout: 30_000,
@@ -122,7 +126,11 @@ export const collabServer = new Hocuspocus({
 	}) {
 		let userId: string | undefined;
 		try {
-			const session = await auth.api.getSession({ headers: requestHeaders });
+			// The cookie cache would accept a session for up to a minute after it was revoked.
+			const session = await auth.api.getSession({
+				headers: requestHeaders,
+				query: { disableCookieCache: true },
+			});
 			if (!session) {
 				throw new CollabAccessDenied("Unauthorized");
 			}
@@ -151,6 +159,7 @@ export const collabServer = new Hocuspocus({
 
 			return {
 				userId: session.user.id,
+				sessionId: session.session.id,
 				userName: session.user.name || session.user.email,
 				userImage: session.user.image ?? null,
 				readOnly: authorization.access.readOnly,
@@ -161,18 +170,52 @@ export const collabServer = new Hocuspocus({
 		}
 	},
 	// oxlint-disable-next-line require-await
-	async connected({ socketId, documentName, context, connection }) {
-		const { userId } = context;
+	async connected({ socketId, documentName, context, connection, connectionConfig }) {
 		// Hocuspocus connects a document only after onAuthenticate returned the user.
-		if (userId === undefined) {
+		if (!isAuthenticated(context)) {
 			return;
 		}
-		registerProjectConnection({
+		// Hocuspocus still applies updates queued before the socket closed; read-only rejects them.
+		const revoke = () => {
+			connection.readOnly = true;
+			connection.webSocket.close();
+		};
+		const unregister = registerProjectConnection({
 			socketId,
 			documentName,
-			userId,
-			connection: connection.webSocket,
+			userId: context.userId,
+			sessionId: context.sessionId,
+			connection: { close: revoke },
 		});
+		connection.onClose(unregister);
+		// Access or the session may have changed while the document loaded, before this connection
+		// was registered for revocation.
+		let stillAllowed = false;
+		try {
+			const parsed = parseProjectDocumentName(documentName);
+			const authorization = parsed
+				? getProjectAuthorization(parsed.projectId, context.userId, "read")
+				: undefined;
+			stillAllowed =
+				!!authorization?.allowed &&
+				!(authorization.access.readOnly && !connectionConfig.readOnly) &&
+				findEndedSessionIds([context.sessionId]).length === 0;
+		} catch (error) {
+			// Without an answer, the connection must not keep its write access.
+			logger.error({ err: error, documentName }, "collab access re-check failed");
+		}
+		if (!stillAllowed) {
+			revoke();
+		}
+	},
+	// oxlint-disable-next-line require-await
+	async onListen() {
+		stopSessionSweep ??= startCollabSessionSweep();
+	},
+	// oxlint-disable-next-line require-await
+	async onDestroy() {
+		stopSessionSweep?.();
+		stopSessionSweep = undefined;
 	},
 	// oxlint-disable-next-line require-await
 	async beforeHandleAwareness(payload) {
@@ -187,7 +230,6 @@ export const collabServer = new Hocuspocus({
 	},
 	// oxlint-disable-next-line require-await
 	async onDisconnect({ socketId, documentName }) {
-		unregisterProjectConnection(socketId, documentName);
 		releaseAwarenessClients(documentName, socketId);
 	},
 	// oxlint-disable-next-line require-await

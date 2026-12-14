@@ -220,7 +220,14 @@ export async function createProjectZipStream(projectId: string): Promise<Readabl
 		}
 	}
 
-	await archive.finalize();
+	// finalize() resolves only once the archive has been consumed, so awaiting it here deadlocks.
+	void (async () => {
+		try {
+			await archive.finalize();
+		} catch (error) {
+			archive.destroy(error instanceof Error ? error : new Error(String(error)));
+		}
+	})();
 	return archive;
 }
 
