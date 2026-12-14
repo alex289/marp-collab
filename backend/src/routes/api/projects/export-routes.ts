@@ -54,7 +54,7 @@ app.get("/:projectId/export/pdf/:fileId{.+}", async (c) => {
 	}
 
 	const projectId = c.req.param("projectId");
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 
 	const project = getProjectById(projectId);
 	if (!project) {

@@ -65,7 +65,7 @@ export const auth = betterAuth({
 			resource: mcpResource,
 			scopes: MCP_SCOPES,
 			grantTypes: ["authorization_code", "refresh_token"],
-			refreshTokenReuseInterval: 0,
+			refreshTokenReuseInterval: 30,
 			allowDynamicClientRegistration,
 			allowUnauthenticatedClientRegistration: allowDynamicClientRegistration,
 			// Clients come only from CIMD or opt-in registration; users must not manage them directly.

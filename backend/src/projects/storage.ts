@@ -11,6 +11,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { createReadStream, type Stats } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { ZipArchive } from "archiver";
@@ -33,13 +34,14 @@ function isValidProjectId(projectId: string): boolean {
 }
 
 function isProjectRelativePath(path: string): boolean {
+	if (path.length === 0 || isAbsolute(path)) {
+		return false;
+	}
+	const parts = path.replace(/\\/g, "/").split("/");
+	// Empty segments alias another path, and `.yjs` files hold internal collaboration state.
 	return (
-		path.length > 0 &&
-		!isAbsolute(path) &&
-		!path
-			.replace(/\\/g, "/")
-			.split("/")
-			.some((part) => part.startsWith("."))
+		!parts.some((part) => !part || part.startsWith(".")) &&
+		!parts.at(-1)!.toLowerCase().endsWith(DOCUMENT_STATE_SUFFIX)
 	);
 }
 
@@ -57,6 +59,9 @@ function resolveProjectFilePath(projectId: string, fileId: string): string | nul
 function resolveDocumentPath(documentName: string): string | null {
 	const identity = parseProjectDocumentName(documentName);
 	if (!identity) {
+		if (documentName.startsWith("project/")) {
+			throw new Error(`Invalid presentation file id: ${documentName}`);
+		}
 		return null;
 	}
 
@@ -244,6 +249,21 @@ export async function documentFileExists(documentName: string): Promise<boolean>
 	return (await getFileStatsSafe(filePath))?.isFile() ?? false;
 }
 
+/**
+ * The hidden temp file stays out of listings, Git sync and exports. Its name omits the target's,
+ * so names near the file system's length limit still save.
+ */
+async function writeFileAtomically(filePath: string, data: string | Uint8Array): Promise<void> {
+	const tempPath = join(dirname(filePath), `.${randomUUID()}.tmp`);
+	try {
+		await writeFile(tempPath, data);
+		await rename(tempPath, filePath);
+	} catch (error) {
+		await rm(tempPath, { force: true });
+		throw error;
+	}
+}
+
 export async function saveDocumentContent(documentName: string, content: string): Promise<void> {
 	const filePath = resolveDocumentPath(documentName);
 	if (!filePath) {
@@ -251,7 +271,7 @@ export async function saveDocumentContent(documentName: string, content: string)
 	}
 
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(filePath, content, "utf8");
+	await writeFileAtomically(filePath, content);
 }
 
 /** Create without ever overwriting a presentation another client just created. */
@@ -271,7 +291,7 @@ export async function saveDocumentBinary(documentName: string, data: Uint8Array)
 	}
 
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(documentStatePath(filePath), data);
+	await writeFileAtomically(documentStatePath(filePath), data);
 }
 
 export function isValidProjectFileLocation(projectId: string, fileId: string): boolean {

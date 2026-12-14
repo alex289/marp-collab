@@ -141,7 +141,8 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 		return c.json({ error: "Invalid upload destination" }, 400);
 	}
 
-	const fileId = destination ? `${destination}/${sanitized}` : sanitized;
+	const folder = destinationParseResult.data;
+	const fileId = folder ? `${folder}/${sanitized}` : sanitized;
 	if (!isValidProjectFileLocation(projectId, fileId)) {
 		return c.json({ error: "Invalid upload destination" }, 400);
 	}
@@ -158,7 +159,7 @@ app.post("/:projectId/files/upload", requireContentWrite, async (c) => {
 app.get("/:projectId/files/:fileId{.+}", async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 
 	if (isMarkdownFileId(fileId)) {
 		if (!isValidProjectFileLocation(projectId, fileId)) {
@@ -211,7 +212,7 @@ app.get("/:projectId/files/:fileId{.+}", async (c) => {
 app.patch("/:projectId/files/rename/:fileId{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 	const body = await c.req.json();
 	const parseResult = renameEntrySchema.safeParse(body);
 	if (!parseResult.success) {
@@ -229,7 +230,7 @@ app.patch("/:projectId/files/rename/:fileId{.+}", requireContentWrite, async (c)
 app.patch("/:projectId/files/:fileId{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 	const body = await c.req.json();
 	const parseResult = moveFileSchema.safeParse(body);
 	if (!parseResult.success) {
@@ -248,7 +249,7 @@ app.patch("/:projectId/files/:fileId{.+}", requireContentWrite, async (c) => {
 app.patch("/:projectId/folders/:folderPath{.+}/rename", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const folderPath = decodeURIComponent(c.req.param("folderPath"));
+	const folderPath = c.req.param("folderPath");
 	const body = await c.req.json();
 	const parseResult = renameEntrySchema.safeParse(body);
 	if (!parseResult.success) {
@@ -266,7 +267,7 @@ app.patch("/:projectId/folders/:folderPath{.+}/rename", requireContentWrite, asy
 app.delete("/:projectId/folders/:folderPath{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const folderPath = decodeURIComponent(c.req.param("folderPath"));
+	const folderPath = c.req.param("folderPath");
 	const result = await deleteProjectContentFolder(projectId, folderPath);
 	if (!result.ok) {
 		return c.json({ error: "Folder not found" }, 404);
@@ -278,7 +279,7 @@ app.delete("/:projectId/folders/:folderPath{.+}", requireContentWrite, async (c)
 app.delete("/:projectId/files/:fileId{.+}", requireContentWrite, async (c) => {
 	const { projectId } = c.req.param();
 
-	const fileId = decodeURIComponent(c.req.param("fileId"));
+	const fileId = c.req.param("fileId");
 	const result = await deleteProjectContentFile(projectId, fileId);
 	if (!result.ok) {
 		return c.json({ error: "File not found" }, 404);
