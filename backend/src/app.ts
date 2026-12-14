@@ -10,6 +10,8 @@ import { HTTPException } from "hono/http-exception";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { extname } from "node:path";
 import { isDev } from "./helpers/isDev.ts";
+import { serveAppShell } from "./helpers/app-shell.ts";
+import { authSecretProblem, rotatedSecretsProblem } from "./helpers/auth-secret.ts";
 import type { HonoVariables } from "./types.ts";
 import { WebSocketServer } from "ws";
 import { logger } from "./helpers/logger.ts";
@@ -17,8 +19,19 @@ import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
 import { StorageQuotaError } from "./projects/storage-quota.ts";
+import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
+
+const authSecretError =
+	authSecretProblem(process.env.AUTH_SECRET) ??
+	rotatedSecretsProblem(process.env.BETTER_AUTH_SECRETS);
+if (authSecretError) {
+	if (!isDev()) {
+		throw new Error(`${authSecretError}. Generate one with: openssl rand -base64 32`);
+	}
+	logger.warn(`${authSecretError}. This is refused outside development.`);
+}
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
@@ -66,6 +79,7 @@ app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
 	return auth.handler(c.req.raw);
 });
 
+app.use("/api/*", sameOriginMiddleware(process.env.URL ?? "http://localhost:5173"));
 app.use("/api/*", apiAuthMiddleware);
 // Hono's body limit buffers chunked bodies in memory before any handler runs. Browsers send a
 // length for these requests.
@@ -81,7 +95,10 @@ app.all("/api/*", (c) => {
 });
 
 if (!isDev()) {
+	const appShell = serveAppShell("./frontend");
 	app.get("/index.html", (c) => c.redirect("/", 301));
+	// The shell carries a per-response CSP nonce, so it must not come from the static handler.
+	app.get("/", appShell);
 
 	app.use(
 		"*",
@@ -104,7 +121,7 @@ if (!isDev()) {
 	);
 
 	// Client-side routes need the app shell when no static file matches.
-	app.get("*", serveStatic({ root: "./frontend", path: "index.html", precompressed: true }));
+	app.get("*", appShell);
 }
 
 app.onError((err, c) => {

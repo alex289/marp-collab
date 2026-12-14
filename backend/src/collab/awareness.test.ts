@@ -12,6 +12,7 @@ const context = {
 	userId: "user-1",
 	userName: "Ada",
 	userImage: "https://example.com/a.png",
+	sessionId: "session-1",
 	readOnly: false,
 };
 const connection = {} as never;

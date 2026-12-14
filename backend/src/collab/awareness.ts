@@ -8,6 +8,7 @@ import {
 
 export type CollabContext = {
 	userId: string;
+	sessionId: string;
 	userName: string;
 	userImage: string | null;
 	readOnly: boolean;

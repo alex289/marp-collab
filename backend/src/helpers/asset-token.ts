@@ -44,18 +44,24 @@ function quantizedExpiry(ttlSeconds: number): number {
  * Signs a short-lived, read-only, project-scoped token for loading project
  * assets (images, fonts, theme CSS) from contexts that can't send the
  * session cookie, e.g. the sandboxed presentation/preview iframes.
+ * Project access is re-checked for `userId` on every use.
  */
-export function signAssetToken(projectId: string, ttlSeconds = ASSET_TOKEN_TTL_SECONDS): string {
-	const payload = JSON.stringify({ projectId, expires: quantizedExpiry(ttlSeconds) });
+export function signAssetToken(
+	projectId: string,
+	userId: string,
+	ttlSeconds = ASSET_TOKEN_TTL_SECONDS,
+): string {
+	const payload = JSON.stringify({ projectId, userId, expires: quantizedExpiry(ttlSeconds) });
 	const encodedPayload = Buffer.from(payload).toString("base64url");
 	return `${encodedPayload}.${sign(payload)}`;
 }
 
-export function verifyAssetToken(token: string, projectId: string): boolean {
+/** Returns the user the token was issued to, or null when it is invalid for this project. */
+export function verifyAssetToken(token: string, projectId: string): string | null {
 	try {
 		const dotIndex = token.lastIndexOf(".");
 		if (dotIndex === -1) {
-			return false;
+			return null;
 		}
 		const encodedPayload = token.slice(0, dotIndex);
 		const signature = token.slice(dotIndex + 1);
@@ -68,16 +74,22 @@ export function verifyAssetToken(token: string, projectId: string): boolean {
 			expectedSignature.length !== actualSignature.length ||
 			!timingSafeEqual(expectedSignature, actualSignature)
 		) {
-			return false;
+			return null;
 		}
 
-		const parsed = JSON.parse(payload) as { projectId?: unknown; expires?: unknown };
-		return (
-			parsed.projectId === projectId &&
+		const parsed = JSON.parse(payload) as {
+			projectId?: unknown;
+			userId?: unknown;
+			expires?: unknown;
+		};
+		return parsed.projectId === projectId &&
+			typeof parsed.userId === "string" &&
+			parsed.userId.length > 0 &&
 			typeof parsed.expires === "number" &&
 			parsed.expires > Date.now()
-		);
+			? parsed.userId
+			: null;
 	} catch {
-		return false;
+		return null;
 	}
 }
