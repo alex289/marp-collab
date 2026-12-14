@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
 import { signOut, useSession } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +12,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+import { cn, getInitials } from "@/lib/utils";
 import { HelpDialog } from "./dialog/help-dialog";
 import { ModeToggle } from "./mode-toggle";
 import { useTheme } from "./theme-provider";
@@ -48,7 +48,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	const { data, refetch } = useSession();
 	const user = data?.user ?? null;
 	const router = useRouter();
-	const { setTheme } = useTheme();
+	const { theme, setTheme } = useTheme();
 
 	const [busy, setBusy] = useState(false);
 
@@ -68,121 +68,113 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 		return null;
 	}
 	return (
-		<header className="grid h-11 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-border bg-background px-2 sm:grid-cols-[1fr_auto_1fr]">
-			<div className="flex items-center gap-1 justify-self-start">
-				{breadcrumb ? (
-					<Link
-						to="/"
-						search={{ folder: breadcrumb.folderId }}
-						aria-label="Back to presentations"
-						className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-					>
-						<ChevronLeft className="h-4 w-4" />
-						<img src="/logo.svg" alt="" className="h-5 w-5" />
-						<span className="hidden sm:inline">Marp Collab</span>
-					</Link>
-				) : (
-					<Link
-						to="/"
-						className="flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-						aria-label="Marp Collab"
-					>
-						<img src="/logo.svg" alt="" className="h-5 w-5" />
-						<span className="hidden sm:inline">Marp Collab</span>
-					</Link>
-				)}
-			</div>
-
+		<header className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-card px-3 py-2 sm:min-h-15 sm:gap-x-3 sm:px-5 lg:flex-nowrap">
+			<Link
+				to="/"
+				search={{ folder: breadcrumb?.folderId }}
+				aria-label={breadcrumb ? "Back to presentations" : "Marp Collab"}
+				className="flex shrink-0 items-center gap-2 rounded-md text-base font-semibold tracking-tight hover:text-primary"
+			>
+				{breadcrumb && <ChevronLeft className="size-4 text-muted-foreground" />}
+				<img src="/logo.svg" alt="" className="size-7" />
+				<span className={breadcrumb ? "hidden lg:inline" : undefined}>Marp Collab</span>
+			</Link>
 			{breadcrumb ? (
 				<nav
 					aria-label="Breadcrumb"
-					className="flex min-w-0 items-center justify-center gap-1.5 text-sm text-muted-foreground"
+					className="flex min-w-0 flex-1 items-center gap-2 border-l pl-3 text-sm"
 				>
 					<Link
 						to="/"
-						className={cn(
-							"max-w-48 truncate hover:text-foreground",
-							breadcrumb.fileName && "max-sm:hidden",
-						)}
+						className="max-w-60 truncate font-semibold hover:underline"
 						search={{ folder: breadcrumb.folderId }}
 					>
 						{breadcrumb.projectName ?? "Untitled"}
 					</Link>
-					{breadcrumb.fileName ? (
+					{breadcrumb.fileName && (
 						<>
-							<ChevronRight className="h-3.5 w-3.5 shrink-0 max-sm:hidden" />
-							<span className="max-w-56 truncate font-medium text-foreground">
+							<ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground xl:block" />
+							<span className="hidden max-w-48 truncate text-muted-foreground xl:block">
 								{breadcrumb.fileName}
 							</span>
 						</>
-					) : null}
-					{breadcrumb.status ? (
+					)}
+					{breadcrumb.status && (
 						<Tooltip>
 							<TooltipTrigger
 								render={
 									<span
+										className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:ml-1"
 										aria-label={STATUS_LABEL[breadcrumb.status]}
-										className={cn(
-											"ml-1 size-2 shrink-0 rounded-full",
-											STATUS_DOT[breadcrumb.status],
-										)}
-									/>
+									>
+										<span className={cn("size-2 rounded-full", STATUS_DOT[breadcrumb.status])} />
+										<span className="hidden 2xl:inline">{STATUS_LABEL[breadcrumb.status]}</span>
+									</span>
 								}
 							/>
 							<TooltipContent>{STATUS_LABEL[breadcrumb.status]}</TooltipContent>
 						</Tooltip>
-					) : null}
+					)}
 				</nav>
 			) : (
-				<div />
+				<div className="flex-1" />
 			)}
-
-			<div className="flex items-center gap-1 justify-self-end">
-				{actions}
-				<div className="hidden items-center gap-1 sm:flex">
-					<HelpDialog />
-					<ModeToggle />
-
-					<Tooltip>
-						<TooltipTrigger
-							render={
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon"
-									onClick={onLogout}
-									disabled={busy}
-									aria-label="Logout"
-								>
-									<LogOut />
-								</Button>
-							}
-						/>
-						<TooltipContent>Logout</TooltipContent>
-					</Tooltip>
+			{actions && (
+				<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 max-sm:order-last max-sm:w-full sm:gap-2">
+					{actions}
 				</div>
-
+			)}
+			<div className="flex shrink-0 items-center gap-1 text-muted-foreground sm:border-l sm:pl-2">
+				<HelpDialog />
+				{!breadcrumb && <ModeToggle />}
 				<DropdownMenu>
 					<DropdownMenuTrigger
 						render={
 							<Button
 								type="button"
 								variant="ghost"
-								size="icon"
-								className="sm:hidden"
-								aria-label="More options"
+								aria-label="Account menu"
+								className="h-9 gap-2 rounded-full px-0 sm:ml-1"
 							>
-								<EllipsisVertical />
+								<span className="grid size-8 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary dark:text-foreground">
+									{getInitials(user.name) || "?"}
+								</span>
+								{!breadcrumb && (
+									<>
+										<span className="hidden max-w-40 truncate text-sm text-foreground sm:inline">
+											{user.name}
+										</span>
+										<ChevronDown className="mr-1 hidden sm:block" />
+									</>
+								)}
 							</Button>
 						}
 					/>
-					<DropdownMenuContent align="end">
+					<DropdownMenuContent align="end" className="w-56">
 						<DropdownMenuGroup>
-							<DropdownMenuLabel>Theme</DropdownMenuLabel>
-							<DropdownMenuItem onClick={() => setTheme("light")}>Light</DropdownMenuItem>
-							<DropdownMenuItem onClick={() => setTheme("dark")}>Dark</DropdownMenuItem>
-							<DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
+							<DropdownMenuLabel className="truncate text-sm text-foreground">
+								{user.name}
+							</DropdownMenuLabel>
+							<DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
 						</DropdownMenuGroup>
+						{breadcrumb && (
+							<>
+								<DropdownMenuSeparator />
+								<DropdownMenuGroup>
+									<DropdownMenuLabel>Theme</DropdownMenuLabel>
+									{(["light", "dark", "system"] as const).map((value) => (
+										<DropdownMenuItem
+											key={value}
+											className="capitalize"
+											onClick={() => setTheme(value)}
+										>
+											{value}
+											{theme === value && <Check className="ml-auto" />}
+										</DropdownMenuItem>
+									))}
+								</DropdownMenuGroup>
+							</>
+						)}
 						<DropdownMenuSeparator />
 						<DropdownMenuItem disabled={busy} onClick={() => void onLogout()}>
 							<LogOut />

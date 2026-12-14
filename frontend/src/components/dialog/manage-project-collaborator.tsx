@@ -157,7 +157,13 @@ export function ManageProjectCollaborator({ projectId }: { projectId: string }) 
 					render={
 						<DialogTrigger
 							render={
-								<Button type="button" variant="ghost" size="sm" aria-label="Share document">
+								<Button
+									type="button"
+									variant="outline"
+									size="lg"
+									className="h-8 gap-2 px-2 sm:h-9 sm:px-3 sm:text-[13px]"
+									aria-label="Share document"
+								>
 									<Share />
 									<span className="max-sm:sr-only">Share</span>
 								</Button>

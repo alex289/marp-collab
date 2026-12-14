@@ -689,7 +689,7 @@ test.describe("Editor: content editing", () => {
 		await expect(page.getByRole("button", { name: "Add slide" })).toHaveCount(0);
 		await overview.getByRole("button", { name: "Jump to slide 3", exact: true }).click();
 		await expect(editor.locator(".cm-activeLine")).toContainText("<!-- @include: part.md -->");
-		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		await expect(page.getByText("Slide 1/3", { exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Next", exact: true }).click();
 		await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -1367,7 +1367,7 @@ test.describe("Presentation mode", () => {
 
 		await waitForSidebar(page);
 
-		await page.getByRole("button", { name: "Start" }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		await expect(page).toHaveURL(/mode=present/);
 
 		await expect(page.getByRole("button", { name: "End presentation" })).toBeVisible();
@@ -1409,7 +1409,7 @@ test.describe("Presentation mode", () => {
 		await page.goto("/");
 		await createPresentation(page, "Fullscreen Demo Test");
 		await waitForSidebar(page);
-		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		const audienceOpened = page.waitForEvent("popup");
 		await page.getByRole("button", { name: "Open clean screen" }).click();
 		const audience = await audienceOpened;
@@ -1532,7 +1532,7 @@ test.describe("Presentation mode", () => {
 		await page.goto("/");
 		await createPresentation(page, "Floating Demo Shortcuts");
 		await waitForSidebar(page);
-		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		const start = page.getByRole("button", { name: "Start live demo" });
 		const controlsOpened = page.waitForEvent("popup");
 		await start.click();
@@ -1558,11 +1558,11 @@ test.describe("Presentation mode", () => {
 		await createPresentation(page, "Escape Test");
 		await page.waitForURL(/\/presentations\/.+/);
 
-		await expect(page.getByRole("button", { name: "Start" })).toBeVisible({
+		await expect(page.getByRole("button", { name: "Present", exact: true })).toBeVisible({
 			timeout: 10_000,
 		});
 
-		await page.getByRole("button", { name: "Start" }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		await expect(page).toHaveURL(/mode=present/);
 		await expect(page.getByRole("button", { name: "End presentation" })).toBeVisible();
 
@@ -1607,7 +1607,7 @@ test.describe("Presentation mode", () => {
 				.getByRole("heading", { name: "Slide Three" }),
 		).toBeAttached({ timeout: 10_000 });
 
-		await page.getByRole("button", { name: "Start", exact: true }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		await expect(page.getByText("Slide 1/3", { exact: true })).toBeVisible();
 
 		const audienceOpened = page.waitForEvent("popup");
@@ -2164,7 +2164,7 @@ test.describe("Presentation mode: slide counter and timer", () => {
 
 		expect(editorErrors).toEqual([]);
 
-		await page.getByRole("button", { name: "Start" }).click();
+		await page.getByRole("button", { name: "Present", exact: true }).click();
 		await expect(page).toHaveURL(/mode=present/);
 		await expect(page.getByRole("button", { name: "Next" })).toBeEnabled({ timeout: 15_000 });
 	});
@@ -2212,7 +2212,8 @@ test.describe("Navigation", () => {
 	test("logout redirects to login page", async ({ page }) => {
 		await page.goto("/");
 
-		await page.getByRole("button", { name: "Logout" }).click();
+		await page.getByRole("button", { name: "Account menu" }).click();
+		await page.getByRole("menuitem", { name: "Logout" }).click();
 		await expect(page).toHaveURL("/login?autoSignIn=false");
 		await expect(page.getByRole("button", { name: "Sign in with Mock" })).toBeVisible();
 	});

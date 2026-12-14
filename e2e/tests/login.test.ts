@@ -41,7 +41,8 @@ test("offers a choice and remembers the last provider after signing out", async 
 	await mockProvider.click();
 	await expect(page).toHaveURL("/");
 
-	await page.getByRole("button", { name: "Logout" }).click();
+	await page.getByRole("button", { name: "Account menu" }).click();
+	await page.getByRole("menuitem", { name: "Logout" }).click();
 	await expect(page).toHaveURL("/login?autoSignIn=false");
 	await expect(mockProvider.getByText("Last used", { exact: true })).toBeVisible();
 	await expect(otherProvider).toBeVisible();
