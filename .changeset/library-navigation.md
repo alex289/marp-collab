@@ -2,4 +2,4 @@
 "marp-collab": minor
 ---
 
-Browse folders and shared presentations from the library sidebar, with a compact layout on phones. Search, grid and table views stay available in each collection.
+Open Shared with me directly from the library heading. Browse folders above your presentations and search across owned and shared decks.

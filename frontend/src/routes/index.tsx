@@ -2,7 +2,6 @@ import ErrorAlert from "@/components/alerts/error-alert";
 import { ConnectAiAssistantDialog } from "@/components/dialog/connect-ai-assistant";
 import { CreatePresentationDialog } from "@/components/dialog/create-presentation";
 import { ProjectFolderDialog } from "@/components/dialog/project-folder";
-import { Button } from "@/components/ui/button";
 import { LoadingScreen } from "@/components/loading-screen";
 import Navbar from "@/components/navbar";
 import { ProjectDataTable } from "@/components/project-data-table";
@@ -31,9 +30,8 @@ import type { OwnedProject, ProjectFolder, ProjectListResponse } from "@/lib/typ
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
 import {
-	PanelsTopLeftIcon,
+	ArrowLeftIcon,
 	SearchIcon,
-	PlugIcon,
 	ChevronRightIcon,
 	LayoutGridIcon,
 	TablePropertiesIcon,
@@ -107,7 +105,8 @@ function RootComponent() {
 			(hasQuery
 				? !folder || (entry.id !== folderId && foldersInScope.has(entry.id))
 				: (entry.parentId ?? null) === folderId) &&
-			(shared || entry.name.toLocaleLowerCase().includes(normalizedQuery)),
+			!shared &&
+			entry.name.toLocaleLowerCase().includes(normalizedQuery),
 	);
 	const {
 		getDragSourceProps,
@@ -187,63 +186,35 @@ function RootComponent() {
 	}
 
 	return (
-		<div className="grid min-h-svh grid-cols-1 grid-rows-[auto_auto_1fr_auto] bg-background text-foreground lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr_auto]">
-			<div className="col-span-full">
-				<Navbar />
-			</div>
-			<aside className="flex min-w-0 flex-col gap-3 border-b bg-sidebar p-4 lg:gap-6 lg:border-r lg:border-b-0 lg:py-6">
-				<nav aria-label="Library" className="flex gap-1 text-sm font-medium lg:flex-col">
-					<Link
-						to="/"
-						search={{}}
-						className="flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 hover:bg-accent"
-						activeOptions={{ exact: true, includeSearch: true }}
-						activeProps={{ className: "bg-primary/10 text-primary dark:text-foreground" }}
-					>
-						<PanelsTopLeftIcon className="size-4 shrink-0" />
-						Presentations
-					</Link>
-					<Link
-						to="/"
-						search={{ shared: true }}
-						className="flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 hover:bg-accent"
-						activeProps={{ className: "bg-primary/10 text-primary dark:text-foreground" }}
-					>
-						<UsersIcon className="size-4 shrink-0" />
-						Shared with me{" "}
-						<span className="ml-auto hidden text-xs tabular-nums text-muted-foreground sm:inline">
-							{sharedProjects.length}
-						</span>
-					</Link>
-				</nav>
-				{visibleFolders.length > 0 && (
-					<ProjectFolderList
-						folders={visibleFolders}
-						allFolders={foldersById}
-						showLocation={hasQuery && !shared}
-						presentationCounts={presentationCounts}
-						getDropTargetProps={getDropTargetProps}
-					/>
-				)}
-
-				<div className="lg:mt-auto">
-					<ConnectAiAssistantDialog
-						trigger={
-							<Button variant="ghost" className="gap-2 text-muted-foreground">
-								<PlugIcon />
-								Connect assistant
-							</Button>
-						}
-					/>
-				</div>
-			</aside>
-			<main className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 p-4 sm:p-8 xl:px-12">
+		<div className="flex min-h-svh flex-col bg-background text-foreground">
+			<Navbar />
+			<main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
 				<div className="flex flex-wrap items-center justify-between gap-4">
-					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-						{shared ? "Shared with me" : "Presentations"}
-					</h1>
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+						<h1 className="text-2xl font-medium">{shared ? "Shared with me" : "Presentations"}</h1>
+						<nav aria-label="Library" className="text-xs text-muted-foreground">
+							{shared ? (
+								<Link
+									to="/"
+									search={{}}
+									className="flex items-center gap-1 hover:text-foreground hover:underline"
+								>
+									<ArrowLeftIcon className="size-3.5" /> Presentations
+								</Link>
+							) : (
+								<Link
+									to="/"
+									search={{ shared: true }}
+									className="flex items-center gap-1.5 hover:text-foreground hover:underline"
+								>
+									<UsersIcon className="size-3.5" /> Shared with me ({sharedProjects.length})
+								</Link>
+							)}
+						</nav>
+					</div>
 					{!shared && (
-						<div className="flex flex-wrap items-center gap-2 [&>button]:h-9 [&>button]:px-3 [&>button]:text-sm">
+						<div className="flex flex-wrap items-center gap-2">
+							{!folder && <ConnectAiAssistantDialog />}
 							<ProjectFolderDialog
 								key={`new-folder-${folderId ?? "overview"}`}
 								action="create"
@@ -293,8 +264,8 @@ function RootComponent() {
 								onChange={(event) => setSearch({ folderId: scope, query: event.target.value })}
 								placeholder={folder ? "Search folder" : "Search presentations"}
 								aria-label="Search presentations"
-								className="h-9 bg-card pl-9"
-							/>{" "}
+								className="pl-9"
+							/>
 						</div>
 						<div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
 							<Select
@@ -306,10 +277,7 @@ function RootComponent() {
 									}
 								}}
 							>
-								<SelectTrigger
-									className="h-9 flex-1 bg-card sm:w-44"
-									aria-label="Sort presentations"
-								>
+								<SelectTrigger className="flex-1 sm:w-44" aria-label="Sort presentations">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -332,7 +300,7 @@ function RootComponent() {
 								}}
 								variant="outline"
 								spacing={0}
-								className="[&_button]:size-9"
+
 								aria-label="Presentation view"
 							>
 								<ToggleGroupItem value="grid" aria-label="Grid view">
@@ -345,6 +313,15 @@ function RootComponent() {
 						</div>
 					</div>
 				) : null}
+				{visibleFolders.length > 0 && (
+					<ProjectFolderList
+						folders={visibleFolders}
+						allFolders={foldersById}
+						showLocation={hasQuery}
+						presentationCounts={presentationCounts}
+						getDropTargetProps={getDropTargetProps}
+					/>
+				)}
 				{shared ? null : visibleProjects.length === 0 ? (
 					emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
 				) : view === "table" ? (
@@ -357,7 +334,7 @@ function RootComponent() {
 						sorting={tableSorting}
 					/>
 				) : (
-					<div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 						{visibleProjects.map((project) => (
 							<ProjectCard
 								key={project.id}
@@ -384,7 +361,7 @@ function RootComponent() {
 								sorting={tableSorting}
 							/>
 						) : (
-							<div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 								{visibleSharedProjects.map((project) => (
 									<Link
 										key={project.projectId}
@@ -416,7 +393,7 @@ function RootComponent() {
 					</section>
 				)}
 			</main>
-			<footer className="lg:col-span-2 mt-auto px-6 py-4 text-end text-xs text-muted-foreground">
+			<footer className="mt-auto px-6 py-4 text-end text-xs text-muted-foreground">
 				<a
 					className="hover:underline"
 					href={
