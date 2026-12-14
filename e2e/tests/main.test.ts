@@ -205,7 +205,7 @@ test.describe("Dashboard", () => {
 	test("shows empty state on a fresh account", async ({ page }) => {
 		await page.goto("/");
 
-		await expect(page.getByRole("heading", { name: "Presentations" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Presentations", exact: true })).toBeVisible();
 		await expect(page.getByText("No presentations yet")).toBeVisible();
 		await expect(page.getByRole("button", { name: "Create Presentation" })).toBeVisible();
 		await expect(page.getByText(`Marp Collab v${APP_VERSION}`)).toBeVisible();
@@ -1808,7 +1808,7 @@ test.describe("Editor: settings panel", () => {
 		await page.getByRole("button", { name: "Delete" }).click();
 
 		await expect(page).toHaveURL("/", { timeout: 10_000 });
-		await expect(page.getByRole("heading", { name: "Presentations" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Presentations", exact: true })).toBeVisible();
 	});
 });
 
@@ -2255,7 +2255,7 @@ test.describe("Navigation", () => {
 
 		await page.getByRole("link", { name: "Back to presentations" }).click();
 		await expect(page).toHaveURL("/");
-		await expect(page.getByRole("heading", { name: "Presentations" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Presentations", exact: true })).toBeVisible();
 		await expect(page.getByRole("link", { name: /Nav Test/ })).toBeVisible();
 	});
 
