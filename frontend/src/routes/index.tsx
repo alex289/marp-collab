@@ -29,20 +29,12 @@ import {
 import type { OwnedProject, ProjectFolder, ProjectListResponse } from "@/lib/types";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
-import {
-	ArrowLeftIcon,
-	SearchIcon,
-	ChevronRightIcon,
-	LayoutGridIcon,
-	TablePropertiesIcon,
-	UsersIcon,
-} from "lucide-react";
+import { SearchIcon, ChevronRightIcon, LayoutGridIcon, TablePropertiesIcon } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 
 export const Route = createFileRoute("/")({
-	validateSearch: (search): { folder?: string; shared?: boolean } => ({
-		shared: search.shared === true || undefined,
+	validateSearch: (search): { folder?: string } => ({
 		folder: typeof search.folder === "string" ? search.folder : undefined,
 	}),
 	component: RootComponent,
@@ -69,7 +61,7 @@ const sortSelectItems = [
 ];
 
 function RootComponent() {
-	const { folder: requestedFolderId, shared } = Route.useSearch();
+	const { folder: requestedFolderId } = Route.useSearch();
 	const [search, setSearch] = useState<{ folderId?: string; query: string }>({ query: "" });
 	const [sortOption, setSortOption] = useState<ProjectSortOption>("created");
 	const [tableSorting, setTableSorting] = useState<SortingState>(tableSortingByOption.created);
@@ -81,12 +73,11 @@ function RootComponent() {
 	const sharedProjects = data?.sharedProjects ?? [];
 	const folders = data?.folders ?? [];
 	const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
-	const folder = !shared && requestedFolderId ? foldersById.get(requestedFolderId) : undefined;
+	const folder = requestedFolderId ? foldersById.get(requestedFolderId) : undefined;
 	const folderId = folder?.id ?? null;
 	const folderPath = folder ? getFolderPath(folder.id, foldersById) : [];
 	const ancestors = [{ id: null, name: "All presentations" }, ...folderPath.slice(0, -1)];
-	const scope = shared ? "shared" : folder?.id;
-	const query = search.folderId === scope ? search.query : "";
+	const query = search.folderId === folder?.id ? search.query : "";
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	const hasQuery = normalizedQuery.length > 0;
 	const foldersInScope = new Set(
@@ -105,7 +96,6 @@ function RootComponent() {
 			(hasQuery
 				? !folder || (entry.id !== folderId && foldersInScope.has(entry.id))
 				: (entry.parentId ?? null) === folderId) &&
-			!shared &&
 			entry.name.toLocaleLowerCase().includes(normalizedQuery),
 	);
 	const {
@@ -156,15 +146,14 @@ function RootComponent() {
 			updatedAt: project.updatedAt,
 		}),
 	);
-	const hasContent = shared
-		? sharedProjects.length > 0
-		: projects.length > 0 || sharedProjects.length > 0 || folders.length > 0;
+	const hasContent = projects.length > 0 || sharedProjects.length > 0 || folders.length > 0;
+	const showShared = !folder && visibleSharedProjects.length > 0;
 	let emptyMessage: string | undefined;
-	if (hasQuery && visibleFolders.length === 0 && (folder || !visibleSharedProjects.length)) {
+	if (hasQuery && visibleFolders.length === 0 && !showShared) {
 		emptyMessage = "No presentations match your search";
 	} else if (!hasQuery && folder && visibleFolders.length === 0) {
 		emptyMessage = "This folder is empty";
-	} else if (!hasQuery && !folder && projects.length === 0) {
+	} else if (!hasContent) {
 		emptyMessage = "No presentations yet";
 	}
 	const handleSortOptionChange = (value: ProjectSortOption) => {
@@ -190,39 +179,16 @@ function RootComponent() {
 			<Navbar />
 			<main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
 				<div className="flex flex-wrap items-center justify-between gap-4">
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-						<h1 className="text-2xl font-medium">{shared ? "Shared with me" : "Presentations"}</h1>
-						<nav aria-label="Library" className="text-xs text-muted-foreground">
-							{shared ? (
-								<Link
-									to="/"
-									search={{}}
-									className="flex items-center gap-1 hover:text-foreground hover:underline"
-								>
-									<ArrowLeftIcon className="size-3.5" /> Presentations
-								</Link>
-							) : (
-								<Link
-									to="/"
-									search={{ shared: true }}
-									className="flex items-center gap-1.5 hover:text-foreground hover:underline"
-								>
-									<UsersIcon className="size-3.5" /> Shared with me ({sharedProjects.length})
-								</Link>
-							)}
-						</nav>
+					<h1 className="text-2xl font-medium">Presentations</h1>
+					<div className="flex flex-wrap items-center gap-2">
+						{!folder && <ConnectAiAssistantDialog />}
+						<ProjectFolderDialog
+							key={`new-folder-${folderId ?? "overview"}`}
+							action="create"
+							parentId={folderId}
+						/>
+						<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
 					</div>
-					{!shared && (
-						<div className="flex flex-wrap items-center gap-2">
-							{!folder && <ConnectAiAssistantDialog />}
-							<ProjectFolderDialog
-								key={`new-folder-${folderId ?? "overview"}`}
-								action="create"
-								parentId={folderId}
-							/>
-							<CreatePresentationDialog key={folder?.id ?? "overview"} folderId={folder?.id} />
-						</div>
-					)}
 				</div>
 				{folder ? (
 					<nav
@@ -261,7 +227,7 @@ function RootComponent() {
 							<Input
 								type="search"
 								value={query}
-								onChange={(event) => setSearch({ folderId: scope, query: event.target.value })}
+								onChange={(event) => setSearch({ folderId: folder?.id, query: event.target.value })}
 								placeholder={folder ? "Search folder" : "Search presentations"}
 								aria-label="Search presentations"
 								className="pl-9"
@@ -322,7 +288,10 @@ function RootComponent() {
 						getDropTargetProps={getDropTargetProps}
 					/>
 				)}
-				{shared ? null : visibleProjects.length === 0 ? (
+				{visibleProjects.length > 0 && (visibleFolders.length > 0 || showShared) && (
+					<h2 className="text-sm font-medium text-muted-foreground">My presentations</h2>
+				)}
+				{visibleProjects.length === 0 ? (
 					emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
 				) : view === "table" ? (
 					<ProjectDataTable
@@ -346,14 +315,10 @@ function RootComponent() {
 						))}
 					</div>
 				)}
-				{!shared && (folder || !hasQuery || visibleSharedProjects.length === 0) ? null : (
+				{showShared && (
 					<section className="flex flex-col gap-4">
-						{!shared && <h2 className="text-lg font-medium">Shared presentations</h2>}
-						{visibleSharedProjects.length === 0 ? (
-							<p className="text-muted-foreground text-sm">
-								{hasQuery ? "No shared presentations match your search" : "No shared presentations"}
-							</p>
-						) : view === "table" ? (
+						<h2 className="text-sm font-medium text-muted-foreground">Shared with me</h2>
+						{view === "table" ? (
 							<ProjectDataTable
 								type="shared"
 								projects={visibleSharedProjects}
