@@ -26,11 +26,11 @@ export function ProjectFolderList({
 	}
 
 	return (
-		<section aria-labelledby="project-folders-heading" className="space-y-3">
-			<h2 id="project-folders-heading" className="text-sm font-medium text-muted-foreground">
+		<section aria-labelledby="project-folders-heading" className="min-w-0 space-y-2">
+			<h2 id="project-folders-heading" className="px-3 text-xs font-medium text-muted-foreground">
 				Folders
 			</h2>
-			<ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+			<ul className="grid max-h-44 gap-1 overflow-y-auto p-0.5 sm:grid-cols-2 lg:max-h-none lg:grid-cols-1">
 				{folders.map((folder) => {
 					const count = presentationCounts.get(folder.id) ?? 0;
 					const childCount = childCounts.get(folder.id) ?? 0;
@@ -44,15 +44,15 @@ export function ProjectFolderList({
 						<li
 							key={folder.id}
 							{...getDropTargetProps(folder.id)}
-							className="relative flex min-w-0 items-center gap-2 rounded-lg bg-card p-4 ring-1 ring-foreground/10 transition-colors hover:ring-foreground/25 data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
+							className="group/folder relative flex min-w-0 items-center gap-1 rounded-lg py-2 pr-1 pl-2 transition-colors hover:bg-accent data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
 						>
 							<Link
 								to="/"
 								search={{ folder: folder.id }}
 								aria-label={location ? `${location} / ${folder.name}` : folder.name}
-								className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none before:absolute before:inset-0 before:rounded-lg focus-visible:before:ring-2 focus-visible:before:ring-ring"
+								className="flex min-w-0 flex-1 items-center gap-2 rounded-lg outline-none before:absolute before:inset-0 before:rounded-lg focus-visible:before:ring-2 focus-visible:before:ring-ring"
 							>
-								<span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+								<span className="grid size-6 shrink-0 place-items-center text-muted-foreground">
 									<FolderIcon aria-hidden="true" className="size-4" />
 								</span>
 								<span className="flex min-w-0 flex-col">
@@ -60,14 +60,14 @@ export function ProjectFolderList({
 									{location && (
 										<span className="truncate text-xs text-muted-foreground">{location}</span>
 									)}
-									<span className="truncate text-xs text-muted-foreground tabular-nums">
+									<span className="text-xs text-muted-foreground tabular-nums">
 										{count} {count === 1 ? "presentation" : "presentations"}
 										{childCount > 0 &&
 											` · ${childCount} ${childCount === 1 ? "subfolder" : "subfolders"}`}
 									</span>
 								</span>
 							</Link>
-							<div className="relative flex shrink-0 items-center gap-1">
+							<div className="relative flex shrink-0 items-center pointer-fine:opacity-0 pointer-fine:group-hover/folder:opacity-100 pointer-fine:group-focus-within/folder:opacity-100">
 								<ProjectFolderDialog action="rename" folder={folder} />
 								<ProjectFolderDialog action="delete" folder={folder} />
 							</div>

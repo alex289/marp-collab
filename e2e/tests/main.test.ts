@@ -211,6 +211,17 @@ test.describe("Dashboard", () => {
 		await expect(page.getByText(`Marp Collab v${APP_VERSION}`)).toBeVisible();
 	});
 
+	test("opens the shared collection directly and returns to the library", async ({ page }) => {
+		await page.goto("/");
+		const library = page.getByRole("navigation", { name: "Library" });
+		await library.getByRole("link", { name: /Shared with me/ }).click();
+		await expect(page.getByRole("heading", { name: "Shared with me" })).toBeVisible();
+		await page.reload();
+		await expect(page.getByText("No shared presentations")).toBeVisible();
+		await library.getByRole("link", { name: "Presentations" }).click();
+		await expect(page.getByRole("button", { name: "Create presentation" })).toBeVisible();
+	});
+
 	test("opens subfolders and moves a presentation through the breadcrumbs", async ({ page }) => {
 		const parent = "Training";
 		const child = "Exercises";
