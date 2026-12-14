@@ -1,3 +1,4 @@
+import { PresentationCover } from "@/components/presentation-cover";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { ConnectAiAssistantDialog } from "@/components/dialog/connect-ai-assistant";
 import { CreatePresentationDialog } from "@/components/dialog/create-presentation";
@@ -335,6 +336,7 @@ function RootComponent() {
 										className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
 									>
 										<Card className="hover:ring-foreground/25 transition-colors cursor-pointer h-full">
+											<PresentationCover projectId={project.projectId} />
 											<CardHeader>
 												<CardTitle className="text-sm font-medium truncate">
 													{project.projectName}
@@ -399,6 +401,7 @@ function ProjectCard({
 				{...dragProps}
 				className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&[draggable=true]:active]:cursor-grabbing"
 			/>
+			<PresentationCover projectId={project.id} />
 			<CardHeader>
 				<CardTitle className="truncate text-sm font-medium">{project.name}</CardTitle>
 				<CardAction className="relative z-20">
