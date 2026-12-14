@@ -9,6 +9,7 @@ import migration001 from "./migrations/001_auth_setup.ts";
 import migration002 from "./migrations/002_projects.ts";
 import migration003 from "./migrations/003_mcp_auth.ts";
 import migration004 from "./migrations/004_project_folders.ts";
+import migration005 from "./migrations/005_nested_project_folders.ts";
 
 describe("database initialization and migrations", () => {
 	let tempDir: string;
@@ -30,7 +31,7 @@ describe("database initialization and migrations", () => {
 
 	test("user_version equals number of applied migrations", () => {
 		const version = db.pragma("user_version", { simple: true });
-		equal(version, 5);
+		equal(version, 6);
 	});
 
 	test("creates all auth tables", () => {
@@ -83,7 +84,7 @@ describe("database initialization and migrations", () => {
 
 	test("runMigrations is idempotent", () => {
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 5);
+		equal(db.pragma("user_version", { simple: true }), 6);
 	});
 });
 
@@ -97,7 +98,7 @@ test("a failed migration rolls back schema changes and leaves the database retry
 
 		db.exec('drop table "oauthClient"');
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 5);
+		equal(db.pragma("user_version", { simple: true }), 6);
 		ok(db.prepare("select name from sqlite_master where name = 'jwks'").get());
 	} finally {
 		db.close();
@@ -157,6 +158,60 @@ test("preserves folder assignments when upgrading a version 4 database", () => {
 		});
 		deepEqual(db.prepare("select folderId from project").get(), { folderId: "folder" });
 		deepEqual(db.pragma("foreign_key_check"), []);
+	} finally {
+		db.close();
+	}
+});
+
+test("appends offline_access to existing MCP OAuth clients when upgrading a version 5 database", () => {
+	const db = new Database(":memory:");
+	try {
+		db.pragma("foreign_keys = ON");
+		migration001.up(db);
+		migration002.up(db);
+		migration003.up(db);
+		migration004.up(db);
+		migration005.up(db);
+		db.pragma("user_version = 5");
+		const insert = db.prepare(
+			'insert into "oauthClient" (id, clientId, scopes, redirectUris) values (?, ?, ?, ?)',
+		);
+		insert.run(
+			"legacy",
+			"legacy-client",
+			JSON.stringify(["presentations:read", "presentations:write"]),
+			JSON.stringify(["http://127.0.0.1/callback"]),
+		);
+		insert.run(
+			"already-offline",
+			"offline-client",
+			JSON.stringify(["presentations:read", "offline_access"]),
+			JSON.stringify(["http://127.0.0.1/callback"]),
+		);
+		insert.run("null-scopes", "null-client", null, JSON.stringify(["http://127.0.0.1/callback"]));
+		insert.run(
+			"unrelated",
+			"unrelated-client",
+			JSON.stringify(["openid"]),
+			JSON.stringify(["http://127.0.0.1/callback"]),
+		);
+
+		runMigrations(db);
+
+		const readScopes = (id: string) =>
+			(
+				db.prepare('select scopes from "oauthClient" where id = ?').get(id) as {
+					scopes: string | null;
+				}
+			).scopes;
+		deepEqual(JSON.parse(readScopes("legacy")!), [
+			"presentations:read",
+			"presentations:write",
+			"offline_access",
+		]);
+		deepEqual(JSON.parse(readScopes("already-offline")!), ["presentations:read", "offline_access"]);
+		equal(readScopes("null-scopes"), null);
+		deepEqual(JSON.parse(readScopes("unrelated")!), ["openid"]);
 	} finally {
 		db.close();
 	}

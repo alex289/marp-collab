@@ -5,8 +5,16 @@ import migration002 from "./002_projects.ts";
 import migration003 from "./003_mcp_auth.ts";
 import migration004 from "./004_project_folders.ts";
 import migration005 from "./005_nested_project_folders.ts";
+import migration006 from "./006_mcp_client_offline_access.ts";
 
-const migrations = [migration001, migration002, migration003, migration004, migration005];
+const migrations = [
+	migration001,
+	migration002,
+	migration003,
+	migration004,
+	migration005,
+	migration006,
+];
 
 export function runMigrations(db: Database): void {
 	const applyMigrations = db.transaction(() => {
