@@ -68,54 +68,37 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 		return null;
 	}
 	return (
-		<header className="grid h-11 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-border bg-background px-2 sm:grid-cols-[1fr_auto_1fr]">
-			<div className="flex items-center gap-1 justify-self-start">
-				{breadcrumb ? (
-					<Link
-						to="/"
-						search={{ folder: breadcrumb.folderId }}
-						aria-label="Back to presentations"
-						className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-					>
-						<ChevronLeft className="h-4 w-4" />
-						<img src="/logo.svg" alt="" className="h-5 w-5" />
-						<span className="hidden sm:inline">Marp Collab</span>
-					</Link>
-				) : (
-					<Link
-						to="/"
-						className="flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-						aria-label="Marp Collab"
-					>
-						<img src="/logo.svg" alt="" className="h-5 w-5" />
-						<span className="hidden sm:inline">Marp Collab</span>
-					</Link>
-				)}
-			</div>
-
+		<header className="flex h-11 shrink-0 items-center gap-1 border-b bg-background px-2 sm:gap-2">
+			<Link
+				to="/"
+				search={{ folder: breadcrumb?.folderId }}
+				aria-label={breadcrumb ? "Back to presentations" : "Marp Collab"}
+				className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+			>
+				{breadcrumb && <ChevronLeft className="size-4" />}
+				<img src="/logo.svg" alt="" className="size-5" />
+				<span className="hidden sm:inline">Marp Collab</span>
+			</Link>
 			{breadcrumb ? (
 				<nav
 					aria-label="Breadcrumb"
-					className="flex min-w-0 items-center justify-center gap-1.5 text-sm text-muted-foreground"
+					className="flex min-w-0 flex-1 items-center gap-1.5 text-sm sm:border-l sm:pl-3"
 				>
 					<Link
 						to="/"
-						className={cn(
-							"max-w-48 truncate hover:text-foreground",
-							breadcrumb.fileName && "max-sm:hidden",
-						)}
+						className="max-w-60 truncate font-medium hover:underline"
 						search={{ folder: breadcrumb.folderId }}
 					>
 						{breadcrumb.projectName ?? "Untitled"}
 					</Link>
-					{breadcrumb.fileName ? (
+					{breadcrumb.fileName && (
 						<>
-							<ChevronRight className="h-3.5 w-3.5 shrink-0 max-sm:hidden" />
-							<span className="max-w-56 truncate font-medium text-foreground">
+							<ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground lg:block" />
+							<span className="hidden max-w-48 truncate text-muted-foreground lg:block">
 								{breadcrumb.fileName}
 							</span>
 						</>
-					) : null}
+					)}
 					{breadcrumb.status ? (
 						<Tooltip>
 							<TooltipTrigger
@@ -134,12 +117,12 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<div />
+				<div className="flex-1" />
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">
 				{actions}
-				<div className="hidden items-center gap-1 sm:flex">
+				<div className="hidden items-center gap-1 sm:flex sm:border-l sm:pl-2">
 					<HelpDialog />
 					<ModeToggle />
 
@@ -149,7 +132,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 								<Button
 									type="button"
 									variant="ghost"
-									size="icon"
+									size="icon-sm"
 									onClick={onLogout}
 									disabled={busy}
 									aria-label="Logout"
@@ -168,7 +151,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 							<Button
 								type="button"
 								variant="ghost"
-								size="icon"
+								size="icon-sm"
 								className="sm:hidden"
 								aria-label="More options"
 							>
