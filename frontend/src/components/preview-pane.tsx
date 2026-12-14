@@ -60,9 +60,18 @@ const staticSrcDoc = `<!doctype html>
         window.scrollTo(0, 0);
       }
 
-      function scrollToSlide(index) {
+      var currentSlide = null;
+      function markCurrentSlide() {
         var slides = document.querySelectorAll('div.marpit > svg[data-marpit-svg], body > section');
-        var target = slides[index];
+        slides.forEach(function (slide, i) {
+          slide.toggleAttribute('data-current-slide', i === currentSlide);
+        });
+        return slides[currentSlide];
+      }
+
+      function scrollToSlide(index) {
+        currentSlide = index;
+        var target = markCurrentSlide();
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
 
@@ -142,6 +151,7 @@ const staticSrcDoc = `<!doctype html>
           document.getElementById('marp-styles').textContent = e.data.css;
         }
         document.body.innerHTML = e.data.html;
+        markCurrentSlide();
         if (e.data.scrollToTop) {
           window.scrollTo(0, 0);
           zoom = 1;
@@ -210,6 +220,7 @@ export const PreviewPane = ({
 
 		// Match --canvas in index.css because srcDoc cannot read the parent's custom properties.
 		const bg = resolvedTheme === "dark" ? "oklch(0.14 0 0)" : "oklch(0.92 0 0)";
+		const ring = getComputedStyle(document.documentElement).getPropertyValue("--ring");
 		const pageShadow =
 			resolvedTheme === "dark" ? "0 2px 12px rgb(0 0 0 / 0.55)" : "0 1px 6px rgb(0 0 0 / 0.18)";
 
@@ -241,11 +252,16 @@ export const PreviewPane = ({
       body > section {
         flex: 0 0 auto;
         border: 0;
+        scroll-margin-block-start: 20px;
         border-radius: 2px;
         box-shadow: ${pageShadow};
         height: auto !important;
         max-width: 100%;
         width: 100% !important;
+      }
+      div.marpit > svg[data-current-slide], body > section[data-current-slide] {
+        outline: 2px solid ${ring};
+        outline-offset: 3px;
       }
     `,
 			html: slides.html,
@@ -253,7 +269,7 @@ export const PreviewPane = ({
 	}, [load, slides, resolvedTheme, projectId, selectedFileId, port]);
 
 	useEffect(() => {
-		if (!load || followSlideIndex === null || !port.current) {
+		if (!load || !port.current) {
 			return;
 		}
 
@@ -263,7 +279,7 @@ export const PreviewPane = ({
 	return (
 		<div className="relative flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-canvas">
 			<div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3">
-				<div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+				<div className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground">
 					<span className="truncate">{label ? `Active file: ${label}` : "No file selected"}</span>
 					<Tooltip>
 						<TooltipTrigger
@@ -282,6 +298,11 @@ export const PreviewPane = ({
 						<TooltipContent>{copiedLabel ? "Copied" : "Copy file name"}</TooltipContent>
 					</Tooltip>
 				</div>
+				{followSlideIndex !== null && (
+					<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+						Slide {followSlideIndex + 1}
+					</span>
+				)}
 				<div className="flex shrink-0 items-center gap-1">
 					<Tooltip>
 						<TooltipTrigger
