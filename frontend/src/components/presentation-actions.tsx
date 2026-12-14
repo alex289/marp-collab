@@ -84,14 +84,9 @@ export const PresentationActions = ({
 				{isExportingPdf ? <Loader2Icon className="animate-spin" /> : <FileDownIcon />}
 				<span className="max-sm:sr-only">PDF</span>
 			</Button>
-			<Button
-				variant="ghost"
-				size="sm"
-				disabled={!fileLabel}
-				onClick={() => void handleStartPresentation()}
-			>
+			<Button size="sm" disabled={!fileLabel} onClick={() => void handleStartPresentation()}>
 				<PresentationIcon />
-				<span className="max-sm:sr-only">Start</span>
+				<span className="max-sm:sr-only">Present</span>
 			</Button>
 		</>
 	);

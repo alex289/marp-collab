@@ -20,7 +20,7 @@ export function ModeToggle() {
 					render={
 						<DropdownMenuTrigger
 							render={
-								<Button variant="ghost" size="icon" aria-label="Switch theme">
+								<Button variant="ghost" size="icon-sm" aria-label="Switch theme">
 									<Sun className="scale-100 rotate-0 transition-[transform,opacity] duration-150 ease-ui dark:scale-0 dark:-rotate-90" />
 									<Moon className="absolute scale-0 rotate-90 transition-[transform,opacity] duration-150 ease-ui dark:scale-100 dark:rotate-0" />
 								</Button>
