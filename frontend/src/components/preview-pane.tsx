@@ -11,6 +11,7 @@ import type { SlideDisplay } from "@/lib/marp";
 import { useTheme } from "./theme-provider";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
 import { toast } from "sonner";
+import { withCspNonce } from "@/lib/csp-nonce";
 
 type PreviewPaneProps = {
 	slides: SlideDisplay;
@@ -336,7 +337,7 @@ export const PreviewPane = ({
 
 			<iframe
 				title="Marp preview"
-				srcDoc={staticSrcDoc}
+				srcDoc={withCspNonce(staticSrcDoc)}
 				className="min-h-0 w-full flex-1"
 				sandbox="allow-scripts"
 				onLoad={connect}
