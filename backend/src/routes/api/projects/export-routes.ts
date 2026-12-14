@@ -1,3 +1,5 @@
+import { getPresentationCover } from "../../../projects/cover.ts";
+import { createConcurrencyLimit } from "../../../helpers/concurrency-limit.ts";
 import { getCurrentDocumentContent } from "../../../collab/document-content.ts";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
@@ -15,6 +17,36 @@ import { createProjectZipStream, isMarkdownFileId } from "../../../projects/stor
 import type { HonoVariables } from "../../../types.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
+
+const acquireCover = createConcurrencyLimit(2, 1);
+
+app.get("/:projectId/cover", async (c) => {
+	const user = c.get("user");
+	if (!user) {
+		return c.json({ error: "Unauthorized" }, 401);
+	}
+	c.header("Cache-Control", "private, no-store");
+	const release = acquireCover(user.id);
+	if (!release) {
+		return c.body(null, 429);
+	}
+	try {
+		const image = await getPresentationCover(c.req.param("projectId"), user.id);
+		if (!image) {
+			return c.body(null, 204);
+		}
+		c.header("Content-Type", "image/jpeg");
+		return c.body(image);
+	} catch (error) {
+		if (error instanceof GotenbergBusyError) {
+			return c.body(null, 429);
+		}
+		logger.debug({ err: error }, "Presentation cover unavailable");
+		return c.body(null, 204);
+	} finally {
+		release();
+	}
+});
 
 app.get("/:projectId/export.zip", async (c) => {
 	const user = c.get("user");

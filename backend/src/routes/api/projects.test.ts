@@ -140,6 +140,49 @@ describe("projects routes", () => {
 		return folder;
 	}
 
+	test("covers check access before cache hits and refresh when the first slide changes", async (t) => {
+		const route = "/upload-proj/cover";
+		const read = (id: string) => app.request(route, { headers: { "x-test-user-id": id } });
+		equal((await app.request(route)).status, 401);
+		equal((await read("stranger")).status, 403);
+		const name = "project/upload-proj/presentation.md";
+		await files.saveDocumentContent(name, "# Cover\n\n---\n\n# Private notes");
+		try {
+			const render = t.mock.method(
+				globalThis,
+				"fetch",
+				async (_url: string, options: RequestInit) => {
+					const form = options.body as FormData;
+					equal(form.get("format"), "jpeg");
+					equal(form.get("width"), "640");
+					const html = await (form.get("files") as File).text();
+					ok(!html.includes("Private notes"));
+					return new Response(html.includes("Updated cover title") ? "changed" : "cover", {
+						headers: { "Content-Type": "image/jpeg" },
+					});
+				},
+			);
+			const result = await read("user-1");
+			equal(result.headers.get("cache-control"), "private, no-store");
+			equal(await result.text(), "cover");
+			equal((await read("stranger")).status, 403);
+			equal(await (await read("route-reader")).text(), "cover");
+			equal(render.mock.callCount(), 1);
+			await files.saveDocumentContent(name, "# Updated cover title");
+			equal(await (await read("route-reader")).text(), "changed");
+			equal(render.mock.callCount(), 2);
+		} finally {
+			await files.deleteProjectFile("upload-proj", "presentation.md");
+		}
+	});
+
+	test("missing decks have no cover", async () => {
+		const response = await app.request("/owner-only-proj/cover", {
+			headers: { "x-test-user-id": "user-1" },
+		});
+		equal(response.status, 204);
+	});
+
 	test("manages folders and returns their presentations to the top level on deletion", async () => {
 		const folder = await createFolder("  Workshops  ");
 		equal(folder.name, "Workshops");
