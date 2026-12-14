@@ -14,5 +14,9 @@ services:
   gotenberg:
     image: gotenberg/gotenberg:9.4.0-chromium
     container_name: gotenberg-dev
+    environment:
+      - CHROMIUM_DENY_PRIVATE_IPS=true
+      - WEBHOOK_DENY_PRIVATE_IPS=true
+      - API_DOWNLOAD_FROM_DENY_PRIVATE_IPS=true
     ports:
       - "127.0.0.1:8912:3000" # When running Marp in dev mode on host

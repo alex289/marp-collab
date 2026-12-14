@@ -24,6 +24,14 @@ type ProjectRenderingOptions = {
 	deckFileId: string | null;
 };
 
+function escapeHtml(text: string): string {
+	return text.replace(
+		/[&<>"']/g,
+		(character) =>
+			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!,
+	);
+}
+
 export function useProjectRendering({
 	projectId,
 	files,
@@ -159,7 +167,7 @@ export function useProjectRendering({
 		} catch (error) {
 			const message = error instanceof Error ? error.message : "Unknown error";
 			slides = {
-				html: `<section><h1>Marp Render Error</h1><p>${message}</p></section>`,
+				html: `<section><h1>Marp Render Error</h1><p>${escapeHtml(message)}</p></section>`,
 				css: "",
 				comments: [[]],
 			};
