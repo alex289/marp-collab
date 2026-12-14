@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import git from "isomorphic-git";
 import { ProjectGitConflictError, type ProjectGitResolution } from "./git-merge.ts";
@@ -9,14 +9,41 @@ import { encryptSecret, decryptSecret } from "../helpers/encryption.ts";
 import { logger } from "../helpers/logger.ts";
 import { reconcileProjectDocumentState } from "./git-document-state.ts";
 import { ProjectGitContentError, syncSupportedFiles } from "./git-files.ts";
+import {
+	assertProjectOwnerStorageAvailable,
+	invalidateProjectStorageUsage,
+	StorageQuotaError,
+	withProjectOwnerStorage,
+} from "./storage-quota.ts";
 import { ProjectGitProcessError, runGitTask } from "./git-process.ts";
-import { configureBranchTracking, PROJECT_GIT_REMOTE, type GitAuthor } from "./git-repository.ts";
+import {
+	configureBranchTracking,
+	PROJECT_GIT_REMOTE,
+	snapshotRepository,
+	type GitAuthor,
+	type RepositorySnapshot,
+} from "./git-repository.ts";
 import {
 	ProjectGitRejectedError,
 	ProjectGitRemoteError,
 	ProjectGitTransportError,
 	type GitCredentials,
 } from "./git-tasks.ts";
+
+async function assertPullWithinQuota(
+	projectId: string,
+	incomingBytes: number,
+	replacedBytes: number,
+): Promise<void> {
+	try {
+		await assertProjectOwnerStorageAvailable(projectId, incomingBytes, replacedBytes);
+	} catch (error) {
+		if (error instanceof StorageQuotaError) {
+			throw new ProjectGitContentError(error.message);
+		}
+		throw error;
+	}
+}
 
 export {
 	ProjectGitContentError,
@@ -27,8 +54,110 @@ export {
 };
 
 const CREDENTIALS_FILE = "marp-collab-credentials";
-/** Holds the commit to reset to while a rollback has not finished. */
+/** Holds the commit and repository state to restore while a rollback has not finished. */
 const RESET_FILE = "marp-collab-reset";
+
+type Rollback = { commit: string; snapshot?: RepositorySnapshot };
+
+const COMMIT_ID = /^[0-9a-f]{40}$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Only refs that snapshots record, with no empty, `.` or `..` segments. */
+function isSnapshotRefName(value: string): boolean {
+	return (
+		/^refs\/(heads|remotes)\/[^\0-\x20\x7f\\~^:?*[]+$/.test(value) &&
+		value.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..")
+	);
+}
+
+function isPackFileName(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		value !== "" &&
+		value !== "." &&
+		value !== ".." &&
+		!/[/\\\0]/.test(value)
+	);
+}
+
+function parseSnapshot(value: unknown): RepositorySnapshot | null {
+	if (!isRecord(value) || !isRecord(value.refs) || !Array.isArray(value.packs)) {
+		return null;
+	}
+	const refs: Record<string, string> = {};
+	for (const [ref, target] of Object.entries(value.refs)) {
+		// A symbolic ref (like refs/remotes/origin/HEAD) holds the name of the ref it points to.
+		if (
+			!isSnapshotRefName(ref) ||
+			typeof target !== "string" ||
+			!(COMMIT_ID.test(target) || isSnapshotRefName(target))
+		) {
+			return null;
+		}
+		refs[ref] = target;
+	}
+	if (!value.packs.every(isPackFileName)) {
+		return null;
+	}
+	const { looseObjects } = value;
+	if (
+		looseObjects !== undefined &&
+		!(typeof looseObjects === "number" && Number.isSafeInteger(looseObjects) && looseObjects >= 0)
+	) {
+		return null;
+	}
+	return { refs, packs: [...value.packs], ...(looseObjects === undefined ? {} : { looseObjects }) };
+}
+
+/** `rollback` is null when no commit can be recovered; when `damaged`, ignore the snapshot. */
+export function parseRollback(saved: string): { rollback: Rollback | null; damaged: boolean } {
+	const text = saved.trim();
+	if (!text.startsWith("{")) {
+		// Earlier versions saved only the commit.
+		return COMMIT_ID.test(text)
+			? { rollback: { commit: text }, damaged: false }
+			: { rollback: null, damaged: true };
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		// JSON.stringify writes the commit first, so a cut-off marker may still hold it.
+		const commit = /^\{"commit":"([0-9a-f]{40})"/.exec(text)?.[1];
+		return { rollback: commit ? { commit } : null, damaged: true };
+	}
+	if (!isRecord(parsed) || typeof parsed.commit !== "string" || !COMMIT_ID.test(parsed.commit)) {
+		return { rollback: null, damaged: true };
+	}
+	if (parsed.snapshot === undefined) {
+		return { rollback: { commit: parsed.commit }, damaged: false };
+	}
+	const snapshot = parseSnapshot(parsed.snapshot);
+	return snapshot
+		? { rollback: { commit: parsed.commit, snapshot }, damaged: false }
+		: { rollback: { commit: parsed.commit }, damaged: true };
+}
+
+async function writeRollbackMarker(marker: string, rollback: Rollback): Promise<void> {
+	// Syncs on a repository run one at a time, so a fixed name cannot be shared.
+	const temporary = `${marker}.tmp`;
+	try {
+		const file = await open(temporary, "w");
+		try {
+			await file.writeFile(JSON.stringify(rollback));
+			await file.sync();
+		} finally {
+			await file.close();
+		}
+		await rename(temporary, marker);
+	} catch (error) {
+		await rm(temporary, { force: true });
+		throw error;
+	}
+}
 
 type StoredCredentials = {
 	username?: string;
@@ -229,13 +358,38 @@ async function saveProjectGitConfig({
 }
 
 /** Finish a pending rollback before committing an incomplete working tree. */
-async function finishRollback(dir: string, branch: string): Promise<void> {
+async function finishRollback(projectId: string, dir: string, branch: string): Promise<void> {
 	const marker = join(dir, ".git", RESET_FILE);
-	const commit = await readFile(marker, "utf8").catch(() => null);
-	if (commit) {
-		await runGitTask({ type: "reset", repository: dir, branch, commit: commit.trim() });
-		await rm(marker);
+	let saved: string;
+	try {
+		saved = await readFile(marker, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return;
+		}
+		throw error;
 	}
+	const { rollback, damaged } = parseRollback(saved);
+	if (!rollback) {
+		// The marker is complete on disk before a pull starts, so one without a commit was cut short
+		// by an older version before its pull ran, and the branch has not moved.
+		logger.warn({ projectId }, "Removing an unreadable Git rollback marker");
+		await rm(marker, { force: true });
+		return;
+	}
+	if (damaged) {
+		// Resetting the branch is safe without the snapshot; only cleaning up fetched packs and
+		// remote-tracking refs is skipped, which costs disk space but cannot lose data.
+		logger.warn({ projectId }, "Git rollback marker is damaged; resetting the branch only");
+	}
+	const { repacked } = await runGitTask({ type: "reset", repository: dir, branch, ...rollback });
+	if (repacked) {
+		logger.warn(
+			{ projectId },
+			"Git repository was repacked during a pending rollback; kept packs added since the pull",
+		);
+	}
+	await rm(marker);
 }
 
 export async function pullProjectFromGit({
@@ -252,7 +406,7 @@ export async function pullProjectFromGit({
 	const { dir, remoteUrl, branch, credentials, folder } = await getConfiguredProject(projectId);
 	const projectDirectory = await getProjectDirectory(projectId);
 	const repository = { repository: dir, branch };
-	await finishRollback(dir, branch);
+	await finishRollback(projectId, dir, branch);
 	const commit = await runGitTask({
 		type: "commit",
 		...repository,
@@ -264,10 +418,10 @@ export async function pullProjectFromGit({
 	// Until the project files are updated, committing them would revert the pull.
 	// Persist the rollback target so the next sync can recover after a restart.
 	const marker = join(dir, ".git", RESET_FILE);
-	await writeFile(marker, commit);
+	await writeRollbackMarker(marker, { commit, snapshot: await snapshotRepository(dir) });
 	const rollBack = async () => {
 		try {
-			await finishRollback(dir, branch);
+			await finishRollback(projectId, dir, branch);
 		} catch (error) {
 			logger.error(
 				{ projectId, error },
@@ -297,13 +451,30 @@ export async function pullProjectFromGit({
 	}
 	if (pull.pulled) {
 		try {
-			await syncSupportedFiles(join(dir, folder), projectDirectory, { intoProject: true });
-			await reconcileProjectDocumentState(projectId);
+			// Collaboration state is rebuilt inside the owner's storage lock too. The quota check does
+			// not count it, but Yjs discards deleted text, so it stays about the size of the Markdown.
+			await withProjectOwnerStorage(projectId, async () => {
+				try {
+					await syncSupportedFiles(join(dir, folder), projectDirectory, {
+						intoProject: true,
+						checkStorage: (incomingBytes, replacedBytes) =>
+							assertPullWithinQuota(projectId, incomingBytes, replacedBytes),
+					});
+					await reconcileProjectDocumentState(projectId);
+				} catch (error) {
+					// Keep collaboration state in line with whatever files were copied before the failure.
+					await reconcileProjectDocumentState(projectId).catch((reconcileError: unknown) =>
+						logger.error(
+							{ projectId, error: reconcileError },
+							"Updating collaboration state failed",
+						),
+					);
+					throw error;
+				} finally {
+					invalidateProjectStorageUsage(projectId);
+				}
+			});
 		} catch (error) {
-			// Keep collaboration state in line with whatever files were copied before the failure.
-			await reconcileProjectDocumentState(projectId).catch((reconcileError: unknown) =>
-				logger.error({ projectId, error: reconcileError }, "Updating collaboration state failed"),
-			);
 			await rollBack();
 			throw error;
 		}
@@ -323,7 +494,7 @@ export async function pushProjectToGit({
 	message?: string;
 }): Promise<{ commit: string; committed: boolean; pushed: boolean }> {
 	const { dir, remoteUrl, branch, credentials, folder } = await getConfiguredProject(projectId);
-	await finishRollback(dir, branch);
+	await finishRollback(projectId, dir, branch);
 	return runGitTask({
 		type: "push",
 		repository: dir,

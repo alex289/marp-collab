@@ -17,7 +17,10 @@ import {
 	configureBranchTracking,
 	PROJECT_GIT_REMOTE,
 	remoteBranchRef,
+	restoreRepository,
+	snapshotRepository,
 	type GitAuthor,
+	type RepositorySnapshot,
 } from "./git-repository.ts";
 
 /*
@@ -69,14 +72,14 @@ export type GitTask =
 			author: GitAuthor;
 			resolutions?: Record<string, ProjectGitResolution>;
 	  } & Remote)
-	| ({ type: "reset"; commit: string } & Repository)
+	| ({ type: "reset"; commit: string; snapshot?: RepositorySnapshot } & Repository)
 	| ({ type: "push" } & ProjectFiles & Remote);
 
 type GitTaskResults = {
 	verify: undefined;
 	commit: string;
 	pull: { commit: string; pulled: boolean; overlapping: string[] };
-	reset: undefined;
+	reset: { repacked: boolean };
 	push: { commit: string; committed: boolean; pushed: boolean };
 };
 
@@ -281,7 +284,14 @@ async function verifyRemote(remoteUrl: string, credentials: GitCredentials): Pro
 	return undefined;
 }
 
-async function resetBranch({ repository: dir, branch, commit }: Repository & { commit: string }) {
+async function resetBranch({
+	repository: dir,
+	branch,
+	commit,
+	snapshot,
+}: Repository & { commit: string; snapshot?: RepositorySnapshot }): Promise<{
+	repacked: boolean;
+}> {
 	const ref = branchRef(branch);
 	await git.writeRef({ fs, dir, ref, value: commit, force: true });
 	// A stopped checkout leaves files the index does not know about, which the next sync would
@@ -293,7 +303,27 @@ async function resetBranch({ repository: dir, branch, commit }: Repository & { c
 	}
 	await rm(join(dir, ".git", "index"), { force: true });
 	await git.checkout({ fs, dir, ref, force: true });
-	return undefined;
+	return snapshot ? restoreRepository(dir, snapshot) : { repacked: false };
+}
+
+/**
+ * A fetch stores its pack before the tree can be checked, and nothing collects garbage later, so
+ * a failed fetch is undone to keep repeated pulls from filling the disk.
+ */
+async function fetchWithinLimits(
+	dir: string,
+	remoteRef: string,
+	sizes: BlobSizes,
+	fetch: () => Promise<unknown>,
+): Promise<void> {
+	const snapshot = await snapshotRepository(dir);
+	try {
+		await fetch();
+		await assertTreeWithinLimits(dir, remoteRef, sizes);
+	} catch (error) {
+		await restoreRepository(dir, snapshot);
+		throw error;
+	}
 }
 
 /** Fetches and merges the remote branch into the repository, leaving the project's files alone. */
@@ -309,18 +339,19 @@ async function pullRemote({
 	let overlapping: string[] = [];
 
 	if (await getRemoteBranch(remote)) {
-		await git.fetch({
-			fs,
-			http,
-			dir,
-			remote: PROJECT_GIT_REMOTE,
-			ref: branch,
-			singleBranch: true,
-			tags: false,
-			...authOptions(credentials),
-		});
 		const sizes: BlobSizes = new Map();
-		await assertTreeWithinLimits(dir, remoteRef, sizes);
+		await fetchWithinLimits(dir, remoteRef, sizes, () =>
+			git.fetch({
+				fs,
+				http,
+				dir,
+				remote: PROJECT_GIT_REMOTE,
+				ref: branch,
+				singleBranch: true,
+				tags: false,
+				...authOptions(credentials),
+			}),
+		);
 
 		const commit = await git.resolveRef({ fs, dir, ref });
 		let checkingOut = false;

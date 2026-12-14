@@ -90,14 +90,15 @@ If the header contains a chain of addresses, set `AUTH_TRUSTED_PROXIES` to a com
 
 These settings are not required to be set, but can be used to customize the app's behavior.
 
-| Variable           | Default            | Description                                                                                  |
-| ------------------ | ------------------ | -------------------------------------------------------------------------------------------- |
-| `PORT`             | `8787`             | Port the HTTP server listens on.                                                             |
-| `HOSTNAME`         | _(all interfaces)_ | Hostname/IP to bind the server to.                                                           |
-| `NODE_ENV`         | —                  | Set to `development` to enable dev mode (disables static frontend serving).                  |
-| `DATA_PATH`        | `./data`           | Directory for the SQLite database and all project files.                                     |
-| `MAX_BODY_SIZE_MB` | `200`              | Maximum allowed HTTP request body size in megabytes. Increase for larger file/video uploads. |
-| `LOG_LEVEL`        | `info`             | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                              |
+| Variable              | Default            | Description                                                                                                                     |
+| --------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                | `8787`             | Port the HTTP server listens on.                                                                                                |
+| `HOSTNAME`            | _(all interfaces)_ | Hostname/IP to bind the server to.                                                                                              |
+| `NODE_ENV`            | —                  | Set to `development` to enable dev mode (disables static frontend serving).                                                     |
+| `DATA_PATH`           | `./data`           | Directory for the SQLite database and all project files.                                                                        |
+| `MAX_BODY_SIZE_MB`    | `200`              | Maximum request body size in megabytes for file uploads and project imports. Other requests are limited to 1 MB (4 MB for MCP). |
+| `MAX_USER_STORAGE_MB` | `5120`             | Storage quota per user in megabytes, across all projects they own. Uploads, imports and new files beyond it are refused.        |
+| `LOG_LEVEL`           | `info`             | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                 |
 
 ## Contribute
 

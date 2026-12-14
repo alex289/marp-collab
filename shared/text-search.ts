@@ -128,8 +128,7 @@ export function findTextMatches(
 
 	const matches: TextSearchMatch[] = [];
 	const lines = getLineSpans(content);
-	const flags = caseSensitive ? "gu" : "giu";
-	const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), flags);
+	const pattern = matchPattern(query, caseSensitive);
 	let lineIndex = 0;
 
 	for (const { 0: matchedText, index: startOffset } of content.matchAll(pattern)) {
@@ -161,6 +160,28 @@ export function findTextMatches(
 	}
 
 	return matches;
+}
+
+function matchPattern(query: string, caseSensitive: boolean): RegExp {
+	return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), caseSensitive ? "gu" : "giu");
+}
+
+/** Unlike `findTextMatches`, builds no per-match previews, which huge match counts can't afford. */
+export function replaceTextMatches(
+	content: string,
+	query: string,
+	replacement: string,
+	caseSensitive = false,
+): { text: string; count: number } {
+	if (query === "") {
+		return { text: content, count: 0 };
+	}
+	let count = 0;
+	const text = content.replace(matchPattern(query, caseSensitive), () => {
+		count += 1;
+		return replacement;
+	});
+	return { text, count };
 }
 
 export function isCurrentTextMatch(

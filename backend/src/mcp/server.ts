@@ -35,6 +35,7 @@ import {
 	requirePresentationAccess,
 	writePresentation,
 } from "./presentations.ts";
+import { StorageQuotaError } from "../projects/storage-quota.ts";
 
 const projectId = z
 	.string()
@@ -111,7 +112,8 @@ function result(
 }
 
 function errorResult(error: unknown): CallToolResult {
-	if (!(error instanceof PresentationToolError)) {
+	const userFacing = error instanceof PresentationToolError || error instanceof StorageQuotaError;
+	if (!userFacing) {
 		logger.error({ err: error }, "MCP tool failed");
 	}
 	return {
@@ -119,10 +121,7 @@ function errorResult(error: unknown): CallToolResult {
 		content: [
 			{
 				type: "text",
-				text:
-					error instanceof PresentationToolError
-						? error.message
-						: "Unable to complete the operation. Please try again.",
+				text: userFacing ? error.message : "Unable to complete the operation. Please try again.",
 			},
 		],
 	};

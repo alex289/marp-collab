@@ -1,17 +1,10 @@
-/** Each Git operation can run a worker with a substantial memory allowance. */
-export const MAX_CONCURRENT_GIT_OPERATIONS = 4;
-let runningGitOperations = 0;
+import { createConcurrencyLimit } from "../helpers/concurrency-limit.ts";
 
-export function beginGitOperation(): (() => void) | null {
-	if (runningGitOperations >= MAX_CONCURRENT_GIT_OPERATIONS) {
-		return null;
-	}
-	runningGitOperations++;
-	let released = false;
-	return () => {
-		if (!released) {
-			released = true;
-			runningGitOperations--;
-		}
-	};
-}
+/** Each operation runs a memory-hungry worker, which a slow remote can hold for minutes. */
+export const MAX_CONCURRENT_GIT_OPERATIONS = 3;
+export const MAX_CONCURRENT_GIT_OPERATIONS_PER_USER = 2;
+
+export const beginGitOperation = createConcurrencyLimit(
+	MAX_CONCURRENT_GIT_OPERATIONS,
+	MAX_CONCURRENT_GIT_OPERATIONS_PER_USER,
+);

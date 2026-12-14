@@ -13,7 +13,12 @@ import {
 	createDocumentContent,
 	documentFileExists,
 	getDocumentContent,
+	getProjectFileSize,
 } from "../projects/storage.ts";
+import {
+	assertProjectStorageAvailable,
+	writeWithinProjectLimits,
+} from "../projects/storage-quota.ts";
 
 export class PresentationToolError extends Error {}
 
@@ -68,24 +73,29 @@ export function writePresentation(
 	return withProjectToolWrite(projectId, userId, async () => {
 		const documentName = toDocumentName(projectId, fileId);
 		if (expectedRevision === undefined) {
-			try {
-				await createDocumentContent(documentName, content);
-			} catch (error) {
-				const code = error instanceof Error && "code" in error ? error.code : undefined;
-				if (code === "EEXIST" || code === "ENOTDIR" || code === "EISDIR") {
-					// A parent path that is a file can also make mkdir fail here.
-					throw new PresentationToolError(
-						(await getDocumentContent(documentName)) === undefined
-							? "Path conflicts with an existing file or folder."
-							: "File already exists. Read it before editing.",
-					);
+			await writeWithinProjectLimits(projectId, fileId, Buffer.byteLength(content), async () => {
+				try {
+					await createDocumentContent(documentName, content);
+				} catch (error) {
+					const code = error instanceof Error && "code" in error ? error.code : undefined;
+					if (code === "EEXIST" || code === "ENOTDIR" || code === "EISDIR") {
+						// A parent path that is a file can also make mkdir fail here.
+						throw new PresentationToolError(
+							(await getDocumentContent(documentName)) === undefined
+								? "Path conflicts with an existing file or folder."
+								: "File already exists. Read it before editing.",
+						);
+					}
+					throw error;
 				}
-				throw error;
-			}
+			});
 			broadcastFilesChanged(projectId);
 		} else {
 			if (!(await documentFileExists(documentName))) {
 				throw new PresentationToolError("File not found.");
+			}
+			if (Buffer.byteLength(content) > ((await getProjectFileSize(projectId, fileId)) ?? 0)) {
+				await assertProjectStorageAvailable(projectId);
 			}
 			// Loading through Hocuspocus preserves the persisted CRDT and joins any live editors.
 			const connection = await collabServer.openDirectConnection(documentName, { userId });
