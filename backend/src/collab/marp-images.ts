@@ -1,5 +1,9 @@
 import { Marp } from "@marp-team/marp-core";
-import { MARP_IMAGE_RULE, rewriteMarpImages } from "../../../shared/marp-dialect.ts";
+import {
+	MARP_IMAGE_RULE,
+	installMathSanitizer,
+	rewriteMarpImages,
+} from "../../../shared/marp-dialect.ts";
 
 export function createMarpWithImageRewriter(
 	rewrite: (src: string) => string,
@@ -18,5 +22,6 @@ export function createMarpWithImageRewriter(
 	marp.use((md) => {
 		md.inline.ruler2.after(MARP_IMAGE_RULE, "rewrite_image_urls", rewriteMarpImages(rewrite));
 	});
+	marp.use(installMathSanitizer);
 	return marp;
 }
