@@ -140,6 +140,96 @@ describe("projects routes", () => {
 		return folder;
 	}
 
+	test("covers check access before cache hits and refresh when the first slide changes", async (t) => {
+		const route = "/upload-proj/cover";
+		const read = (id: string) => app.request(route, { headers: { "x-test-user-id": id } });
+		equal((await app.request(route)).status, 401);
+		equal((await read("stranger")).status, 403);
+		const name = "project/upload-proj/presentation.md";
+		await files.saveDocumentContent(name, "# Cover\n\n---\n\n# Private notes");
+		try {
+			const render = t.mock.method(
+				globalThis,
+				"fetch",
+				async (_url: string, options: RequestInit) => {
+					const form = options.body as FormData;
+					equal(form.get("format"), "jpeg");
+					equal(form.get("width"), "640");
+					const html = await (form.get("files") as File).text();
+					ok(!html.includes("Private notes"));
+					return new Response(html.includes("Updated cover title") ? "changed" : "cover", {
+						headers: { "Content-Type": "image/jpeg" },
+					});
+				},
+			);
+			const { Marp } = await import("@marp-team/marp-core");
+			const marp = t.mock.method(Marp.prototype, "render");
+			const [result, duplicate] = await Promise.all([read("user-1"), read("route-reader")]);
+			equal(await duplicate.text(), "cover");
+			equal(result.headers.get("cache-control"), "private, no-cache");
+			const etag = result.headers.get("etag");
+			ok(etag);
+			const revalidate = (id: string) =>
+				app.request(route, {
+					headers: { "x-test-user-id": id, "if-none-match": etag },
+				});
+			equal((await revalidate("stranger")).status, 403);
+			equal((await revalidate("user-1")).status, 304);
+			equal(await result.text(), "cover");
+			equal((await read("stranger")).status, 403);
+			equal(await (await read("route-reader")).text(), "cover");
+			equal(render.mock.callCount(), 1);
+			equal(marp.mock.callCount(), 1);
+			await files.saveDocumentContent(name, "# Cover\n\n---\n\n# Updated notes");
+			equal((await revalidate("route-reader")).status, 304);
+			equal(render.mock.callCount(), 1);
+			await files.saveDocumentContent(name, "# Updated cover title");
+			equal(await (await revalidate("route-reader")).text(), "changed");
+			equal(render.mock.callCount(), 2);
+		} finally {
+			await files.deleteProjectFile("upload-proj", "presentation.md");
+		}
+	});
+
+	test("cover revalidation follows included Markdown and replacement images", async (t) => {
+		const read = () =>
+			app.request("/upload-proj/cover", { headers: { "x-test-user-id": "user-1" } });
+		const render = t.mock.method(globalThis, "fetch", () =>
+			Promise.resolve(new Response("cover", { headers: { "Content-Type": "image/jpeg" } })),
+		);
+		try {
+			await files.saveDocumentContent(
+				"project/upload-proj/presentation.md",
+				"<!-- @include: part.md -->",
+			);
+			await files.saveDocumentContent(
+				"project/upload-proj/part.md",
+				"# Hello\n![Photo](photo.png)",
+			);
+			await files.saveProjectFile("upload-proj", "photo.png", new Uint8Array([1]));
+			equal((await read()).status, 200);
+			equal((await read()).status, 200);
+			equal(render.mock.callCount(), 1);
+			await files.saveProjectFile("upload-proj", "photo.png", new Uint8Array([2, 3]));
+			equal((await read()).status, 200);
+			equal(render.mock.callCount(), 2);
+			await files.saveDocumentContent("project/upload-proj/part.md", "# Bye");
+			equal((await read()).status, 200);
+			equal(render.mock.callCount(), 3);
+		} finally {
+			for (const id of ["presentation.md", "part.md", "photo.png"]) {
+				await files.deleteProjectFile("upload-proj", id);
+			}
+		}
+	});
+
+	test("missing decks have no cover", async () => {
+		const response = await app.request("/owner-only-proj/cover", {
+			headers: { "x-test-user-id": "user-1" },
+		});
+		equal(response.status, 204);
+	});
+
 	test("manages folders and returns their presentations to the top level on deletion", async () => {
 		const folder = await createFolder("  Workshops  ");
 		equal(folder.name, "Workshops");

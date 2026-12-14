@@ -347,13 +347,17 @@ export function isValidProjectFileLocation(projectId: string, fileId: string): b
 	return resolveProjectFilePath(projectId, fileId) !== null;
 }
 
+export async function getProjectFileStats(projectId: string, fileId: string) {
+	const filePath = resolveProjectFilePath(projectId, fileId);
+	const info = filePath ? await getFileStatsSafe(filePath) : undefined;
+	return info?.isFile() ? info : undefined;
+}
+
 export async function getProjectFileSize(
 	projectId: string,
 	fileId: string,
 ): Promise<number | undefined> {
-	const filePath = resolveProjectFilePath(projectId, fileId);
-	const info = filePath ? await getFileStatsSafe(filePath) : undefined;
-	return info?.isFile() ? info.size : undefined;
+	return (await getProjectFileStats(projectId, fileId))?.size;
 }
 
 export async function readProjectFile(

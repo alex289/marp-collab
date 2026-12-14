@@ -213,6 +213,24 @@ describe("Gotenberg PDF request", () => {
 		}
 	});
 
+	test("covers leave an export slot free and only start when idle", async (t) => {
+		const { GotenbergBusyError, withCoverRenderSlot } = await import("./gotenberg.ts");
+		t.mock.method(globalThis, "fetch", () => Promise.resolve(new Response("pdf")));
+		await withCoverRenderSlot(async () => {
+			await rejects(
+				withCoverRenderSlot(() => Promise.resolve()),
+				GotenbergBusyError,
+			);
+			equal((await renderPdfViaGotenberg("slots", "user-a", pdfInput())).status, 200);
+		});
+		const pdf = renderPdfViaGotenberg("slots", "user-a", pdfInput());
+		await rejects(
+			withCoverRenderSlot(() => Promise.resolve()),
+			GotenbergBusyError,
+		);
+		await pdf;
+	});
+
 	test("allows each user one render at a time", async () => {
 		const { GotenbergBusyError, MAX_CONCURRENT_GOTENBERG_RENDERS } = await import("./gotenberg.ts");
 		equal(MAX_CONCURRENT_GOTENBERG_RENDERS, 2);
