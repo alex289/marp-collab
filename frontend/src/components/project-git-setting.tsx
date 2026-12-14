@@ -139,7 +139,7 @@ export function ProjectGitControls({
 							<Button
 								type="button"
 								variant="outline"
-								size="icon"
+								size="icon-sm"
 								aria-label="Pull from Git"
 								disabled={Boolean(action)}
 								onClick={() => void runAction("pull")}
@@ -156,7 +156,7 @@ export function ProjectGitControls({
 							<Button
 								type="button"
 								variant="outline"
-								size="icon"
+								size="icon-sm"
 								aria-label="Push to Git"
 								disabled={Boolean(action)}
 								onClick={() => void runAction("push")}

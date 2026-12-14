@@ -53,14 +53,14 @@ export const PresenceAvatars = ({
 	const label = `${participants.length} online`;
 
 	return (
-		<AvatarGroup className="mr-1 sm:mr-2" aria-label={label}>
+		<AvatarGroup className="mr-1" aria-label={label}>
 			{visibleParticipants.map((participant) => (
 				<Tooltip key={participant.id}>
 					<TooltipTrigger
 						render={
 							<Avatar
 								size="sm"
-								className={`ring-2 ring-card after:border-0 sm:size-7 ${onParticipantClick ? "cursor-pointer" : ""}`}
+								className={`ring-1 ring-background after:border-0 ${onParticipantClick ? "cursor-pointer" : ""}`}
 								render={
 									onParticipantClick ? (
 										<button

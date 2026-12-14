@@ -139,7 +139,7 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 								<Button
 									type="button"
 									variant="ghost"
-									size="icon"
+									size="icon-sm"
 									aria-label="Shortcuts and tips"
 									className={triggerClassName}
 								>

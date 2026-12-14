@@ -2212,8 +2212,7 @@ test.describe("Navigation", () => {
 	test("logout redirects to login page", async ({ page }) => {
 		await page.goto("/");
 
-		await page.getByRole("button", { name: "Account menu" }).click();
-		await page.getByRole("menuitem", { name: "Logout" }).click();
+		await page.getByRole("button", { name: "Logout" }).click();
 		await expect(page).toHaveURL("/login?autoSignIn=false");
 		await expect(page.getByRole("button", { name: "Sign in with Mock" })).toBeVisible();
 	});
