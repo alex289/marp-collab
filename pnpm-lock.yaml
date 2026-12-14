@@ -227,6 +227,9 @@ importers:
       isomorphic-git:
         specifier: ^1.45.6
         version: 1.45.6
+      lib0:
+        specifier: ^0.2.119
+        version: 0.2.119
       node-diff3:
         specifier: ^4.0.0
         version: 4.0.0

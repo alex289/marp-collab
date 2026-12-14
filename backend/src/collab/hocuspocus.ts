@@ -8,6 +8,7 @@ import {
 import { documentFileExists } from "../projects/storage.ts";
 import { loadProjectDocument, persistDocument } from "./document-state.ts";
 import { isEditableExtension } from "../helpers/file-allowlist.ts";
+import { assertProjectStorageAvailable, StorageQuotaError } from "../projects/storage-quota.ts";
 import { auth } from "../auth.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection } from "./connections.ts";
@@ -15,6 +16,16 @@ import { findEndedSessionIds } from "../db/models/session.ts";
 import { startCollabSessionSweep } from "./session-sweep.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
+import { finishDocumentOpen, reserveDocumentOpen } from "./open-documents.ts";
+import {
+	dropPendingUpdates,
+	inspectUpdate,
+	missingChanges,
+	readMessageUpdate,
+	RejectedUpdateError,
+	releaseUpdate,
+	reserveUpdate,
+} from "./update-limits.ts";
 import {
 	type CollabContext,
 	forgetAwarenessClients,
@@ -156,6 +167,7 @@ export const collabServer = new Hocuspocus({
 			// Presence only carries awareness and is never stored, so Yjs writes would only grow memory.
 			connectionConfig.readOnly =
 				authorization.access.readOnly || fileId === PROJECT_PRESENCE_DOCUMENT_ID;
+			reserveDocumentOpen(collabServer.documents.values(), session.user.id, documentName);
 
 			return {
 				userId: session.user.id,
@@ -175,6 +187,7 @@ export const collabServer = new Hocuspocus({
 		if (!isAuthenticated(context)) {
 			return;
 		}
+		finishDocumentOpen(context.userId, documentName);
 		// Hocuspocus still applies updates queued before the socket closed; read-only rejects them.
 		const revoke = () => {
 			connection.readOnly = true;
@@ -217,6 +230,40 @@ export const collabServer = new Hocuspocus({
 		stopSessionSweep?.();
 		stopSessionSweep = undefined;
 	},
+	async beforeHandleMessage({ connection, document, documentName, update: message }) {
+		const parsed = parseProjectDocumentName(documentName);
+		// Hocuspocus never applies updates from read-only connections.
+		if (!parsed || parsed.fileId === PROJECT_PRESENCE_DOCUMENT_ID || connection.readOnly) {
+			return;
+		}
+		const update = readMessageUpdate(message);
+		if (!update) {
+			return;
+		}
+		let summary = inspectUpdate(document, update);
+		if (summary.insertedCharacters > 0) {
+			try {
+				await assertProjectStorageAvailable(parsed.projectId);
+			} catch (error) {
+				if (error instanceof StorageQuotaError) {
+					throw new RejectedUpdateError(error.message);
+				}
+				throw error;
+			}
+			// Other connections' updates may have been applied while waiting.
+			summary = inspectUpdate(document, update);
+		}
+		reserveUpdate(document, message, summary);
+	},
+	// oxlint-disable-next-line require-await
+	async afterHandleMessage({ connection, document, documentName, update: message }) {
+		releaseUpdate(message);
+		if (dropPendingUpdates(document)) {
+			logger.warn({ documentName }, "collab dropped changes that could not be applied");
+			// 4205 is Hocuspocus's ResetConnection; the missing-changes reason makes the client resync.
+			connection.close({ code: 4205, reason: missingChanges().reason });
+		}
+	},
 	// oxlint-disable-next-line require-await
 	async beforeHandleAwareness(payload) {
 		const { context } = payload;
@@ -251,6 +298,9 @@ export const collabServer = new Hocuspocus({
 				// Refuse to reopen a renamed or deleted file from a stale client connection.
 				logger.debug({ documentName }, "collab document not found");
 				throw new CollabAccessDenied("Document not found");
+			}
+			if (dropPendingUpdates(document)) {
+				logger.warn({ documentName }, "collab dropped saved changes that could not be applied");
 			}
 
 			return document;

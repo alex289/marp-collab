@@ -543,7 +543,11 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							return true;
 						},
 					},
-					...yUndoManagerKeymap,
+					// Unlike CodeMirror's own commands, these change the document even when it is read-only.
+					...yUndoManagerKeymap.map((binding) => ({
+						...binding,
+						run: (view: EditorView) => !view.state.readOnly && (binding.run?.(view) ?? false),
+					})),
 				]),
 				EditorState.readOnly.of(readOnly),
 				EditorView.editable.of(!readOnly),
