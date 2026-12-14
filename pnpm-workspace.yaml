@@ -18,5 +18,10 @@ overrides:
   "@codemirror/language": "^6.13.1"
   "@codemirror/autocomplete": "^6.20.4"
   "@lezer/markdown": "^1.8.1"
+  # Security fixes the parent packages haven't picked up yet (minimatch/glob ReDoS and
+  # path-matching advisories). Drop these once archiver and workbox-build depend on
+  # patched versions themselves.
+  "readdir-glob>minimatch": "^11.0.10"
+  "workbox-build>glob": "^14.0.6"
 allowBuilds:
   better-sqlite3: true

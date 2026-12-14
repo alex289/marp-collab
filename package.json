@@ -14,10 +14,10 @@
 		"changeset": "changeset"
 	},
 	"dependencies": {
-		"@changesets/changelog-github": "^2.0.0",
+		"@changesets/changelog-github": "^2.0.1",
 		"@changesets/cli": "^3.1.0",
-		"oxfmt": "^0.81.0",
-		"oxlint": "^1.96.0",
+		"oxfmt": "^0.82.0",
+		"oxlint": "^1.97.0",
 		"oxlint-tsgolint": "^7.0.2009"
 	},
 	"engines": {

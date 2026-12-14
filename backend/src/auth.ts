@@ -50,7 +50,7 @@ export const auth = betterAuth({
 			resource: mcpResource,
 			scopes: MCP_SCOPES,
 			grantTypes: ["authorization_code", "refresh_token"],
-			refreshTokenReuseInterval: 0,
+			refreshTokenReuseInterval: 30,
 			allowDynamicClientRegistration: process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true",
 			allowUnauthenticatedClientRegistration:
 				process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true",
