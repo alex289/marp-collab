@@ -16,6 +16,7 @@ import { pipeline } from "node:stream/promises";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { ZipArchive } from "archiver";
+import { logger } from "../helpers/logger.ts";
 import { getFileType, MARKDOWN_EXTENSIONS } from "../helpers/file-allowlist.ts";
 import { parseProjectDocumentName } from "../../../shared/collaboration.ts";
 import { DOCUMENT_STATE_SUFFIX, documentStatePath } from "./document-state-path.ts";
@@ -662,8 +663,44 @@ export async function deleteProjectFile(projectId: string, fileId: string): Prom
 	return true;
 }
 
+function coverCacheDirectory(projectId: string) {
+	if (!isValidProjectId(projectId)) {
+		throw new Error(`Invalid project id: ${projectId}`);
+	}
+	return join(dataDir, "cache", "covers", projectId);
+}
+
+export async function readCoverCache(projectId: string, maxBytes: number) {
+	const dir = coverCacheDirectory(projectId);
+	const path = join(dir, "cover.jpg");
+	const info = await getFileStatsSafe(path);
+	if (!info?.isFile() || !info.size || info.size > maxBytes) {
+		return;
+	}
+	const metadata = await readFile(join(dir, "cover.json"), "utf8");
+	const image = await readFile(path);
+	return { metadata, image };
+}
+
+export async function writeCoverCache(projectId: string, metadata: string, image: Uint8Array) {
+	const dir = coverCacheDirectory(projectId);
+	await mkdir(dir, { recursive: true });
+	// A project may have been deleted while Chromium was taking the screenshot.
+	if (!(await getFileStatsSafe(getProjectDirectoryPath(projectId)))?.isDirectory()) {
+		await rm(dir, { recursive: true, force: true });
+		return;
+	}
+	await writeFileAtomically(join(dir, "cover.jpg"), image);
+	await writeFileAtomically(join(dir, "cover.json"), metadata);
+}
+
 export async function deleteProjectDirectory(projectId: string): Promise<void> {
 	await rm(getProjectDirectoryPath(projectId), { recursive: true, force: true });
+	try {
+		await rm(coverCacheDirectory(projectId), { recursive: true, force: true });
+	} catch (error) {
+		logger.warn({ err: error, projectId }, "Could not remove cached cover");
+	}
 }
 
 export async function commitStagedProjectDirectory(

@@ -1,7 +1,7 @@
 import { describe, test, before, after, mock, type TestContext } from "node:test";
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Readable } from "node:stream";
@@ -221,6 +221,49 @@ describe("projects routes", () => {
 				await files.deleteProjectFile("upload-proj", id);
 			}
 		}
+	});
+
+	test("a cold cache reuses verified covers, refreshes edits and recovers from interrupted writes", async (t) => {
+		const id = "cold-cover";
+		const name = `project/${id}/presentation.md`;
+		const dir = join(tempDir, "cache", "covers", id);
+		const render = t.mock.method(globalThis, "fetch", () =>
+			Promise.resolve(new Response("jpeg", { headers: { "Content-Type": "image/jpeg" } })),
+		);
+		const { Marp } = await import("@marp-team/marp-core");
+		const marp = t.mock.method(Marp.prototype, "render");
+		let instance = 0;
+		const readCold = async () => {
+			const url = new URL("../../projects/cover.ts", import.meta.url);
+			url.searchParams.set("instance", String(++instance));
+			const cold: typeof import("../../projects/cover.ts") = await import(url.href);
+			const cover = await cold.getPresentationCover(id);
+			ok(cover);
+			equal(new TextDecoder().decode(cover.image), "jpeg");
+			return cover.etag;
+		};
+		await files.saveDocumentContent(name, "# Introduction");
+		const etag = await readCold();
+		equal(await readCold(), etag);
+		equal(marp.mock.callCount(), 1);
+		equal(render.mock.callCount(), 1);
+		deepEqual(
+			(await files.getDeckFiles(id)).map((file) => file.id),
+			["presentation.md"],
+		);
+		await files.saveDocumentContent(name, "# New title");
+		await readCold();
+		equal(render.mock.callCount(), 2);
+		await writeFile(join(dir, "cover.jpg"), "incomplete");
+		await readCold();
+		equal(render.mock.callCount(), 3);
+		await writeFile(join(dir, "cover.json"), "{");
+		await readCold();
+		equal(render.mock.callCount(), 4);
+		await files.deleteProjectDirectory(id);
+		await rejects(stat(dir), { code: "ENOENT" });
+		await files.writeCoverCache(id, "{}", new Uint8Array([0]));
+		await rejects(stat(dir), { code: "ENOENT" });
 	});
 
 	test("missing decks have no cover", async () => {
