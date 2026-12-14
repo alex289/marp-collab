@@ -34,7 +34,7 @@ const handleMcp = requireMcpAuth(
 			.json()
 			.catch(() => null);
 		if (writeToolCallSchema.safeParse(body).success && !scopes.has(MCP_WRITE_SCOPE)) {
-			throw createInsufficientScopeError([MCP_WRITE_SCOPE]);
+			throw createInsufficientScopeError(MCP_SCOPES);
 		}
 		const userId = claims.sub;
 		return createMcpHandler(() => createPresentationServer(userId, scopes)).fetch(request);
@@ -42,8 +42,9 @@ const handleMcp = requireMcpAuth(
 	{
 		resource: mcpResource,
 		requiredScopes: [MCP_READ_SCOPE],
-		// New connections need editing tools by default; clients can still request read-only access.
-		challengeScopes: [MCP_READ_SCOPE, MCP_WRITE_SCOPE],
+		// Protected Resource Metadata omits offline_access; include write and
+		// offline_access here so new clients can edit and receive refresh tokens.
+		challengeScopes: MCP_SCOPES,
 	},
 );
 

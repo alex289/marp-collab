@@ -107,9 +107,15 @@ after(async () => {
 	}
 });
 
-async function authorize(scope: string, accept = true) {
+async function authorize(
+	scope: string,
+	accept = true,
+	options: { clientId?: string; cookie?: string } = {},
+) {
+	const activeClientId = options.clientId ?? clientId;
+	const activeCookie = options.cookie ?? cookie;
 	const query = new URLSearchParams({
-		client_id: clientId,
+		client_id: activeClientId,
 		redirect_uri: "http://127.0.0.1:9876/callback",
 		response_type: "code",
 		scope,
@@ -120,14 +126,14 @@ async function authorize(scope: string, accept = true) {
 		prompt: "consent",
 	});
 	const response = await fetch(`${origin}/api/v1/auth/oauth2/authorize?${query}`, {
-		headers: { cookie, accept: "application/json" },
+		headers: { cookie: activeCookie, accept: "application/json" },
 		redirect: "manual",
 	});
 	equal(response.status, 200, await response.clone().text());
 	const consentUrl = new URL((await response.json()).url, origin);
 	equal(consentUrl.pathname, "/consent");
 	const detailsResponse = await fetch(`${origin}/api/v1/mcp/consent${consentUrl.search}`, {
-		headers: { cookie },
+		headers: { cookie: activeCookie },
 	});
 	equal(detailsResponse.status, 200, await detailsResponse.clone().text());
 	const details = await detailsResponse.json();
@@ -135,7 +141,7 @@ async function authorize(scope: string, accept = true) {
 	equal(details.redirectHost, "127.0.0.1:9876");
 	const consent = await fetch(`${origin}/api/v1/auth/oauth2/consent`, {
 		method: "POST",
-		headers: { cookie, origin, "content-type": "application/json" },
+		headers: { cookie: activeCookie, origin, "content-type": "application/json" },
 		body: JSON.stringify({ accept, oauth_query: details.oauthQuery }),
 	});
 	equal(consent.status, 200, await consent.clone().text());
@@ -143,8 +149,9 @@ async function authorize(scope: string, accept = true) {
 	return new URL(url);
 }
 
-async function tokenFor(scope: string) {
-	const callback = await authorize(scope);
+async function tokenFor(scope: string, options: { clientId?: string; cookie?: string } = {}) {
+	const activeClientId = options.clientId ?? clientId;
+	const callback = await authorize(scope, true, options);
 	const token = await fetch(`${origin}/api/v1/auth/oauth2/token`, {
 		method: "POST",
 		headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -152,7 +159,7 @@ async function tokenFor(scope: string) {
 			grant_type: "authorization_code",
 			code: callback.searchParams.get("code")!,
 			code_verifier: verifier,
-			client_id: clientId,
+			client_id: activeClientId,
 			redirect_uri: "http://127.0.0.1:9876/callback",
 			resource: `${origin}/mcp`,
 		}),
@@ -200,18 +207,107 @@ test("publishes public discovery and challenges unauthenticated MCP calls", asyn
 		const response = await fetch(`${origin}/mcp`, { method: "POST", headers });
 		equal(response.status, 401);
 		match(response.headers.get("www-authenticate")!, /resource_metadata=/);
-		match(response.headers.get("www-authenticate")!, /presentations:read presentations:write/);
+		match(
+			response.headers.get("www-authenticate")!,
+			/scope="presentations:read presentations:write offline_access"/,
+		);
 	}
 	equal((await fetch(`${origin}/mcp`)).status, 405);
 });
 
 test("completes consent and PKCE to obtain read/write and read-only MCP tokens", async () => {
-	const granted = await tokenFor("presentations:read presentations:write offline_access");
+	const challenge = await fetch(`${origin}/mcp`, { method: "POST" });
+	equal(challenge.status, 401);
+	const scopeMatch = challenge.headers.get("www-authenticate")?.match(/scope="([^"]+)"/);
+	ok(scopeMatch?.[1]);
+	const granted = await tokenFor(scopeMatch[1]);
 	ok(granted.refresh_token);
 	accessToken = granted.access_token;
 	readToken = (await tokenFor("presentations:read")).access_token;
 	ok(accessToken);
 	ok(readToken);
+});
+
+test("rotates refresh tokens, replays retries within the reuse window, survives sign-out, and revokes on late reuse", async () => {
+	const registration = await fetch(`${origin}/api/v1/auth/oauth2/register`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			client_name: "Test assistant",
+			redirect_uris: ["http://127.0.0.1:9876/callback"],
+			token_endpoint_auth_method: "none",
+			grant_types: ["authorization_code", "refresh_token"],
+			response_types: ["code"],
+			scope: "presentations:read presentations:write",
+		}),
+	});
+	equal(registration.status, 201, await registration.clone().text());
+	const { client_id: refreshClientId } = await registration.json();
+
+	const context = await auth.$context;
+	const ephemeralSession = await context.internalAdapter.createSession("owner");
+	const signature = createHmac("sha256", secret).update(ephemeralSession.token).digest("base64");
+	const ephemeralCookie = `${context.authCookies.sessionToken.name}=${encodeURIComponent(`${ephemeralSession.token}.${signature}`)}`;
+
+	const challenge = await fetch(`${origin}/mcp`, { method: "POST" });
+	const challengeScope = challenge.headers.get("www-authenticate")?.match(/scope="([^"]+)"/)?.[1];
+	ok(challengeScope);
+	const granted = await tokenFor(challengeScope, {
+		clientId: refreshClientId,
+		cookie: ephemeralCookie,
+	});
+	ok(granted.refresh_token);
+
+	const refresh = (refreshToken: string, extra: Record<string, string> = {}) =>
+		fetch(`${origin}/api/v1/auth/oauth2/token`, {
+			method: "POST",
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				grant_type: "refresh_token",
+				refresh_token: refreshToken,
+				client_id: refreshClientId,
+				resource: `${origin}/mcp`,
+				...extra,
+			}),
+		});
+
+	// Offline refresh tokens remain valid after the user's browser session signs out.
+	await context.internalAdapter.deleteSession(ephemeralSession.token);
+
+	const firstRefresh = await refresh(granted.refresh_token);
+	equal(firstRefresh.status, 200, await firstRefresh.clone().text());
+	const refreshed = await firstRefresh.json();
+	ok(refreshed.access_token);
+	ok(refreshed.refresh_token);
+	ok(refreshed.refresh_token !== granted.refresh_token);
+	equal((await rpc("tools/list", {}, refreshed.access_token)).status, 200);
+
+	const retriedRefresh = await refresh(granted.refresh_token);
+	equal(retriedRefresh.status, 200, await retriedRefresh.clone().text());
+	const replayed = await retriedRefresh.json();
+	equal(replayed.access_token, refreshed.access_token);
+	equal(replayed.refresh_token, refreshed.refresh_token);
+
+	const mismatchedReplay = await refresh(granted.refresh_token, { scope: "presentations:read" });
+	equal(mismatchedReplay.status, 400);
+	equal((await mismatchedReplay.json()).error, "invalid_grant");
+
+	const secondRefresh = await refresh(refreshed.refresh_token);
+	equal(secondRefresh.status, 200, await secondRefresh.clone().text());
+	const latest = await secondRefresh.json();
+	ok(latest.refresh_token);
+
+	db.prepare(
+		'update "oauthRefreshToken" set rotationReplayExpiresAt = ? where clientId = ? and rotationReplayExpiresAt is not null',
+	).run(new Date(Date.now() - 60_000).toISOString(), refreshClientId);
+
+	const lateReuse = await refresh(granted.refresh_token);
+	equal(lateReuse.status, 400);
+	equal((await lateReuse.json()).error, "invalid_grant");
+
+	const revokedFamily = await refresh(latest.refresh_token);
+	equal(revokedFamily.status, 400);
+	equal((await revokedFamily.json()).error, "invalid_grant");
 });
 
 test("denies consent and rejects missing or tampered consent queries", async () => {
@@ -301,7 +397,10 @@ test("lists only permitted projects and enforces OAuth write scopes", async () =
 			readToken,
 		);
 		equal(denied.status, 403);
-		match(denied.headers.get("www-authenticate")!, /presentations:write/);
+		match(
+			denied.headers.get("www-authenticate")!,
+			/scope="presentations:read presentations:write offline_access"/,
+		);
 	}
 });
 
