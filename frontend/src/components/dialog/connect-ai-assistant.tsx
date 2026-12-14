@@ -59,9 +59,9 @@ export function ConnectAiAssistantDialog({
 			<DialogTrigger
 				render={
 					trigger ?? (
-						<Button variant="outline">
+						<Button variant="outline" className="max-sm:size-7 max-sm:p-0">
 							<PlugIcon />
-							Connect AI
+							<span className="max-sm:sr-only">Connect AI</span>
 						</Button>
 					)
 				}

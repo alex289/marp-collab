@@ -205,10 +205,60 @@ test.describe("Dashboard", () => {
 	test("shows empty state on a fresh account", async ({ page }) => {
 		await page.goto("/");
 
-		await expect(page.getByRole("heading", { name: "Presentations" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Presentations", exact: true })).toBeVisible();
 		await expect(page.getByText("No presentations yet")).toBeVisible();
 		await expect(page.getByRole("button", { name: "Create Presentation" })).toBeVisible();
 		await expect(page.getByText(`Marp Collab v${APP_VERSION}`)).toBeVisible();
+	});
+
+	test("shows shared presentations alongside owned decks and searches both", async ({ page }) => {
+		const date = "2026-01-01T12:00:00Z";
+		await page.route("**/api/v1/projects", (route) =>
+			route.fulfill({
+				json: {
+					folders: [{ id: "training", name: "Training", parentId: null }],
+					projects: [
+						{
+							id: "opening",
+							name: "Opening keynote",
+							folderId: null,
+							createdAt: date,
+							updatedAt: date,
+						},
+					],
+					sharedProjects: [
+						{
+							projectId: "design",
+							projectName: "Design review",
+							ownerName: "Sam",
+							projectCreatedAt: date,
+							updatedAt: date,
+						},
+					],
+				},
+			}),
+		);
+		await page.goto("/");
+		await expect(page.getByRole("heading", { name: "My presentations" })).toBeVisible();
+		const shared = page.getByRole("heading", { name: "Shared with me" });
+		await expect(shared).toBeVisible();
+		await expect(page.getByText("Shared by Sam")).toBeVisible();
+		const search = page.getByRole("searchbox", { name: "Search presentations" });
+		await search.fill("design");
+		await expect(page.getByText("Opening keynote")).toHaveCount(0);
+		await expect(page.getByText("Design review")).toBeVisible();
+		await expect(page.getByText("No presentations match your search")).toHaveCount(0);
+		await page.getByRole("button", { name: "Table view" }).click();
+		await expect(page.getByRole("table", { name: "Shared presentations" })).toContainText(
+			"Design review",
+		);
+		await search.fill("absent");
+		await expect(shared).toHaveCount(0);
+		await expect(page.getByText("No presentations match your search")).toBeVisible();
+		await search.clear();
+		await page.getByRole("link", { name: "Training", exact: true }).click();
+		await expect(page.getByText("This folder is empty")).toBeVisible();
+		await expect(shared).toHaveCount(0);
 	});
 
 	test("opens subfolders and moves a presentation through the breadcrumbs", async ({ page }) => {
@@ -1758,7 +1808,7 @@ test.describe("Editor: settings panel", () => {
 		await page.getByRole("button", { name: "Delete" }).click();
 
 		await expect(page).toHaveURL("/", { timeout: 10_000 });
-		await expect(page.getByRole("heading", { name: "Presentations" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Presentations", exact: true })).toBeVisible();
 	});
 });
 
@@ -2205,7 +2255,7 @@ test.describe("Navigation", () => {
 
 		await page.getByRole("link", { name: "Back to presentations" }).click();
 		await expect(page).toHaveURL("/");
-		await expect(page.getByRole("heading", { name: "Presentations" })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Presentations", exact: true })).toBeVisible();
 		await expect(page.getByRole("link", { name: /Nav Test/ })).toBeVisible();
 	});
 
