@@ -18,7 +18,7 @@ import type { HonoVariables } from "../../../types.ts";
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
-const acquireCover = createConcurrencyLimit(2, 1);
+const acquireCoverRead = createConcurrencyLimit(12, 4);
 
 app.get("/:projectId/cover", async (c) => {
 	const user = c.get("user");
@@ -26,17 +26,22 @@ app.get("/:projectId/cover", async (c) => {
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 	c.header("Cache-Control", "private, no-store");
-	const release = acquireCover(user.id);
+	const release = acquireCoverRead(user.id);
 	if (!release) {
 		return c.body(null, 429);
 	}
 	try {
-		const image = await getPresentationCover(c.req.param("projectId"), user.id);
-		if (!image) {
+		const cover = await getPresentationCover(c.req.param("projectId"));
+		if (!cover) {
 			return c.body(null, 204);
 		}
+		c.header("Cache-Control", "private, no-cache");
+		c.header("ETag", cover.etag);
+		if (c.req.header("If-None-Match") === cover.etag) {
+			return c.body(null, 304);
+		}
 		c.header("Content-Type", "image/jpeg");
-		return c.body(image);
+		return c.body(cover.image);
 	} catch (error) {
 		if (error instanceof GotenbergBusyError) {
 			return c.body(null, 429);

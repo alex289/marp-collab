@@ -218,6 +218,22 @@ export function renderSlideScreenshotViaGotenberg(
 	);
 }
 
+// Background covers may only start on an idle renderer. Keep an export slot free
+// and never consume the user's individual export allowance.
+export async function withCoverRenderSlot<T>(
+	run: (screenshot: typeof requestSlideScreenshot) => Promise<T>,
+): Promise<T> {
+	if (runningRenders > 0) {
+		throw new GotenbergBusyError();
+	}
+	runningRenders++;
+	try {
+		return await run(requestSlideScreenshot);
+	} finally {
+		runningRenders--;
+	}
+}
+
 async function requestSlideScreenshot(
 	projectId: string,
 	slide: RenderedSlide,

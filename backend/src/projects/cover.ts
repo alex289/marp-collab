@@ -2,14 +2,58 @@ import { createHash } from "node:crypto";
 import { DEFAULT_DECK_FILE } from "../../../shared/project-templates.ts";
 import { getCurrentDocumentContent } from "../collab/document-content.ts";
 import { renderMarkdownForSlides } from "../collab/marp-render.ts";
-import { renderSlideScreenshotViaGotenberg } from "../helpers/gotenberg.ts";
+import { GotenbergBusyError, withCoverRenderSlot } from "../helpers/gotenberg.ts";
 import { getDeckFiles, getProjectFileStats } from "./storage.ts";
 
-const covers = new Map<string, { key: string; image: ArrayBuffer }>();
 const MAX_COVERS = 64;
 const MAX_IMAGE_BYTES = 512 * 1024;
+const RETRY_DELAY_MS = 30_000;
 
-export async function getPresentationCover(projectId: string, userId: string) {
+type Cover = { image: ArrayBuffer; etag: string };
+type CachedCover = {
+	sources: string;
+	documents: Map<string, string>;
+	assets: string[];
+	assetKey: string;
+	slideKey: string;
+	cover: Cover;
+};
+
+const covers = new Map<string, CachedCover>();
+const pending = new Map<string, Promise<Cover | undefined>>();
+const retryAfter = new Map<string, number>();
+
+function remember<T>(cache: Map<string, T>, projectId: string, value: T) {
+	cache.delete(projectId);
+	if (cache.size >= MAX_COVERS) {
+		cache.delete(cache.keys().next().value!);
+	}
+	cache.set(projectId, value);
+}
+
+function fingerprint(content: string | undefined) {
+	return content === undefined ? "missing" : createHash("sha256").update(content).digest("hex");
+}
+
+async function documentsUnchanged(documents: Map<string, string>) {
+	for (const [name, hash] of documents) {
+		if (fingerprint(await getCurrentDocumentContent(name)) !== hash) {
+			return false;
+		}
+	}
+	return true;
+}
+
+async function assetFingerprint(projectId: string, assets: string[]) {
+	const hash = createHash("sha256");
+	for (const id of assets) {
+		const info = await getProjectFileStats(projectId, id);
+		hash.update(JSON.stringify([id, info?.size, info?.mtimeMs, info?.ctimeMs]));
+	}
+	return hash.digest("hex");
+}
+
+async function loadCover(projectId: string): Promise<Cover | undefined> {
 	const files = await getDeckFiles(projectId);
 	const deck =
 		files.find((file) => file.id === DEFAULT_DECK_FILE && file.type === "markdown") ??
@@ -17,52 +61,87 @@ export async function getPresentationCover(projectId: string, userId: string) {
 	if (!deck) {
 		return;
 	}
-	const rendered = await renderMarkdownForSlides(projectId, deck.id, getCurrentDocumentContent);
-	const first = rendered?.slides[0];
-	if (!rendered || !first) {
-		return;
-	}
-	// Project timestamps don't track live edits or replacement assets.
-	const hash = createHash("sha256").update(first.html).update(rendered.css);
-	for (const [fileId, name] of rendered.assets) {
-		if (!first.html.includes(name) && !rendered.css.includes(name)) {
-			continue;
-		}
-		const info = await getProjectFileStats(projectId, fileId);
-		hash.update(JSON.stringify([fileId, name, info?.size, info?.mtimeMs, info?.ctimeMs]));
-	}
-	const key = hash.digest("hex");
+	const themes = files.filter(({ id }) => id.toLowerCase().endsWith(".css"));
+	const sources = JSON.stringify([deck.id, ...themes.map(({ id }) => id)]);
 	const cached = covers.get(projectId);
-	if (cached?.key === key) {
-		return cached.image;
+	if (
+		cached?.sources === sources &&
+		(await documentsUnchanged(cached.documents)) &&
+		(await assetFingerprint(projectId, cached.assets)) === cached.assetKey
+	) {
+		remember(covers, projectId, cached);
+		return cached.cover;
 	}
 
-	const scale = Math.min(1, 640 / first.width, 640 / first.height);
-	const slide = {
-		...first,
-		width: Math.max(1, Math.round(first.width * scale)),
-		height: Math.max(1, Math.round(first.height * scale)),
-	};
-	const response = await renderSlideScreenshotViaGotenberg(
-		projectId,
-		userId,
-		slide,
-		rendered.css,
-		rendered.assets,
-		{ format: "jpeg" },
-	);
-	if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg") {
-		await response.body?.cancel();
+	return withCoverRenderSlot(async (screenshot) => {
+		// Track exactly the documents Marp reads, including missing includes and live edits.
+		const documents = new Map<string, string>();
+		const rendered = await renderMarkdownForSlides(projectId, deck.id, async (name) => {
+			const content = await getCurrentDocumentContent(name);
+			documents.set(name, fingerprint(content));
+			return content;
+		});
+		const first = rendered?.slides[0];
+		if (!rendered || !first) {
+			return;
+		}
+		const assets = Array.from(rendered.assets)
+			.filter(([, name]) => first.html.includes(name) || rendered.css.includes(name))
+			.map(([id]) => id);
+		const assetKey = await assetFingerprint(projectId, assets);
+		const slideKey = createHash("sha256").update(first.html).update(rendered.css).digest("hex");
+		const inputs = { sources, documents, assets, assetKey, slideKey };
+		if (cached?.slideKey === slideKey && cached.assetKey === assetKey) {
+			remember(covers, projectId, { ...inputs, cover: cached.cover });
+			return cached.cover;
+		}
+
+		const scale = Math.min(1, 640 / first.width, 640 / first.height);
+		const slide = {
+			...first,
+			width: Math.max(1, Math.round(first.width * scale)),
+			height: Math.max(1, Math.round(first.height * scale)),
+		};
+		const response = await screenshot(projectId, slide, rendered.css, rendered.assets, {
+			format: "jpeg",
+		});
+		if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg") {
+			await response.body?.cancel();
+			return;
+		}
+		const image = await response.arrayBuffer();
+		if (!image.byteLength || image.byteLength > MAX_IMAGE_BYTES) {
+			return;
+		}
+		const etag = '"' + createHash("sha256").update(new Uint8Array(image)).digest("hex") + '"';
+		const cover = { image, etag };
+		remember(covers, projectId, { ...inputs, cover });
+		return cover;
+	});
+}
+
+export async function getPresentationCover(projectId: string) {
+	const existing = pending.get(projectId);
+	if (existing) {
+		return existing;
+	}
+	if ((retryAfter.get(projectId) ?? 0) > Date.now()) {
 		return;
 	}
-	const image = await response.arrayBuffer();
-	if (!image.byteLength || image.byteLength > MAX_IMAGE_BYTES) {
-		return;
+	const request = loadCover(projectId);
+	pending.set(projectId, request);
+	try {
+		const cover = await request;
+		if (!cover) {
+			remember(retryAfter, projectId, Date.now() + RETRY_DELAY_MS);
+		}
+		return cover;
+	} catch (error) {
+		if (!(error instanceof GotenbergBusyError)) {
+			remember(retryAfter, projectId, Date.now() + RETRY_DELAY_MS);
+		}
+		throw error;
+	} finally {
+		pending.delete(projectId);
 	}
-	covers.delete(projectId);
-	if (covers.size >= MAX_COVERS) {
-		covers.delete(covers.keys().next().value!);
-	}
-	covers.set(projectId, { key, image });
-	return image;
 }
