@@ -19,6 +19,10 @@ export const requireProjectAccess = createMiddleware<ProjectRouteEnvironment>(as
 
 	// Asset tokens are used for access to project assets from sandboxed iframes
 	if (c.get("assetTokenProjectId") === projectId) {
+		const tokenUserId = c.get("assetTokenUserId");
+		if (!tokenUserId || !getProjectAccess(projectId, tokenUserId)) {
+			return c.json({ error: "Project not found or access denied" }, 403);
+		}
 		c.set("projectAccess", { isOwner: false, readOnly: true });
 		await next();
 		return;

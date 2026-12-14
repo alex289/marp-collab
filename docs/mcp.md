@@ -11,7 +11,8 @@ Clients can identify themselves with Client ID Metadata Documents (CIMD). For ol
 clients that require Dynamic Client Registration (DCR), explicitly set
 `MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION=true` and restart. This opens client
 registration to unauthenticated clients; accessing presentations still requires
-user login and consent. Registration is disabled by default.
+user login and consent. Registration is disabled by default, and signed-in users cannot
+create OAuth clients through the client management endpoints unless it is enabled.
 
 | Tool                                                 | What it does                                                                                                                                                                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

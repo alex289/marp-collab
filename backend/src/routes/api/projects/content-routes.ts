@@ -65,7 +65,7 @@ app.get("/:projectId/files", async (c) => {
 app.get("/:projectId/asset-token", (c) => {
 	const { projectId } = c.req.param();
 	return c.json({
-		token: signAssetToken(projectId),
+		token: signAssetToken(projectId, c.get("user")!.id),
 		expiresIn: ASSET_TOKEN_TTL_SECONDS,
 	});
 });
