@@ -1,5 +1,102 @@
 # marp-collab
 
+## 0.9.0
+
+### Minor Changes
+
+- [#155](https://github.com/alex289/marp-collab/pull/155) [`122b7fa`](https://github.com/alex289/marp-collab/commit/122b7fa4191827c58855f9eb03b4731f228e9fc8) Thanks [@alex289](https://github.com/alex289)! - Keep the project and file beside the logo, and start a slideshow with the compact Present button.
+
+- [#140](https://github.com/alex289/marp-collab/pull/140) [`cb39cef`](https://github.com/alex289/marp-collab/commit/cb39cef27c71733a7270e37dcf82226f15ac76eb) Thanks [@alex289](https://github.com/alex289)! - Tighten request authentication.
+
+  **Action required:** outside development, the server now refuses to start when `AUTH_SECRET` is missing, a placeholder (including the value in `backend/.env.example`) or shorter than 32 characters. If yours is already a random value of 32 or more characters, nothing changes. Otherwise, generate a new one with `openssl rand -base64 32` and set it before upgrading. Changing `AUTH_SECRET` has these effects:
+
+  - Everyone is signed out and must sign in again.
+  - The signing keys for MCP access tokens can no longer be decrypted. Delete them before restarting with `sqlite3 data/db.sqlite 'delete from jwks;'`, otherwise MCP sign-in fails. MCP clients then have to reconnect.
+  - Stored Git access tokens can no longer be decrypted. Project owners must re-enter them in the project's Git settings.
+  - Image links issued before the change stop working. Clients fetch new ones on reload.
+
+  Other changes:
+
+  - Cross-origin API writes and collab WebSocket upgrades are rejected.
+  - Asset tokens are bound to the user they were issued to, and project access is re-checked on every use.
+  - Signed-in users can no longer create or manage OAuth clients through the client endpoints unless dynamic registration is enabled.
+  - Collab connections re-check project access once the document has loaded, and stop accepting edits as soon as access is revoked.
+  - Signing out or revoking a session closes that session's collab connections. Connections of expired sessions close within a minute.
+  - Collaborator search is limited to 30 queries a minute.
+
+- [#153](https://github.com/alex289/marp-collab/pull/153) [`98e05ec`](https://github.com/alex289/marp-collab/commit/98e05ecf20353e87a29d01ccc1bd614726bbcb8c) Thanks [@alex289](https://github.com/alex289)! - Browse folders, your decks and shared presentations together. Search across the library, and connect an AI assistant from the compact toolbar.
+
+- [#152](https://github.com/alex289/marp-collab/pull/152) [`048232e`](https://github.com/alex289/marp-collab/commit/048232e0331913a4290a9a06bf3ef6f6cc9c6f1a) Thanks [@alex289](https://github.com/alex289)! - See the first slide of owned and shared presentations in the grid. Cards still open when a preview is unavailable. Cached covers survive restarts and stay out of project files and exports.
+
+### Patch Changes
+
+- [#141](https://github.com/alex289/marp-collab/pull/141) [`f4986a1`](https://github.com/alex289/marp-collab/commit/f4986a17a63b68033a4b169f035fb23f231a10a0) Thanks [@alex289](https://github.com/alex289)! - Harden live documents and presence.
+
+  - Document names and file paths that alias another file (`a.md/`, `dir//a.md`) are rejected or normalized, and `.yjs` state files can no longer be addressed as project files.
+  - Document files are written atomically and flushed under the document save lock, so concurrent saves cannot corrupt them. Files with long names still save.
+  - Presence data is rewritten from the session: names and avatars come from the signed-in user, colors are restricted, timestamps are clamped, and connections can no longer overwrite other clients' presence, including after a reconnect.
+  - Presentation windows ignore far-future timestamps, which could freeze a presentation, and keep syncing when a computer's clock is a few minutes off.
+  - Read-only collaborators follow presentations but no longer drive them, and slide, zoom and laser values are kept in displayable ranges.
+  - Malformed editor cursors are dropped instead of turning off remote cursors for everyone.
+  - The presence document is read-only.
+  - Deleting a project closes its open documents.
+  - Files with `%` in their names can be opened again.
+
+- [#139](https://github.com/alex289/marp-collab/pull/139) [`74b857c`](https://github.com/alex289/marp-collab/commit/74b857c4440b274426532b2691976cfb783b54e0) Thanks [@alex289](https://github.com/alex289)! - Fix the editor reconnecting every second after a Git sync and losing the edits made meanwhile. Retries now reconnect the socket instead of detaching and reattaching the provider.
+
+- [#146](https://github.com/alex289/marp-collab/pull/146) [`1638361`](https://github.com/alex289/marp-collab/commit/16383617ccff88ce08c9688f5263c18c0514ecd0) Thanks [@alex289](https://github.com/alex289)! - Send a Content-Security-Policy with the app so only the app's own scripts can run, as a second line of defense against injected markup.
+
+- [#145](https://github.com/alex289/marp-collab/pull/145) [`aeaa91b`](https://github.com/alex289/marp-collab/commit/aeaa91b2aa151f353901ef526c5ae10b607ceb67) Thanks [@alex289](https://github.com/alex289)! - Update transitive dependencies with published security advisories (cross-spawn, fast-uri, brace-expansion, terser, serialize-javascript, minimatch, glob).
+
+- [#147](https://github.com/alex289/marp-collab/pull/147) [`de527fa`](https://github.com/alex289/marp-collab/commit/de527fa32de9afae654e0d86742a38addf47e009) Thanks [@alex289](https://github.com/alex289)! - Keep each backend log entry on its own line and stop rejected collaboration connections from filling the logs.
+
+- [#144](https://github.com/alex289/marp-collab/pull/144) [`e93d34c`](https://github.com/alex289/marp-collab/commit/e93d34c577d9b10b738dd8b44c52e92de4794cf8) Thanks [@alex289](https://github.com/alex289)! - Check live edits before applying them.
+
+  - Live documents accept only plain text. Updates that depend on changes the server does not have are refused, and the client resyncs without losing its edits.
+  - The text size and edit history of a live document are capped. Once a project or its owner is at the storage limit, live edits that add text are refused; deleting text still works. A document at its edit history cap accepts only deletions, and stays that way until the file is recreated.
+  - Each user can have at most 20 live documents open at once (an editor tab uses two).
+  - When the server refuses an edit, the editor says why and reloads the document; the refused change is discarded.
+  - The editor stays read-only until it has synced with the server, and undo and redo do nothing while it is read-only.
+
+- [#151](https://github.com/alex289/marp-collab/pull/151) [`1b16e37`](https://github.com/alex289/marp-collab/commit/1b16e3798fa0b3b6f99e1e2a4a87295b4caeb481) Thanks [@alex289](https://github.com/alex289)! - Include `offline_access` in the MCP OAuth Protected Resource Metadata (`/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`) `scopes_supported` list so MCP clients that read scopes from Protected Resource Metadata instead of `WWW-Authenticate` request and receive rotating refresh tokens instead of expiring after one hour.
+
+- [#150](https://github.com/alex289/marp-collab/pull/150) [`51f085b`](https://github.com/alex289/marp-collab/commit/51f085b77e4f8bf6605f25987d2828e50eb9ba13) Thanks [@alex289](https://github.com/alex289)! - Keep MCP clients signed in across access-token expirations by advertising `offline_access` in the `WWW-Authenticate` challenge (including write step-up challenges), migrating existing MCP OAuth clients to allow `offline_access`, and keeping a 30-second refresh-token rotation replay window so retried or concurrent refreshes do not revoke the connection. Existing MCP connections need one more sign-in after upgrading to receive a refresh token; connections granted `offline_access` remain signed in even after signing out of the MarpCollab web app until they expire or are revoked.
+
+- [#138](https://github.com/alex289/marp-collab/pull/138) [`fa78b2f`](https://github.com/alex289/marp-collab/commit/fa78b2f320770da19c50eff8a40e236853ad5bc0) Thanks [@alex289](https://github.com/alex289)! - Use readable text for backend logs in Docker and local runs, with color in supported terminals.
+
+- [#137](https://github.com/alex289/marp-collab/pull/137) [`b560a6f`](https://github.com/alex289/marp-collab/commit/b560a6f39eb9437f223386785944c05d7cec6adf) Thanks [@alex289](https://github.com/alex289)! - Fix unreliable slide synchronization between the presenter view and clean screen window: sync same-device presentation windows directly via `BroadcastChannel` so slide changes, blanking, live demos, zoom, and laser pointer updates stay instant even if the WebSocket drops, keep collaboration WebSockets alive with server-side ping/pong heartbeats, fix reconnect close-message queuing and awareness clock recovery, and stop redundant zoom/laser frame reports from echoing stale presentation state.
+
+- [#142](https://github.com/alex289/marp-collab/pull/142) [`0d95dd2`](https://github.com/alex289/marp-collab/commit/0d95dd22732ed88876a4819bc117d5b3b230f731) Thanks [@alex289](https://github.com/alex289)! - Harden slide rendering and exports.
+
+  - Theme CSS and `@import`/`@include` parsing no longer backtracks catastrophically on crafted input.
+  - The slide frame only hands its message port to our own frame (nonce handshake), and links in slides open in a new tab instead of replacing the preview.
+  - Marp render errors are escaped before they are shown in the preview.
+  - Gotenberg renders are bounded: 2 at a time, one per user, 256 MiB of assets, a 120 s render timeout and a 15 minute download limit. PDF exports and visual previews return "busy" when the server or the user is at capacity, and the PDF export shows that reason. Decks whose assets exceed the limit fail with a clear error instead of rendering without them.
+  - Rendered math is limited to the markup MathJax and KaTeX produce (anything else shows the TeX source instead), links in math only keep http(s), mailto and in-page targets, and http(s) math links open like other slide links.
+  - The development Gotenberg service denies private IPs, as in production.
+  - Large project zip exports no longer hang.
+  - `shadcn` moved to devDependencies; it is a build-time tool.
+
+- [#143](https://github.com/alex289/marp-collab/pull/143) [`128f008`](https://github.com/alex289/marp-collab/commit/128f008f06dda728756bd77f2cab69216e705c5f) Thanks [@alex289](https://github.com/alex289)! - Bound request sizes, storage and Git operations.
+
+  **Operators:**
+
+  - `MAX_BODY_SIZE_MB` now applies only to file uploads and project imports. Other requests are limited to 1 MB, and MCP requests to 4 MB. WebSocket messages are capped at 16 MiB.
+  - The new `MAX_USER_STORAGE_MB` (default 5120) limits each user's storage across the projects they own. Saved collaboration state (`.yjs` files) counts toward it.
+  - File uploads and project imports must be sent with a `Content-Length` header; chunked requests get 411. Browsers already do this. A reverse proxy that re-chunks request bodies needs request buffering turned on.
+
+  **Users:**
+
+  - Uploads, imports and new files and folders count toward the per-project limit of 5,000 entries and 1 GB, and toward the owner's storage quota.
+  - Markdown and CSS files are limited to 10 MB.
+  - Once a project or its owner is at the storage limit, edits that add text (search and replace, MCP edits) and Git pulls that add data are refused. Deleting text still works.
+  - Zip imports stream to disk and reject extreme compression ratios. Only one import runs at a time per user, two overall.
+  - Git operations are limited to 3 at a time, 2 per user. Oversized pulls are cleaned up instead of filling the disk.
+  - Imports and Git syncs return "busy" when the server is at capacity.
+  - Replace all no longer builds a preview for every match.
+
+- [#135](https://github.com/alex289/marp-collab/pull/135) [`f1ae9ca`](https://github.com/alex289/marp-collab/commit/f1ae9ca2920a40193183c5d55b6a603500079512) Thanks [@alex289](https://github.com/alex289)! - Polish the interface across overview, editor, presenter view, and dialogs: improve dark-mode primary button contrast, remove decorative gradients and glow blurs from the AI assistant callout and presenter cards, align sidebar and preview headers, unify copy casing and date formatting, add tabular figures to numeric readouts, and replace broad `transition-all` / layout-property transitions with explicit transitions.
+
 ## 0.8.0
 
 ### Minor Changes
