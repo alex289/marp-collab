@@ -16,20 +16,20 @@
 		"@better-auth/mcp": "^1.7.30",
 		"@better-auth/oauth-provider": "^1.7.30",
 		"@hocuspocus/server": "^4.10.0",
-		"@hono/node-server": "^2.1.11",
+		"@hono/node-server": "^2.1.13",
 		"@marp-team/marp-core": "^4.4.0",
 		"@modelcontextprotocol/server": "^2.5.0",
 		"archiver": "^8.0.0",
 		"better-auth": "^1.7.30",
 		"better-sqlite3": "^13.2.0",
-		"hono": "^5.0.0",
-		"isomorphic-git": "^1.45.6",
-		"lib0": "^0.2.119",
+		"hono": "^5.0.3",
+		"isomorphic-git": "^1.45.12",
+		"lib0": "^0.2.121",
 		"node-diff3": "^4.0.0",
 		"pino": "^10.4.0",
 		"pino-pretty": "^13.2.0",
 		"tailwindcss": "^4.3.5",
-		"ws": "^8.23.1",
+		"ws": "^8.23.2",
 		"yauzl": "^3.4.0",
 		"yjs": "^13.6.33",
 		"zod": "^4.6.7"
@@ -37,10 +37,10 @@
 	"devDependencies": {
 		"@types/archiver": "^8.0.0",
 		"@types/better-sqlite3": "^9.6.0",
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"@types/ws": "^8.18.2",
 		"@types/yauzl": "^3.4.0",
-		"rolldown": "^1.4.0",
+		"rolldown": "^1.5.0",
 		"typescript": "^7.0.2"
 	}
 }
