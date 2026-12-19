@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.29.0 AS pnpm
+FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.30.1 AS pnpm
 
 FROM --platform=$BUILDPLATFORM node:26-trixie AS builder
 
