@@ -12,7 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  chromium:
+    name: Chromium ${{ matrix.shard }}/${{ strategy.job-total }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,24 +35,37 @@ jobs:
           node-version: 26.x
           cache: "pnpm"
 
-      - name: Install dependencies
-        run: pnpm i --frozen-lockfile
-
-      - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Build the app alongside Playwright setup
         working-directory: ./e2e
+        run: |
+          docker compose -f docker-compose.e2e.yml build &
+          build_pid=$!
+          pnpm --filter e2e install --frozen-lockfile
+          pnpm exec playwright install --with-deps --only-shell chromium
+          wait "$build_pid"
 
       - name: Add host.docker.internal to /etc/hosts
         run: echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
 
       - name: Run E2E tests
-        run: node --run test
+        env:
+          E2E_IMAGE_BUILT: "1"
+        run: node --run test -- --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         working-directory: ./e2e
 
       - name: Upload Playwright Report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: ./e2e/playwright-report
           retention-days: 30
+
+  tests:
+    if: ${{ always() }}
+    needs: chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every shard to pass
+        run: test "${{ needs.chromium.result }}" = success

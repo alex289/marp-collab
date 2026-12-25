@@ -26,7 +26,7 @@ export default defineConfig({
 	globalTeardown: "./global-teardown.ts",
 
 	webServer: {
-		command: "docker compose -f docker-compose.e2e.yml up --force-recreate --build",
+		command: `docker compose -f docker-compose.e2e.yml up --force-recreate ${process.env.E2E_IMAGE_BUILT === "1" ? "--no-build" : "--build"}`,
 		url: `${APP_URL}/api/v1/health`,
 		timeout: 5 * 60 * 1000, // 5 minutes
 		reuseExistingServer: false,
