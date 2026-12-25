@@ -16,7 +16,6 @@ import {
 import {
 	editSlideDeck,
 	getEditableSlideDeck,
-	getSlideNavigationLines,
 	getSlideSections,
 	type DeckBlocks,
 	type SlideAction,
@@ -32,11 +31,11 @@ type SlideOverviewPanelProps = {
 	slides: SlideDisplay;
 	deckFileId: string | null;
 	presenterUsers?: readonly PresenterUser[];
-	/** Null when another file is open. */
-	activeLine: number | null;
+	slideLines: readonly number[];
+	activeIndex: number;
 	canEdit: boolean;
 	editHint: string;
-	onSelectLine: (line: number) => void;
+	onSelectSlide: (index: number) => void;
 	/** Applies the edit and returns the edited deck, or null when it was refused. */
 	onEdit: (
 		source: string,
@@ -516,10 +515,11 @@ export const SlideOverviewPanel = ({
 	slides,
 	deckFileId,
 	presenterUsers = [],
-	activeLine,
+	slideLines,
+	activeIndex,
 	canEdit,
 	editHint,
-	onSelectLine,
+	onSelectSlide,
 	onEdit,
 }: SlideOverviewPanelProps) => {
 	const { resolvedTheme } = useTheme();
@@ -564,17 +564,7 @@ export const SlideOverviewPanel = ({
 		[markdown, rendered],
 	);
 	const sections = useMemo(() => (deck ? getSlideSections(deck) : []), [deck]);
-	const slideLines = useMemo(
-		() => (rendered ? getSlideNavigationLines(markdown, rendered.slideSource) : []),
-		[markdown, rendered],
-	);
 	const slideCount = slideLines.length;
-	let activeIndex = activeLine === null ? -1 : 0;
-	if (activeLine !== null) {
-		for (let index = 1; index < slideCount && slideLines[index] <= activeLine; index += 1) {
-			activeIndex = index;
-		}
-	}
 	const editable = canEdit && deck !== null;
 	// Identify slides by content so an open menu or form cannot retarget after a remote edit.
 	const slideKey = (indices: number[], blocks = deck?.blocks) =>
@@ -748,7 +738,7 @@ export const SlideOverviewPanel = ({
 		}
 
 		if (payload.type === "overview-slide-click") {
-			onSelectLine(slideLines[index]);
+			onSelectSlide(index);
 			return;
 		}
 		if (

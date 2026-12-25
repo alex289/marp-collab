@@ -48,6 +48,7 @@ function shortcutGroups(isMac: boolean): { title: string; shortcuts: Shortcut[] 
 			shortcuts: [
 				{ keys: [["Ctrl", "Space"]], label: "Suggest directives, paths & classes" },
 				{ keys: [["Shift", alt, "F"]], label: "Format document" },
+				{ keys: [[mod, "K"]], label: "Jump to a slide or file" },
 				{ keys: [[mod, "F"]], label: "Find & replace" },
 				{ keys: [[mod, "Z"]], label: "Undo your own changes" },
 				{ keys: [[mod, "Shift", "Z"]], label: "Redo" },

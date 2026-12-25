@@ -77,7 +77,7 @@ const WorkspaceRailButton = ({
 						className={cn(
 							"flex h-9 w-9 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4",
 							active &&
-								"bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
+								"bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:text-sky-300 dark:hover:text-sky-300",
 						)}
 					>
 						{children}

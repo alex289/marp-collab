@@ -60,10 +60,20 @@ const staticSrcDoc = `<!doctype html>
         window.scrollTo(0, 0);
       }
 
-      function scrollToSlide(index) {
+      var currentSlide = null;
+      function markCurrentSlide() {
+        var active = document.querySelector('[data-current-slide]');
+        if (active) active.removeAttribute('data-current-slide');
         var slides = document.querySelectorAll('div.marpit > svg[data-marpit-svg], body > section');
-        var target = slides[index];
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var slide = slides[currentSlide];
+        if (slide) slide.setAttribute('data-current-slide', '');
+        return slide;
+      }
+
+      function scrollToSlide(index) {
+        currentSlide = index;
+        var target = markCurrentSlide();
+        if (target) target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
       }
 
       window.addEventListener('wheel', function (e) {
@@ -142,6 +152,7 @@ const staticSrcDoc = `<!doctype html>
           document.getElementById('marp-styles').textContent = e.data.css;
         }
         document.body.innerHTML = e.data.html;
+        markCurrentSlide();
         if (e.data.scrollToTop) {
           window.scrollTo(0, 0);
           zoom = 1;
@@ -241,11 +252,16 @@ export const PreviewPane = ({
       body > section {
         flex: 0 0 auto;
         border: 0;
-        border-radius: 2px;
+        border-radius: 4px;
+        scroll-margin-top: 20px;
         box-shadow: ${pageShadow};
         height: auto !important;
         max-width: 100%;
         width: 100% !important;
+      }
+      div.marpit > svg[data-current-slide], body > section[data-current-slide] {
+        outline: 2px solid ${resolvedTheme === "dark" ? "#82c5fc" : "#0069a8"};
+        outline-offset: 3px;
       }
     `,
 			html: slides.html,
@@ -253,7 +269,7 @@ export const PreviewPane = ({
 	}, [load, slides, resolvedTheme, projectId, selectedFileId, port]);
 
 	useEffect(() => {
-		if (!load || followSlideIndex === null || !port.current) {
+		if (!load || !port.current) {
 			return;
 		}
 
