@@ -32,6 +32,22 @@ async function createPresentation(page: Page, name: string, template?: "default"
 	await expect(page.getByRole("dialog")).not.toBeVisible();
 }
 
+async function seedPresentation(page: Page, name: string) {
+	const project = await page.request.post("/api/v1/projects", {
+		data: { name },
+		headers: { Origin: APP_URL },
+	});
+	await expect(project).toBeOK();
+	const { projectId } = (await project.json()) as { projectId: string };
+	return projectId;
+}
+
+async function openNewPresentation(page: Page, name: string) {
+	const projectId = await seedPresentation(page, name);
+	await page.goto(`/presentations/${projectId}`);
+	return projectId;
+}
+
 async function fillNewFileName(page: Page, fileName: string) {
 	await page.getByRole("textbox", { name: "File name" }).fill(fileName);
 }
@@ -521,11 +537,7 @@ test.describe("Presentation lifecycle", () => {
 
 test.describe("Editor page — file management", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, PRESENTATION_NAME);
-
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, PRESENTATION_NAME);
 
 		await waitForSidebar(page);
 	});
@@ -702,11 +714,8 @@ test.describe("Editor: content editing", () => {
 	test("expands includes, refreshes their content and navigates all included slides", async ({
 		page,
 	}) => {
-		await page.goto("/");
-		await createPresentation(page, "Markdown Include Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		const projectId = await openNewPresentation(page, "Markdown Include Test");
 		await waitForSidebar(page);
-		const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
 		const upload = async (text: string) => {
 			const response = await page.request.post(`/api/v1/projects/${projectId}/files/upload`, {
 				multipart: {
@@ -771,8 +780,7 @@ test.describe("Editor: content editing", () => {
 		page,
 		context,
 	}) => {
-		await page.goto("/");
-		await createPresentation(page, "Thumbnail slide actions");
+		await openNewPresentation(page, "Thumbnail slide actions");
 		await waitForSidebar(page);
 
 		const editor = page.locator(".cm-content");
@@ -857,8 +865,7 @@ test.describe("Editor: content editing", () => {
 	test("opens the shadcn context menu on the clicked slide or selected slides", async ({
 		page,
 	}) => {
-		await page.goto("/");
-		await createPresentation(page, "Thumbnail context menu");
+		await openNewPresentation(page, "Thumbnail context menu");
 		await waitForSidebar(page);
 
 		await page.locator(".cm-content").fill("# Opening\n\n---\n\n# Research\n\n---\n\n# Findings");
@@ -910,8 +917,7 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("names and moves slide sections from thumbnails", async ({ page }, testInfo) => {
-		await page.goto("/");
-		await createPresentation(page, "Field research briefing");
+		await openNewPresentation(page, "Field research briefing");
 		await waitForSidebar(page);
 
 		const editor = page.locator(".cm-content");
@@ -993,8 +999,7 @@ test.describe("Editor: content editing", () => {
 		page,
 		context,
 	}) => {
-		await page.goto("/");
-		await createPresentation(page, "Thumbnail edit safeguards");
+		await openNewPresentation(page, "Thumbnail edit safeguards");
 		await waitForSidebar(page);
 
 		const source = "# Opening\n\n---\n\n# Deck defaults\n\n<!-- theme: gaia -->\n\n---";
@@ -1072,10 +1077,7 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("type into the CodeMirror editor and see live preview update", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Editor Flow Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Editor Flow Test");
 
 		const editor = page.locator(".cm-content");
 		await expect(editor).toBeVisible({ timeout: 10_000 });
@@ -1091,11 +1093,8 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("editing resumes after a failed Git sync", async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Git reconnect regression");
-		await page.waitForURL(/\/presentations\/.+/);
+		const projectId = await openNewPresentation(page, "Git reconnect regression");
 		await expect(page.getByLabel("Connected", { exact: true })).toBeVisible();
-		const projectId = new URL(page.url()).pathname.split("/").pop()!;
 		const response = await page.request.post(`/api/v1/projects/${projectId}/git/push`);
 		expect(response.status()).toBe(409);
 		await expect(page.getByLabel("Connected", { exact: true })).toBeVisible();
@@ -1116,10 +1115,7 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("drop and paste images into the editor using an image folder", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Editor Image Drop Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Editor Image Drop Test");
 		await waitForSidebar(page);
 		await page.getByRole("button", { name: "New folder" }).click();
 		await page.getByLabel("Folder name").fill("assets");
@@ -1165,10 +1161,7 @@ test.describe("Editor: content editing", () => {
 
 	test("fits the live preview slide inside a phone-width preview pane", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto("/");
-
-		await createPresentation(page, "Mobile Preview Fit Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Mobile Preview Fit Test");
 
 		const previewFrame = page.frameLocator('iframe[title="Marp preview"]');
 		await expect(previewFrame.locator("svg[data-marpit-svg], section").first()).toBeVisible({
@@ -1186,10 +1179,7 @@ test.describe("Editor: content editing", () => {
 	test("keeps markdown image paths rooted to the markdown file while editing CSS in a folder", async ({
 		page,
 	}) => {
-		await page.goto("/");
-
-		await createPresentation(page, "CSS Folder Preview Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "CSS Folder Preview Test");
 		await waitForSidebar(page);
 
 		await page.getByRole("button", { name: "Upload file" }).click();
@@ -1229,10 +1219,7 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("applies CSS theme edits to the preview without reloading the page", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Live CSS Theme Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Live CSS Theme Test");
 		await waitForSidebar(page);
 
 		await page.getByRole("button", { name: "Upload file" }).click();
@@ -1273,9 +1260,7 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("embeds project theme fonts behind a cookie-protected proxy", async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Protected Theme Font Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		const projectId = await openNewPresentation(page, "Protected Theme Font Test");
 		await waitForSidebar(page);
 
 		const font = readFileSync(
@@ -1290,7 +1275,6 @@ test.describe("Editor: content editing", () => {
 			await route.fulfill({ contentType: "font/woff2", body: font });
 		});
 
-		const projectId = new URL(page.url()).pathname.split("/").at(-1);
 		const upload = await page.request.post(`/api/v1/projects/${projectId}/files/upload`, {
 			multipart: {
 				file: {
@@ -1321,10 +1305,7 @@ test.describe("Editor: content editing", () => {
 	});
 
 	test("styles slides with Tailwind classes and completes them in the editor", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Tailwind Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Tailwind Test");
 
 		const editor = page.locator(".cm-content");
 		await expect(editor).toBeVisible({ timeout: 10_000 });
@@ -1356,10 +1337,7 @@ test.describe("Presentation mode", () => {
 	test("applies a custom theme after opening before theme CSS finishes loading", async ({
 		page,
 	}) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Delayed Theme Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Delayed Theme Test");
 		await waitForSidebar(page);
 
 		let releaseCss!: () => void;
@@ -1410,10 +1388,7 @@ test.describe("Presentation mode", () => {
 	});
 
 	test("start and end a presentation", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Presentation Mode Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Presentation Mode Test");
 
 		await waitForSidebar(page);
 
@@ -1456,8 +1431,7 @@ test.describe("Presentation mode", () => {
 			};
 		});
 
-		await page.goto("/");
-		await createPresentation(page, "Fullscreen Demo Test");
+		await openNewPresentation(page, "Fullscreen Demo Test");
 		await waitForSidebar(page);
 		await page.getByRole("button", { name: "Present", exact: true }).click();
 		const audienceOpened = page.waitForEvent("popup");
@@ -1579,8 +1553,7 @@ test.describe("Presentation mode", () => {
 				},
 			});
 		});
-		await page.goto("/");
-		await createPresentation(page, "Floating Demo Shortcuts");
+		await openNewPresentation(page, "Floating Demo Shortcuts");
 		await waitForSidebar(page);
 		await page.getByRole("button", { name: "Present", exact: true }).click();
 		const start = page.getByRole("button", { name: "Start live demo" });
@@ -1603,10 +1576,7 @@ test.describe("Presentation mode", () => {
 	});
 
 	test("Escape key exits presentation mode", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Escape Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Escape Test");
 
 		await expect(page.getByRole("button", { name: "Present", exact: true })).toBeVisible({
 			timeout: 10_000,
@@ -1644,8 +1614,7 @@ test.describe("Presentation mode", () => {
 			});
 		});
 
-		await page.goto("/");
-		await createPresentation(page, "WebSocket Drop Sync Test");
+		await openNewPresentation(page, "WebSocket Drop Sync Test");
 		await waitForSidebar(page);
 
 		await page
@@ -1708,8 +1677,7 @@ test.describe("Dashboard: card actions", () => {
 	test("rename a presentation from the card", async ({ page }) => {
 		const ORIGINAL = "Card Rename Original";
 		const RENAMED = "Card Rename Updated";
-		await page.goto("/");
-		await createPresentation(page, ORIGINAL);
+		await seedPresentation(page, ORIGINAL);
 		await page.goto("/");
 
 		await page.getByRole("button", { name: `Rename ${ORIGINAL}` }).click();
@@ -1724,8 +1692,7 @@ test.describe("Dashboard: card actions", () => {
 
 	test("rename submit button is disabled when name is unchanged", async ({ page }) => {
 		const NAME = "Rename Unchanged Test";
-		await page.goto("/");
-		await createPresentation(page, NAME);
+		await seedPresentation(page, NAME);
 		await page.goto("/");
 
 		await page.getByRole("button", { name: `Rename ${NAME}` }).click();
@@ -1736,8 +1703,7 @@ test.describe("Dashboard: card actions", () => {
 
 	test("cancel rename keeps the original name", async ({ page }) => {
 		const NAME = "Cancel Rename Test";
-		await page.goto("/");
-		await createPresentation(page, NAME);
+		await seedPresentation(page, NAME);
 		await page.goto("/");
 
 		await page.getByRole("button", { name: `Rename ${NAME}` }).click();
@@ -1750,8 +1716,7 @@ test.describe("Dashboard: card actions", () => {
 
 	test("delete a presentation from the card", async ({ page }) => {
 		const NAME = "Card Delete Test";
-		await page.goto("/");
-		await createPresentation(page, NAME);
+		await seedPresentation(page, NAME);
 		await page.goto("/");
 		await expect(page.getByRole("link", { name: new RegExp(NAME) })).toBeVisible();
 
@@ -1765,8 +1730,7 @@ test.describe("Dashboard: card actions", () => {
 
 	test("cancel delete keeps the presentation", async ({ page }) => {
 		const NAME = "Cancel Delete Test";
-		await page.goto("/");
-		await createPresentation(page, NAME);
+		await seedPresentation(page, NAME);
 		await page.goto("/");
 
 		await page.getByRole("button", { name: `Delete ${NAME}` }).click();
@@ -1780,9 +1744,7 @@ test.describe("Dashboard: card actions", () => {
 
 test.describe("Editor: settings panel", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Settings Panel Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Settings Panel Test");
 		await waitForSidebar(page);
 		await page
 			.getByRole("button", { name: /^Settings/ })
@@ -1814,9 +1776,7 @@ test.describe("Editor: settings panel", () => {
 
 test.describe("Editor: file upload", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Upload Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Upload Test");
 		await waitForSidebar(page);
 	});
 
@@ -1871,9 +1831,7 @@ test.describe("Editor: file upload", () => {
 
 test.describe("Editor: export", () => {
 	test("export project as ZIP triggers a download", async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Export Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Export Test");
 		await waitForSidebar(page);
 
 		const [download] = await Promise.all([
@@ -1886,9 +1844,7 @@ test.describe("Editor: export", () => {
 
 test.describe("Editor: outline panel", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Outline Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Outline Test");
 	});
 
 	test("shows 'No headings' message when file has no headings", async ({ page }) => {
@@ -2049,9 +2005,7 @@ test.describe("Editor: outline panel", () => {
 
 test.describe("Editor: search panel", () => {
 	test.beforeEach(async ({ page }) => {
-		await page.goto("/");
-		await createPresentation(page, "Search Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Search Test");
 
 		const editor = page.locator(".cm-content");
 		await expect(editor).toBeVisible({ timeout: 10_000 });
@@ -2085,13 +2039,7 @@ test.describe("Editor: search panel", () => {
 
 test.describe("Editor: collaboration", () => {
 	test.beforeEach(async ({ page }) => {
-		const project = await page.request.post("/api/v1/projects", {
-			data: { name: "Collab Test" },
-			headers: { Origin: APP_URL },
-		});
-		await expect(project).toBeOK();
-		const { projectId } = (await project.json()) as { projectId: string };
-		await page.goto(`/presentations/${projectId}`);
+		await openNewPresentation(page, "Collab Test");
 		await waitForSidebar(page);
 	});
 
@@ -2194,9 +2142,7 @@ test.describe("Presentation mode: slide counter and timer", () => {
 				editorErrors.push(message.text());
 			}
 		});
-		await page.goto("/");
-		await createPresentation(page, "Counter Timer Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Counter Timer Test");
 
 		const editor = page.locator(".cm-content");
 		await expect(editor).toBeVisible({ timeout: 10_000 });
@@ -2248,10 +2194,7 @@ test.describe("Presentation mode: slide counter and timer", () => {
 
 test.describe("Navigation", () => {
 	test("back link navigates to the dashboard", async ({ page }) => {
-		await page.goto("/");
-
-		await createPresentation(page, "Nav Test");
-		await page.waitForURL(/\/presentations\/.+/);
+		await openNewPresentation(page, "Nav Test");
 
 		await page.getByRole("link", { name: "Back to presentations" }).click();
 		await expect(page).toHaveURL("/");
