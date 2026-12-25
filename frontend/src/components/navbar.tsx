@@ -68,7 +68,12 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 		return null;
 	}
 	return (
-		<header className="flex h-11 shrink-0 items-center gap-1 border-b bg-background px-2 sm:gap-2">
+		<header
+			className={cn(
+				"flex h-11 shrink-0 items-center gap-1 bg-background px-2 sm:gap-2",
+				breadcrumb ? "border-b" : "border-b lg:border-t lg:border-b-0",
+			)}
+		>
 			<Link
 				to="/"
 				search={{ folder: breadcrumb?.folderId }}
@@ -77,7 +82,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 			>
 				{breadcrumb && <ChevronLeft className="size-4" />}
 				<img src="/logo.svg" alt="" className="size-5" />
-				<span className="hidden sm:inline">Marp Collab</span>
+				<span className={cn("hidden sm:inline", !breadcrumb && "lg:hidden")}>Marp Collab</span>
 			</Link>
 			{breadcrumb ? (
 				<nav
@@ -117,7 +122,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<div className="flex-1" />
+				<span className="flex-1 truncate text-sm font-medium">{user.name}</span>
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">

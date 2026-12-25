@@ -470,6 +470,36 @@ test.describe("Presentation lifecycle", () => {
 		await expect(page.getByRole("link", { name: "Open Table View Test" })).toBeVisible();
 	});
 
+	test("resumes a deck at its saved position and remembers starred presentations", async ({
+		page,
+	}) => {
+		await openNewPresentation(page, "Library tour");
+		const editor = page.locator(".cm-content");
+		await editor.click();
+		await page.keyboard.press("ControlOrMeta+A");
+		await page.keyboard.insertText("# First slide\n\n---\n\n# Second slide");
+		await expect(
+			page
+				.frameLocator('iframe[title="Marp preview"]')
+				.getByRole("heading", { name: "Second slide" }),
+		).toBeVisible();
+		await page.getByRole("link", { name: "Back to presentations" }).click();
+		await expect(page.getByText("Slide 2 of 2", { exact: false })).toBeVisible();
+		await page.getByRole("button", { name: "Star Library tour" }).click();
+		await page.mouse.move(0, 0);
+		await test.info().attach("Presentation library", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+		await page.getByRole("button", { name: "Table view", exact: true }).click();
+		await page.reload();
+		await page.getByRole("button", { name: "Starred", exact: true }).click();
+		await expect(page.getByRole("table").getByRole("link", { name: "Library tour" })).toBeVisible();
+		await page.getByRole("button", { name: "All presentations" }).click();
+		await page.getByRole("link", { name: "Resume", exact: true }).click();
+		await expect(page.locator(".cm-activeLine")).toContainText("Second slide");
+	});
+
 	test("create dialog validates required name", async ({ page }) => {
 		await page.goto("/");
 

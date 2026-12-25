@@ -1,3 +1,5 @@
+import { StarButton } from "./library-feature";
+import { PresentationCover } from "./presentation-cover";
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
 import { ProjectOverviewActions } from "@/components/project-overview-actions";
 import type { ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
@@ -8,6 +10,7 @@ import type { ColumnDef, OnChangeFn, SortingState } from "@tanstack/react-table"
 
 type ProjectTableRow = {
 	id: string;
+	star: React.ReactNode;
 	name: string;
 	createdAt: Date;
 	updatedAt: Date;
@@ -26,6 +29,8 @@ type ProjectDataTableProps = (
 	  }
 	| { type: "shared"; projects: SharedProject[] }
 ) & {
+	stars: string[];
+	onStar: (id: string) => void;
 	onSortingChange: OnChangeFn<SortingState>;
 	sorting: SortingState;
 };
@@ -34,18 +39,24 @@ const nameColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 	accessorKey: "name",
 	header: "Name",
 	cell: ({ row }) => (
-		<div>
-			<Link
-				to="/presentations/$id"
-				params={{ id: row.original.id }}
-				{...row.original.dragProps}
-				className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm [&[draggable=true]:active]:cursor-grabbing"
-			>
-				{row.original.name}
-			</Link>
-			{row.original.folderName && (
-				<p className="text-xs text-muted-foreground">{row.original.folderName}</p>
-			)}
+		<div className="flex items-center gap-2">
+			{row.original.star}
+			<div className="hidden w-16 shrink-0 rounded-sm md:block">
+				<PresentationCover projectId={row.original.id} name={row.original.name} />
+			</div>
+			<div>
+				<Link
+					to="/presentations/$id"
+					params={{ id: row.original.id }}
+					{...row.original.dragProps}
+					className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm [&[draggable=true]:active]:cursor-grabbing"
+				>
+					{row.original.name}
+				</Link>
+				{row.original.folderName && (
+					<p className="text-xs text-muted-foreground">{row.original.folderName}</p>
+				)}
+			</div>
 		</div>
 	),
 };
@@ -92,9 +103,19 @@ const sharedColumns: ColumnDef<DataTableFeatures, ProjectTableRow>[] = [
 ];
 
 export function ProjectDataTable(props: ProjectDataTableProps) {
+	function star(id: string, name: string) {
+		return (
+			<StarButton
+				name={name}
+				starred={props.stars.includes(id)}
+				onToggle={() => props.onStar(id)}
+			/>
+		);
+	}
 	if (props.type === "owned") {
 		const rows = props.projects.map((project) => ({
 			id: project.id,
+			star: star(project.id, project.name),
 			name: project.name,
 			createdAt: project.createdAt,
 			updatedAt: project.updatedAt,
@@ -117,6 +138,7 @@ export function ProjectDataTable(props: ProjectDataTableProps) {
 
 	const rows = props.projects.map((project) => ({
 		id: project.projectId,
+		star: star(project.projectId, project.projectName),
 		name: project.projectName,
 		createdAt: project.projectCreatedAt,
 		updatedAt: project.updatedAt,
