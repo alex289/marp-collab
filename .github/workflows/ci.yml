@@ -40,11 +40,10 @@ jobs:
       - name: Check Formatting
         run: node --run format:check
 
-      - name: Type Checking
-        run: node --run typecheck
-
-      - name: Build
-        run: node --run build
-
-      - name: Run Tests
-        run: node --run test
+      - name: Run unit tests alongside type checking and build
+        run: |
+          node --run test &
+          tests_pid=$!
+          node --run typecheck
+          node --run build
+          wait "$tests_pid"
