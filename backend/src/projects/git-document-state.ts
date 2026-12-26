@@ -1,7 +1,11 @@
 import { glob, readFile, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import * as Y from "yjs";
-import { DOCUMENT_CONTENT_KEY, toDocumentName } from "../../../shared/collaboration.ts";
+import {
+	DOCUMENT_CONTENT_KEY,
+	normalizeLineEndings,
+	toDocumentName,
+} from "../../../shared/collaboration.ts";
 import { loadDocumentState } from "../collab/document-state.ts";
 import { DOCUMENT_STATE_SUFFIX, documentStatePath } from "./document-state-path.ts";
 import { getDeckFiles, getProjectDirectory, saveDocumentBinary } from "./storage.ts";
@@ -15,7 +19,7 @@ export async function reconcileProjectDocumentState(projectId: string): Promise<
 		const name = toDocumentName(projectId, file.id);
 		const document = (await loadDocumentState(name)) ?? new Y.Doc();
 		try {
-			const content = await readFile(join(dir, file.id), "utf8");
+			const content = normalizeLineEndings(await readFile(join(dir, file.id), "utf8"));
 			const text = document.getText(DOCUMENT_CONTENT_KEY);
 			if (text.toJSON() !== content) {
 				document.transact(() => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSession } from "@/lib/auth-client";
+import { forgetSession } from "@/lib/session";
 import { useRouter } from "@tanstack/react-router";
 
 const CHANNEL_NAME = "marp-collab-auth";
@@ -17,6 +18,9 @@ export function useAuthSync() {
 
 		channel.addEventListener("message", async (event) => {
 			const { type } = event.data;
+			if (type === "logout") {
+				forgetSession();
+			}
 			if (type === "login" || type === "logout") {
 				await router.invalidate();
 			}

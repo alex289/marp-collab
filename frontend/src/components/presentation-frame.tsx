@@ -4,6 +4,7 @@ import {
 	useSlideFrameBridge,
 } from "@/hooks/use-slide-frame-bridge";
 import type { SlideDisplay } from "@/lib/marp";
+import { SLIDE_FRAME_CONTENT_SCRIPT } from "@/lib/slide-frame-content";
 import { getSectionMarkerSlides } from "@/lib/slide-blocks";
 import { useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,7 +109,9 @@ const staticSrcDoc = `<!doctype html>
     <div id="content"></div>
     <script>
       (function () {
+        ${SLIDE_FRAME_CONTENT_SCRIPT}
         var content = document.getElementById('content');
+        var updateSlides = createSlideUpdater(content);
         var slides = [];
         var active = 0;
         // Keep the requested slide index until the first render provides slides to clamp it against.
@@ -395,7 +398,6 @@ const staticSrcDoc = `<!doctype html>
         }
 
         function updateContent(html, css) {
-          // Rebuilding the deck recreates its image elements. Skip identical updates.
           if (html === lastHtml && css === lastCss) {
             return;
           }
@@ -406,7 +408,7 @@ const staticSrcDoc = `<!doctype html>
             document.getElementById('marp-theme').textContent = css;
             transitionKeyframes = null;
           }
-          content.innerHTML = html;
+          updateSlides(html);
           slides = collectSlides();
           apply(desired);
         }

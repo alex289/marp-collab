@@ -103,10 +103,17 @@ app.post("/:projectId/files", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
-	const file = await writeWithinProjectLimits(projectId, parseResult.data.name, 0, () =>
-		createEditableProjectFile(projectId, parseResult.data.name),
-	);
-	return c.json({ file });
+	try {
+		const file = await writeWithinProjectLimits(projectId, parseResult.data.name, 0, () =>
+			createEditableProjectFile(projectId, parseResult.data.name),
+		);
+		return c.json({ file });
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+			return c.json({ error: "A file or folder with this name already exists" }, 409);
+		}
+		throw error;
+	}
 });
 
 app.post("/:projectId/folders", requireContentWrite, async (c) => {

@@ -103,14 +103,43 @@ test("refuses to load or store project documents while the project syncs with Gi
 
 	const sync = operations.beginProjectSync("syncing")!;
 	try {
-		await rejects(collab.collabServer.configuration.onLoadDocument!({ documentName } as never), {
-			reason: "Project is syncing with Git",
-		});
+		await rejects(
+			collab.collabServer.configuration.onLoadDocument!({ documentName, context: {} } as never),
+			{
+				reason: "Project is syncing with Git",
+			},
+		);
 		await collab.collabServer.configuration.onStoreDocument!({ documentName, document } as never);
 		equal(await storage.getDocumentContent(documentName), "pulled");
 	} finally {
 		sync.release();
 		document.destroy();
+	}
+});
+
+test("a client rejoining a reloaded document does not duplicate text that was never edited", async () => {
+	const documentName = "project/reload/deck.md";
+	await storage.saveDocumentContent(documentName, "# Deck\n");
+	const open = () =>
+		collab.collabServer.createDocument(documentName, new Request("http://localhost"), "socket", {
+			isAuthenticated: true,
+			readOnly: false,
+		});
+
+	const client = new Y.Doc();
+	const first = await open();
+	Y.applyUpdate(client, Y.encodeStateAsUpdate(first));
+	await collab.collabServer.unloadDocument(first);
+
+	const second = await open();
+	try {
+		ok(second !== first);
+		Y.applyUpdate(second, Y.encodeStateAsUpdate(client));
+		equal(second.getText("content").toJSON(), "# Deck\n");
+	} finally {
+		client.destroy();
+		collab.collabServer.debouncer.cancel(`onStoreDocument-${documentName}`);
+		await collab.collabServer.unloadDocument(second);
 	}
 });
 

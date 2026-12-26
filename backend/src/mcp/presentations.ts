@@ -7,6 +7,7 @@ import { withProjectWrite } from "../projects/project-operations.ts";
 import {
 	computeMinimalSplice,
 	DOCUMENT_CONTENT_KEY,
+	normalizeLineEndings,
 	toDocumentName,
 } from "../../../shared/collaboration.ts";
 import {
@@ -67,9 +68,10 @@ export function writePresentation(
 	projectId: string,
 	fileId: string,
 	userId: string,
-	content: string,
+	source: string,
 	expectedRevision?: string,
 ) {
+	const content = normalizeLineEndings(source);
 	return withProjectToolWrite(projectId, userId, async () => {
 		const documentName = toDocumentName(projectId, fileId);
 		if (expectedRevision === undefined) {
@@ -98,7 +100,10 @@ export function writePresentation(
 				await assertProjectStorageAvailable(projectId);
 			}
 			// Loading through Hocuspocus preserves the persisted CRDT and joins any live editors.
-			const connection = await collabServer.openDirectConnection(documentName, { userId });
+			const connection = await collabServer.openDirectConnection(documentName, {
+				userId,
+				admittedWrite: true,
+			});
 			try {
 				await connection.transact((document) => {
 					requirePresentationAccess(projectId, userId, true);

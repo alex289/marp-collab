@@ -24,6 +24,8 @@ type ProjectRenderingOptions = {
 	deckFileId: string | null;
 };
 
+const THEME_RETRY_DELAY_MS = 5_000;
+
 function escapeHtml(text: string): string {
 	return text.replace(
 		/[&<>"']/g,
@@ -84,6 +86,7 @@ export function useProjectRendering({
 	useEffect(() => {
 		const cssFiles = files.filter(isCssDeckFile);
 		const controller = new AbortController();
+		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		themeLoadEpoch.current += 1;
 
 		async function loadThemes() {
@@ -93,6 +96,9 @@ export function useProjectRendering({
 						const response = await fetch(projectFileUrl(projectId, file.id), {
 							signal: controller.signal,
 						});
+						if (response.status >= 500) {
+							return { id: file.id, css: null };
+						}
 						if (!response.ok) {
 							return null;
 						}
@@ -101,7 +107,7 @@ export function useProjectRendering({
 							css: await prepareStylesheet(await response.text(), file.id),
 						};
 					} catch {
-						return null;
+						return { id: file.id, css: null };
 					}
 				}),
 			);
@@ -110,14 +116,33 @@ export function useProjectRendering({
 			}
 
 			themes.update((current) => {
-				const fromFiles = loadedThemes.filter((theme): theme is ProjectTheme => theme !== null);
+				// A theme that could not be fetched keeps its last CSS, so a deck on screen stays styled.
+				const fromFiles = loadedThemes.flatMap((theme): ProjectTheme[] => {
+					if (theme === null) {
+						return [];
+					}
+					const { id, css } = theme;
+					return css === null ? current.filter((known) => known.id === id) : [{ id, css }];
+				});
 				const fromEditor = current.find((theme) => theme.id === activeStylesheetId.current);
-				return fromEditor ? upsertProjectTheme(fromFiles, fromEditor) : fromFiles;
+				const next = fromEditor ? upsertProjectTheme(fromFiles, fromEditor) : fromFiles;
+				const unchanged =
+					next.length === current.length &&
+					next.every(
+						({ id, css }, index) => id === current[index].id && css === current[index].css,
+					);
+				return unchanged ? current : next;
 			});
+			if (loadedThemes.some((theme) => theme?.css === null)) {
+				retryTimer = setTimeout(() => void loadThemes(), THEME_RETRY_DELAY_MS);
+			}
 		}
 
 		void loadThemes();
-		return () => controller.abort();
+		return () => {
+			controller.abort();
+			clearTimeout(retryTimer);
+		};
 	}, [projectId, files, prepareStylesheet, themes]);
 
 	useEffect(() => {

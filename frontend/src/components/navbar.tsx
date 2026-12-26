@@ -1,7 +1,9 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
+import { toast } from "sonner";
 import { signOut, useSession } from "@/lib/auth-client";
+import { forgetSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -55,7 +57,15 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	const onLogout = async () => {
 		setBusy(true);
 		try {
-			await signOut();
+			const failed = await signOut().then(
+				({ error }) => Boolean(error),
+				() => true,
+			);
+			if (failed) {
+				toast.error("Could not log out", { description: "You are still signed in. Try again." });
+				return;
+			}
+			forgetSession();
 			await router.navigate({ href: "/login?autoSignIn=false" });
 			await refetch();
 			await router.invalidate();

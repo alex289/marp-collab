@@ -8,6 +8,7 @@ import { Check, Copy, MinusIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SlideDisplay } from "@/lib/marp";
+import { SLIDE_FRAME_CONTENT_SCRIPT } from "@/lib/slide-frame-content";
 import { useTheme } from "./theme-provider";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
 import { toast } from "sonner";
@@ -122,6 +123,8 @@ const staticSrcDoc = `<!doctype html>
       window.addEventListener('keydown', forwardKey);
       window.addEventListener('keyup', forwardKey);
 
+      ${SLIDE_FRAME_CONTENT_SCRIPT}
+      var updateSlides = null;
       var port = null;
       var lastHtml = null;
       var lastCss = null;
@@ -143,7 +146,6 @@ const staticSrcDoc = `<!doctype html>
           return;
         }
         if (e.data.type !== 'marp-update') return;
-        // Rebuilding the body recreates its image elements. Skip identical updates.
         if (!e.data.scrollToTop && e.data.html === lastHtml && e.data.css === lastCss) return;
         lastHtml = e.data.html;
         // Re-parsing unchanged styles would reload embedded theme fonts on every keystroke.
@@ -151,11 +153,13 @@ const staticSrcDoc = `<!doctype html>
           lastCss = e.data.css;
           document.getElementById('marp-styles').textContent = e.data.css;
         }
-        document.body.innerHTML = e.data.html;
+        // The body doesn't exist yet when this script runs.
+        updateSlides = updateSlides || createSlideUpdater(document.body);
+        updateSlides(e.data.html);
         markCurrentSlide();
         if (e.data.scrollToTop) {
-          window.scrollTo(0, 0);
-          zoom = 1;
+          resetZoom();
+          return;
         }
         applyZoom();
       }
