@@ -42,7 +42,7 @@ MarpCollab is self-hosted with Docker Compose. You need Docker with the Compose 
    docker compose up -d
    ```
 
-The app is available at http://localhost:8787. The database and all project files live in `./data`, so back up that directory. The bundled `gotenberg` service handles PDF export and needs no configuration.
+The app is available at http://localhost:8787. The database and all project files live in `./data` (see [Backups](#backups)). The bundled `gotenberg` service handles PDF export and needs no configuration.
 
 To update, pull the new image and recreate the containers:
 
@@ -52,6 +52,27 @@ docker compose pull && docker compose up -d
 
 > [!NOTE]
 > The port is published on `127.0.0.1` only. To expose MarpCollab publicly, put it behind a reverse proxy that terminates TLS and set `URL` to the public address.
+
+### Backups
+
+> [!WARNING]
+> Don't copy `./data/db.sqlite` while MarpCollab is running. The database uses SQLite's WAL mode, so a plain copy can be corrupt or miss recent changes.
+
+- **Cold backup**: stop the app, copy `./data` and start it again:
+
+  ```sh
+  docker compose stop marp-collab
+  cp -a ./data "./data-backup-$(date +%F)"
+  docker compose start marp-collab
+  ```
+
+- **Online backup without downtime**: take a database snapshot with the built-in command, then back up `./data/backups/db.sqlite` and `./data/presentations/`, but not the live `db.sqlite*` files:
+
+  ```sh
+  docker compose exec marp-collab node ./bin/backup.js /app/data/backups/db.sqlite
+  ```
+
+To restore, stop the app, replace `db.sqlite` and `presentations/`, and remove any old `db.sqlite-wal` and `db.sqlite-shm` before starting it again. See [Backup and restore](docs/backups.md) for the full steps.
 
 ### Configuration
 
