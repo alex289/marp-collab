@@ -1,13 +1,3 @@
-interface DocumentPictureInPicture {
-	requestWindow: (options?: { width?: number; height?: number }) => Promise<Window>;
-}
-
-declare global {
-	interface Window {
-		documentPictureInPicture?: DocumentPictureInPicture;
-	}
-}
-
 export function supportsDemoWindow(): boolean {
 	return typeof window.documentPictureInPicture?.requestWindow === "function";
 }
@@ -26,7 +16,7 @@ export async function openDemoWindow({ compact }: { compact: boolean }): Promise
 	}
 
 	try {
-		const demoWindow = await window.documentPictureInPicture!.requestWindow({
+		const demoWindow = await window.documentPictureInPicture.requestWindow({
 			width: 360,
 			height: compact ? 200 : 460,
 		});
