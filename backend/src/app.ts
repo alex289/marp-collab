@@ -1,7 +1,6 @@
 import { serve } from "@hono/node-server";
 import { type Context, Hono, type Next } from "hono";
 import { auth } from "./auth.ts";
-import { timeout } from "hono/timeout";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
@@ -19,6 +18,8 @@ import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
 import { StorageQuotaError } from "./projects/storage-quota.ts";
+import { headRequestMiddleware } from "./middleware/head-request-middleware.ts";
+import { requestTimeoutMiddleware } from "./middleware/request-timeout-middleware.ts";
 import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
 import { mcpRouter } from "./mcp/routes.ts";
 import { cors } from "hono/cors";
@@ -35,7 +36,8 @@ if (authSecretError) {
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
-app.use(timeout(30 * 1000));
+app.use(headRequestMiddleware);
+app.use(requestTimeoutMiddleware);
 app.use(trimTrailingSlash());
 // secureHeaders writes after the route handler. Set the CORP default earlier so the asset route can override it.
 app.use(secureHeaders({ crossOriginResourcePolicy: false }));

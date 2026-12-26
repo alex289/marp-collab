@@ -259,12 +259,12 @@ export async function getDocumentContent(documentName: string): Promise<string |
 	try {
 		return await readFile(filePath, "utf8");
 	} catch (error) {
-		// A directory (or a path below a regular file) is not a document.
+		// A directory, a path below a regular file or an overlong name is not a document.
 		if (
 			isMissingFileError(error) ||
 			(error instanceof Error &&
 				"code" in error &&
-				(error.code === "EISDIR" || error.code === "ENOTDIR"))
+				["EISDIR", "ENOTDIR", "ENAMETOOLONG"].includes(String(error.code)))
 		) {
 			return undefined;
 		}
@@ -427,6 +427,9 @@ export async function openProjectFile(
 	try {
 		fileStat = await stat(filePath);
 	} catch {
+		return undefined;
+	}
+	if (!fileStat.isFile()) {
 		return undefined;
 	}
 

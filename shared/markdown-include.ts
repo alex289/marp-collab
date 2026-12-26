@@ -32,9 +32,12 @@ function includeMarkerPath(line: string): string | undefined {
 function includeLines(markdown: string): Map<number, string> {
 	const includes = new Map<number, string>();
 	let fence: string | undefined;
-	for (const [index, line] of markdown.split("\n").entries()) {
-		const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-		if (delimiter) {
+	for (const [index, sourceLine] of markdown.split("\n").entries()) {
+		const line = sourceLine.endsWith("\r") ? sourceLine.slice(0, -1) : sourceLine;
+		// The rest must match anything, or a failed match backtracks over the whole delimiter.
+		const delimiter = /^ {0,3}(`{3,}|~{3,})([^]*)$/.exec(line);
+		// A backtick after an opening backtick fence makes it inline code.
+		if (delimiter && (fence || delimiter[1]![0] !== "`" || !delimiter[2]!.includes("`"))) {
 			if (!fence) {
 				fence = delimiter[1];
 			} else if (

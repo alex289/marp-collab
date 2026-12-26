@@ -71,6 +71,16 @@ const limitUploads = createMiddleware<{ Variables: ProjectRouteVariables }>(asyn
 	}
 });
 
+function isNameTaken(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		"code" in error &&
+		["EEXIST", "EISDIR", "ENOTDIR"].includes(String(error.code))
+	);
+}
+
+const NAME_TAKEN = { error: "A file or folder with this name already exists" };
+
 function isFresh(ifNoneMatch: string | undefined, etag: string): boolean {
 	if (!ifNoneMatch) {
 		return false;
@@ -103,14 +113,19 @@ app.post("/:projectId/files", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
+	const { name } = parseResult.data;
+	if (!isValidProjectFileLocation(projectId, name)) {
+		return c.json({ error: "Invalid file name" }, 400);
+	}
+
 	try {
-		const file = await writeWithinProjectLimits(projectId, parseResult.data.name, 0, () =>
-			createEditableProjectFile(projectId, parseResult.data.name),
+		const file = await writeWithinProjectLimits(projectId, name, 0, () =>
+			createEditableProjectFile(projectId, name),
 		);
 		return c.json({ file });
 	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-			return c.json({ error: "A file or folder with this name already exists" }, 409);
+		if (isNameTaken(error)) {
+			return c.json(NAME_TAKEN, 409);
 		}
 		throw error;
 	}
@@ -125,10 +140,22 @@ app.post("/:projectId/folders", requireContentWrite, async (c) => {
 		return c.json({ error: z.prettifyError(parseResult.error) }, 400);
 	}
 
-	// Folders are not files, but each one costs an inode; count it against the same limit.
-	await writeWithinProjectLimits(projectId, `${parseResult.data.name}/`, 0, () =>
-		createProjectFolder(projectId, parseResult.data.name),
-	);
+	const { name } = parseResult.data;
+	if (!isValidProjectFileLocation(projectId, name)) {
+		return c.json({ error: "Invalid folder name" }, 400);
+	}
+
+	try {
+		// Folders are not files, but each one costs an inode; count it against the same limit.
+		await writeWithinProjectLimits(projectId, `${name}/`, 0, () =>
+			createProjectFolder(projectId, name),
+		);
+	} catch (error) {
+		if (isNameTaken(error)) {
+			return c.json(NAME_TAKEN, 409);
+		}
+		throw error;
+	}
 
 	return c.json({ success: true });
 });

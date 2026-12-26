@@ -214,4 +214,50 @@ tailwind: true
 		ok(/color:\s*teal/.test(rendered.css));
 		ok(rendered.css.includes("grid-template-columns: repeat(2, minmax(0, 1fr)) !important"));
 	});
+
+	test("finds assets by their decoded path and drops unsafe extensions", async () => {
+		await storage.saveDocumentContent(
+			"project/pdf-names/deck.md",
+			"![](<my image.png>) ![](%C3%BCber.png?v=2) ![](icons.svg#home) ![](100%.png) ![](a.%22%3E)",
+		);
+
+		const rendered = await renderMarkdownForPdf("pdf-names", "deck.md");
+
+		deepEqual(
+			[...rendered!.assets],
+			[
+				["my image.png", "asset0.png"],
+				["über.png", "asset1.png"],
+				["icons.svg", "asset2.svg"],
+				["100%.png", "asset3.png"],
+				['a.">', "asset4"],
+			],
+		);
+		ok(rendered!.html.includes("asset2.svg#home"));
+	});
+
+	test("reports includes of hidden or overlong paths instead of failing", async () => {
+		await storage.saveDocumentContent(
+			"project/pdf-includes/deck.md",
+			`# Deck\n\n<!-- @include: .hidden.md -->\n\n<!-- @include: ${"a".repeat(300)}.md -->\n`,
+		);
+
+		const rendered = await renderMarkdownForPdf("pdf-includes", "deck.md");
+
+		equal(rendered!.html.match(/file not found/g)?.length, 2);
+	});
+
+	test("reads metadata line by line, in linear time", async () => {
+		await storage.saveDocumentContent(
+			"project/pdf-title/deck.md",
+			`---\ntitle:\nauthor: a${" ".repeat(100_000)}b\n---\n\n# Deck\n`,
+		);
+
+		const started = performance.now();
+		const rendered = await renderMarkdownForPdf("pdf-title", "deck.md");
+
+		equal(rendered!.title, "deck");
+		ok(rendered!.author?.startsWith("a "));
+		ok(performance.now() - started < 5000);
+	});
 });

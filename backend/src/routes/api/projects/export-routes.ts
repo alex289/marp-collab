@@ -148,12 +148,8 @@ app.get("/:projectId/export/pdf/:fileId{.+}", async (c) => {
 	);
 	c.header("Cache-Control", "no-store");
 
-	return stream(c, async (s) => {
-		s.onAbort(() => {
-			void gotenbergResponse.body?.cancel();
-		});
-		await s.pipe(gotenbergResponse.body as ReadableStream);
-	});
+	// The pipe cancels the export when the client leaves; cancelling the locked body would throw.
+	return stream(c, (s) => s.pipe(gotenbergResponse.body as ReadableStream));
 });
 
 export default app;

@@ -15,7 +15,7 @@ export async function getCurrentDocumentContent(documentName: string): Promise<s
 		: await getDocumentContent(documentName);
 }
 
-/** Use the same CRDT-first order as a collab load, even when an upload made the text file newer. */
+/** Use the same CRDT-first order as a collab load. */
 export async function getCollabDocumentContent(documentName: string): Promise<string | undefined> {
 	const live = collabServer.documents.get(documentName);
 	if (live) {
