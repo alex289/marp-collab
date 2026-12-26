@@ -53,6 +53,7 @@ type EditorPaneProps = {
 	undoManager: Y.UndoManager | null;
 	readOnly: boolean;
 	onUploadImages?: (files: File[]) => Promise<MarkdownImageUploadResult>;
+	initialPosition?: { file: string; line: number };
 	onCursorLineChange?: (line: number) => void;
 };
 
@@ -335,10 +336,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		undoManager,
 		readOnly,
 		onUploadImages,
+		initialPosition,
 		onCursorLineChange,
 	},
 	ref,
 ) {
+	const position = useRef(initialPosition);
 	const mountRef = useRef<HTMLDivElement | null>(null);
 	const viewRef = useRef<EditorView | null>(null);
 	const projectFileIdsRef = useRef(projectFileIds);
@@ -631,10 +634,21 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			view.dispatch({ effects: setSlideStarts.of(slideStartsRef.current) });
 		}
 		viewRef.current = view;
-		setStats(getEditorStats(view));
+		if (position.current?.file === fileId) {
+			const line = Math.min(position.current.line, state.doc.lines);
+			const anchor = state.doc.line(line).from;
+			view.dispatch({ selection: { anchor }, scrollIntoView: true });
+		}
+		const initialStats = getEditorStats(view);
+		setStats(initialStats);
+		onCursorLineChange?.(initialStats.cursorLine);
 
 		return () => {
 			if (viewRef.current === view) {
+				position.current = {
+					file: fileId,
+					line: view.state.doc.lineAt(view.state.selection.main.head).number,
+				};
 				viewRef.current = null;
 			}
 			view.destroy();

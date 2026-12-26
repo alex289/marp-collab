@@ -68,16 +68,24 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 		return null;
 	}
 	return (
-		<header className="flex h-11 shrink-0 items-center gap-1 border-b bg-background px-2 sm:gap-2">
+		<header
+			className={cn(
+				"flex h-11 shrink-0 items-center gap-1 bg-background px-2 sm:gap-2",
+				breadcrumb ? "border-b" : "border-b lg:border-t lg:border-b-0",
+			)}
+		>
 			<Link
 				to="/"
 				search={{ folder: breadcrumb?.folderId }}
 				aria-label={breadcrumb ? "Back to presentations" : "Marp Collab"}
-				className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+				className={cn(
+					"flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
+					!breadcrumb && "lg:hidden",
+				)}
 			>
 				{breadcrumb && <ChevronLeft className="size-4" />}
 				<img src="/logo.svg" alt="" className="size-5" />
-				<span className="hidden sm:inline">Marp Collab</span>
+				<span className={cn("hidden sm:inline", !breadcrumb && "lg:hidden")}>Marp Collab</span>
 			</Link>
 			{breadcrumb ? (
 				<nav
@@ -117,12 +125,19 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<div className="flex-1" />
+				<span title={user.name} className="flex-1 truncate text-sm font-medium lg:pl-1.5">
+					{user.name}
+				</span>
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">
 				{actions}
-				<div className="hidden items-center gap-1 sm:flex sm:border-l sm:pl-2">
+				<div
+					className={cn(
+						"hidden items-center gap-1 sm:flex sm:border-l sm:pl-2",
+						!breadcrumb && "lg:gap-0.5 lg:border-l-0 lg:pl-0",
+					)}
+				>
 					<HelpDialog />
 					<ModeToggle />
 
