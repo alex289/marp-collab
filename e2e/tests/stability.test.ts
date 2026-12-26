@@ -182,6 +182,46 @@ test("logging out reaches the login page when the next session check fails", asy
 	await expect(page).toHaveURL(/\/login/);
 });
 
+test("a failed logout keeps the user signed in and says so", async ({ page }) => {
+	await openNewDeck(page, "Failed logout");
+	await page.route("**/api/v1/auth/sign-out*", (route) => route.fulfill({ status: 500 }));
+	await page.getByRole("button", { name: "Logout" }).click();
+	await expect(page.getByText("Could not log out")).toBeVisible();
+	await expect(page).toHaveURL(/\/presentations\//);
+});
+
+test("a slide image that failed loads on the next edit without rebuilding the slide", async ({
+	page,
+}) => {
+	const projectId = await openNewDeck(page, "Failed image");
+	const upload = await page.request.post(`/api/v1/projects/${projectId}/files/upload`, {
+		multipart: {
+			file: {
+				name: "photo.gif",
+				mimeType: "image/gif",
+				buffer: Buffer.from(PIXEL.split(",")[1]!, "base64"),
+			},
+		},
+		headers: { Origin: APP_URL },
+	});
+	await expect(upload).toBeOK();
+	await page.route("**/photo.gif*", (route) => route.abort());
+	const editor = page.locator(".cm-content");
+	await editor.fill("# One\n\n![](photo.gif)\n\n---\n\n# Two");
+	const image = page.frameLocator('iframe[title="Marp preview"]').locator("section img");
+	const width = () => image.evaluate((element: HTMLImageElement) => element.naturalWidth);
+	const complete = () => image.evaluate((element: HTMLImageElement) => element.complete);
+	await expect.poll(complete).toBe(true);
+	expect(await width()).toBe(0);
+	const original = await image.elementHandle();
+
+	await page.unroute("**/photo.gif*");
+	await editor.press("ControlOrMeta+End");
+	await page.keyboard.type("!");
+	await expect.poll(width).toBe(1);
+	expect(await original!.evaluate((element) => element.isConnected)).toBe(true);
+});
+
 test("typing after uploading a CRLF deck keeps the text in place", async ({ page }) => {
 	const projectId = await openNewDeck(page, "CRLF upload");
 	const response = await page.request.post(`/api/v1/projects/${projectId}/files/upload`, {

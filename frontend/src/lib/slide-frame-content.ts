@@ -7,9 +7,10 @@ export const SLIDE_FRAME_CONTENT_SCRIPT = `
     // Slides are matched by rendered markup because the live elements carry display state.
     var sources = [];
 
-    function hasFailedImage(slide) {
-      return Array.from(slide.querySelectorAll('img')).some(function (image) {
-        return image.complete && image.naturalWidth === 0;
+    function retryFailedImages(slide) {
+      slide.querySelectorAll('img[src]').forEach(function (image) {
+        // Setting the same source again repeats the request.
+        if (image.complete && image.naturalWidth === 0) image.src = image.getAttribute('src');
       });
     }
 
@@ -29,15 +30,15 @@ export const SLIDE_FRAME_CONTENT_SCRIPT = `
 
       var reusable = new Map();
       Array.from(deck.children).forEach(function (slide, index) {
-        // Rebuilding the slide requests its failed images again.
-        var source = hasFailedImage(slide) ? null : sources[index];
-        var matches = reusable.get(source);
+        var matches = reusable.get(sources[index]);
         if (matches) matches.push(slide);
-        else reusable.set(source, [slide]);
+        else reusable.set(sources[index], [slide]);
       });
       var slides = nextSlides.map(function (slide, index) {
         var matches = reusable.get(nextSources[index]);
-        return (matches && matches.shift()) || slide;
+        var kept = matches && matches.shift();
+        if (kept) retryFailedImages(kept);
+        return kept || slide;
       });
       // Remove replaced slides first: moving a kept slide past them would restart its media.
       reusable.forEach(function (unused) {
