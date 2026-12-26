@@ -5,7 +5,7 @@ import { getProjectContentUsage } from "./storage.ts";
 /** An operation would take a user past their storage quota; the message is safe to show. */
 export class StorageQuotaError extends Error {}
 
-function userStorageLimitBytes(): number {
+export function userStorageLimitBytes(): number {
 	const megabytes = Number(process.env.MAX_USER_STORAGE_MB ?? 5120);
 	return (Number.isFinite(megabytes) && megabytes > 0 ? megabytes : 5120) * 1024 * 1024;
 }
