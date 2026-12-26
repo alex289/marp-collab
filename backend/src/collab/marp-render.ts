@@ -1,16 +1,31 @@
 import { expandMarkdownIncludes } from "../../../shared/markdown-include.ts";
 import { prepareMarpTheme } from "../../../shared/marp-dialect.ts";
+import { replaceCssUrls, splitUrlSuffix } from "../../../shared/css-urls.ts";
 import { createMarpWithImageRewriter } from "./marp-images.ts";
 import { TAILWIND_DIRECTIVE } from "../../../shared/slide-tailwind.ts";
 import { Marp } from "@marp-team/marp-core";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { getDeckFiles, getDocumentContent } from "../projects/storage.ts";
+import {
+	getDeckFiles,
+	getDocumentContent,
+	isValidProjectFileLocation,
+} from "../projects/storage.ts";
 import { toDocumentName } from "../../../shared/collaboration.ts";
 import { createSlideTailwind } from "./slide-tailwind.ts";
 
 function resolvePosixPath(dir: string, src: string): string {
 	return posix.normalize(posix.join(dir, src));
+}
+
+/** Browsers decode URL paths, so files must be looked up the same way. */
+function decodeUrlPath(path: string): string {
+	try {
+		return decodeURIComponent(path);
+	} catch {
+		// A stray `%` belongs to the file name.
+		return path;
+	}
 }
 
 function dirOf(fileId: string): string {
@@ -80,9 +95,9 @@ function getFrontmatterField(markdown: string, field: string): string | undefine
 	if (!frontmatter) {
 		return undefined;
 	}
-	const lineRegex = new RegExp(`^${field}:\\s*(.+?)\\s*$`, "m");
-	const line = lineRegex.exec(frontmatter[1]);
-	return line ? stripQuotes(line[1]) : undefined;
+	const prefix = `${field}:`;
+	const line = frontmatter[1]!.split(/\r?\n/).find((candidate) => candidate.startsWith(prefix));
+	return stripQuotes(line?.slice(prefix.length).trim() ?? "") || undefined;
 }
 
 function basenameWithoutExt(fileId: string): string {
@@ -152,7 +167,9 @@ async function prepareMarpRenderContext(
 
 	const markdownDir = dirOf(markdownFileId);
 	const markdown = await expandMarkdownIncludes(rawMarkdown, markdownFileId, (fileId) =>
-		readDocument(toDocumentName(projectId, fileId)),
+		isValidProjectFileLocation(projectId, fileId)
+			? readDocument(toDocumentName(projectId, fileId))
+			: Promise.resolve(undefined),
 	);
 
 	const assets = new Map<string, string>();
@@ -161,9 +178,8 @@ async function prepareMarpRenderContext(
 	function toFlatName(fileId: string): string {
 		let flat = assets.get(fileId);
 		if (!flat) {
-			const basename = posix.basename(fileId);
-			const dotIndex = basename.lastIndexOf(".");
-			const ext = dotIndex > 0 ? basename.slice(dotIndex) : "";
+			// The name goes into HTML and CSS, so a decoded extension must not carry markup.
+			const ext = /[^/](\.[a-z0-9]+)$/i.exec(fileId)?.[1] ?? "";
 			flat = `asset${assetCounter++}${ext}`;
 			assets.set(fileId, flat);
 		}
@@ -171,21 +187,18 @@ async function prepareMarpRenderContext(
 	}
 
 	function rewriteAssetRef(dir: string, src: string): string {
-		if (src.startsWith("data:")) {
+		if (/^(?:data:|#)/i.test(src)) {
 			return src;
 		}
-		if (/^(https?:\/\/|\/\/)/.test(src) || src.startsWith("/")) {
+		if (/^(?:https?:\/\/|\/)/i.test(src)) {
 			return INERT_ASSET_DATA_URI;
 		}
-		return toFlatName(resolvePosixPath(dir, src));
+		const { path, fragment } = splitUrlSuffix(src);
+		return `${toFlatName(resolvePosixPath(dir, decodeUrlPath(path)))}${fragment}`;
 	}
 
 	function rewriteCssUrls(css: string, dir: string): string {
-		// `(` is excluded from the target so runs of `url(url(…` scan in linear time.
-		return css.replace(
-			/url\(\s*(['"]?)(?!data:|#)([^'"\s()]+)\1\s*\)/gi,
-			(_match, quote: string, src: string) => `url(${quote}${rewriteAssetRef(dir, src)}${quote})`,
-		);
+		return replaceCssUrls(css, (src) => rewriteAssetRef(dir, src));
 	}
 
 	const marp = createMarpWithImageRewriter((src) => rewriteAssetRef(markdownDir, src), marpOptions);

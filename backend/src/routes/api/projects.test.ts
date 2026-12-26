@@ -266,6 +266,37 @@ describe("projects routes", () => {
 		await rejects(stat(dir), { code: "ENOENT" });
 	});
 
+	test("stops a PDF export when the client leaves or asks only for headers", async (t) => {
+		const { headRequestMiddleware } = await import("../../middleware/head-request-middleware.ts");
+		await files.saveDocumentContent("project/upload-proj/export.md", "# Export");
+		const exportApp = new Hono();
+		exportApp.use(headRequestMiddleware);
+		exportApp.route("/", app);
+		let cancelled = 0;
+		t.mock.method(globalThis, "fetch", () => {
+			const body = new ReadableStream({
+				pull: (controller) => controller.enqueue(new Uint8Array(1024)),
+				cancel: () => {
+					cancelled++;
+				},
+			});
+			return Promise.resolve(new Response(body));
+		});
+		const request = (method: string) =>
+			exportApp.request("/upload-proj/export/pdf/export.md", {
+				method,
+				headers: { "x-test-user-id": "user-1" },
+			});
+
+		equal((await request("HEAD")).status, 200);
+		const download = (await request("GET")).body!.getReader();
+		await download.read();
+		await download.cancel();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		equal(cancelled, 2);
+	});
+
 	test("missing decks have no cover", async () => {
 		const response = await app.request("/owner-only-proj/cover", {
 			headers: { "x-test-user-id": "user-1" },
@@ -537,6 +568,73 @@ describe("projects routes", () => {
 
 		const deckFiles = await files.getDeckFiles("upload-proj");
 		ok(deckFiles.some((file) => file.id === "assets/theme-file.css"));
+	});
+
+	test("an upload replaces a document that already has collaboration state", async () => {
+		const { getCollabDocumentContent } = await import("../../collab/document-content.ts");
+		const { loadProjectDocument, persistDocument } = await import("../../collab/document-state.ts");
+		const name = "project/upload-proj/replaced.md";
+		await files.saveDocumentContent(name, "# Old");
+		await persistDocument(name, (await loadProjectDocument(name))!);
+		const formData = new FormData();
+		formData.append("file", new File(["# New"], "replaced.md", { type: "text/markdown" }));
+
+		const response = await app.request("/upload-proj/files/upload", {
+			method: "POST",
+			headers: { "x-test-user-id": "user-1" },
+			body: formData,
+		});
+
+		equal(response.status, 200);
+		equal(await files.getDocumentContent(name), "# New");
+		equal(await getCollabDocumentContent(name), "# New");
+		await files.deleteProjectFile("upload-proj", "replaced.md");
+	});
+
+	test("creating a file or folder never replaces an existing entry", async () => {
+		const name = "project/upload-proj/taken.md";
+		await files.saveDocumentContent(name, "# Keep");
+
+		equal((await requestJson("/upload-proj/files", "POST", { name: "taken.md" })).status, 409);
+		equal((await requestJson("/upload-proj/folders", "POST", { name: "taken.md" })).status, 409);
+
+		equal(await files.getDocumentContent(name), "# Keep");
+		await files.deleteProjectFile("upload-proj", "taken.md");
+	});
+
+	test("rejects hidden names for new files and folders", async () => {
+		equal((await requestJson("/upload-proj/files", "POST", { name: ".notes.md" })).status, 400);
+		equal((await requestJson("/upload-proj/folders", "POST", { name: "a/.b" })).status, 400);
+	});
+
+	test("does not serve a folder as a file", async () => {
+		const response = await app.request("/upload-proj/files/assets", {
+			headers: { "x-test-user-id": "user-1" },
+		});
+		equal(response.status, 404);
+	});
+
+	test("a project with a theme but no default deck uses its Markdown for the cover", async (t) => {
+		const render = t.mock.method(
+			globalThis,
+			"fetch",
+			async (_url: string, options: RequestInit) => {
+				const html = await ((options.body as FormData).get("files") as File).text();
+				ok(html.includes("Real deck"));
+				return new Response("cover", { headers: { "Content-Type": "image/jpeg" } });
+			},
+		);
+		const { createProject } = await import("../../db/models/project.ts");
+		createProject({ id: "theme-cover-proj", name: "Theme cover", ownerId: "user-1" });
+		await files.saveDocumentContent("project/theme-cover-proj/a.css", "section { color: teal; }");
+		await files.saveDocumentContent("project/theme-cover-proj/talk.md", "# Real deck");
+
+		const response = await app.request("/theme-cover-proj/cover", {
+			headers: { "x-test-user-id": "user-1" },
+		});
+
+		equal(response.status, 200);
+		equal(render.mock.callCount(), 1);
 	});
 
 	test("rejects an upload destination with unsupported characters", async () => {

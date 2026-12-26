@@ -82,6 +82,13 @@ test("insertSlideBreak adds a cleanly spaced slide separator and heading", () =>
 	assert.equal(view.state.selection.main.head, view.state.doc.length);
 });
 
+test("insertSlideBreak replaces a selection that spans lines", () => {
+	const view = createFakeView("# First\nkeep drop\ndrop rest", { anchor: 13, head: 22 });
+	insertSlideBreak(view);
+	assert.equal(view.state.doc.toString(), "# First\nkeep \n\n---\n\n#  rest");
+	assert.equal(view.state.doc.sliceString(0, view.state.selection.main.head).endsWith("# "), true);
+});
+
 test("tryPasteUrlOverSelection turns selected text into a Markdown link outside code fences", () => {
 	const view = createFakeView("Visit Marp today", { anchor: 6, head: 10 });
 	assert.equal(tryPasteUrlOverSelection(view, "https://marp.app"), true);

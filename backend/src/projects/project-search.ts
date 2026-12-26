@@ -10,6 +10,7 @@ import { documentFileExists, getProjectFileSize, isValidProjectFileLocation } fr
 import {
 	computeMinimalSplice,
 	DOCUMENT_CONTENT_KEY,
+	normalizeLineEndings,
 	PROJECT_PRESENCE_DOCUMENT_ID,
 	toDocumentName,
 } from "../../../shared/collaboration.ts";
@@ -198,6 +199,7 @@ export async function replaceProjectMatch(
 	},
 ): Promise<{ fileId: string; replacedMatches: number }> {
 	assertValidEditableFileId(projectId, input.fileId);
+	const replacement = normalizeLineEndings(input.replacement);
 
 	return await withSearchWriteLock(projectId, async () => {
 		input.verifyWriteAccess?.();
@@ -205,7 +207,7 @@ export async function replaceProjectMatch(
 		if (!(await documentFileExists(documentName))) {
 			throw new ProjectSearchError("File not found.", 404);
 		}
-		if (input.replacement.length > input.match.matchedText.length) {
+		if (replacement.length > input.match.matchedText.length) {
 			await assertProjectStorageAvailable(projectId);
 		}
 
@@ -223,13 +225,13 @@ export async function replaceProjectMatch(
 				}
 
 				const matchLength = input.match.endOffset - input.match.startOffset;
-				const nextLength = current.length - matchLength + input.replacement.length;
+				const nextLength = current.length - matchLength + replacement.length;
 				if (nextLength > MAX_SEARCH_FILE_CHARACTERS) {
 					throw new ProjectSearchError("Replacement would exceed the maximum file size.", 400);
 				}
 
 				text.delete(input.match.startOffset, matchLength);
-				text.insert(input.match.startOffset, input.replacement);
+				text.insert(input.match.startOffset, replacement);
 			});
 
 			if (!(await documentFileExists(documentName))) {
@@ -258,13 +260,14 @@ export async function replaceAllProjectMatches(
 	},
 ): Promise<{ replacedMatches: number; updatedFiles: string[] }> {
 	const caseSensitive = input.caseSensitive ?? false;
+	const replacement = normalizeLineEndings(input.replacement);
 	if (input.fileId !== undefined) {
 		assertValidEditableFileId(projectId, input.fileId);
 	}
 
 	return await withSearchWriteLock(projectId, async () => {
 		input.verifyWriteAccess?.();
-		if (input.replacement.length > input.query.length) {
+		if (replacement.length > input.query.length) {
 			await assertProjectStorageAvailable(projectId);
 		}
 		const targetFileIds =
@@ -306,12 +309,7 @@ export async function replaceAllProjectMatches(
 					input.verifyWriteAccess?.();
 					const text = document.getText(DOCUMENT_CONTENT_KEY);
 					const current = text.toJSON();
-					const replaced = replaceTextMatches(
-						current,
-						input.query,
-						input.replacement,
-						caseSensitive,
-					);
+					const replaced = replaceTextMatches(current, input.query, replacement, caseSensitive);
 					if (replaced.count === 0) {
 						return;
 					}
@@ -328,7 +326,7 @@ export async function replaceAllProjectMatches(
 						for (let index = matches.length - 1; index >= 0; index -= 1) {
 							const match = matches[index]!;
 							text.delete(match.startOffset, match.endOffset - match.startOffset);
-							text.insert(match.startOffset, input.replacement);
+							text.insert(match.startOffset, replacement);
 						}
 					} else {
 						// One Yjs edit per match is quadratic in the number of matches.

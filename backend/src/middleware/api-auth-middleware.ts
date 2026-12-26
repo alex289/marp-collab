@@ -33,7 +33,7 @@ function getAssetTokenAccess(
 
 /**
  * Requires a session cookie on every /api/* route except the public ones and
- * the asset-token-eligible file-download route (see ASSET_TOKEN_ROUTE above).
+ * file downloads that carry a valid asset token.
  */
 export const apiAuthMiddleware = createMiddleware<{ Variables: HonoVariables }>(async (c, next) => {
 	if (
