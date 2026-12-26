@@ -570,6 +570,18 @@ test.describe("Presentation lifecycle", () => {
 		await page.getByRole("button", { name: "theme", exact: true }).click();
 		await expect(page.getByRole("button", { name: "theme.css" })).toBeVisible();
 		await expect(page.getByRole("button", { name: "whs-logo.svg" })).toBeVisible();
+
+		const slide = page.frameLocator('iframe[title="Marp preview"]').locator("section").first();
+		await expect(slide).toHaveCSS("font-family", /Inter Variable/);
+		await expect
+			.poll(() =>
+				slide.evaluate((element) =>
+					[...element.ownerDocument.fonts].some(
+						(font) => font.family.includes("Inter Variable") && font.status === "loaded",
+					),
+				),
+			)
+			.toBe(true);
 	});
 });
 
@@ -583,6 +595,7 @@ test.describe("Editor page — file management", () => {
 	test("editor layout is visible with sidebar and panes", async ({ page }) => {
 		await expect(page.getByRole("button", { name: "presentation.md" })).toBeVisible();
 		await expect(page.locator(".cm-editor")).toBeVisible();
+		await expect(page.locator(".cm-content")).toHaveCSS("font-family", /Geist Mono Variable/);
 		await expect(page.locator('iframe[title="Marp preview"]')).toBeVisible();
 	});
 

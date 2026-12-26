@@ -140,7 +140,8 @@ function loadPrettierModules() {
 }
 
 const editorTheme = EditorView.theme({
-	".cm-scroller": { lineHeight: "1.65" },
+	// Inherit the editor font instead of the plain monospace from CodeMirror's base theme.
+	".cm-scroller": { fontFamily: "inherit", lineHeight: "1.65" },
 	".cm-content": { padding: "16px 10px" },
 	".cm-slide-divider": {
 		color: "var(--muted-foreground)",
