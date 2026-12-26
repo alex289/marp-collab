@@ -598,31 +598,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const followSlideIndex = isEditingPreviewFile
 		? Math.max(0, slideLines.filter((line) => line <= (expandedLine || cursorLine)).length - 1)
 		: null;
-
-	const pendingVisitRef = useRef<{
-		userId: string;
-		visit: Parameters<typeof rememberVisit>[1];
-	} | null>(null);
-	const visitTimerRef = useRef<number | undefined>(undefined);
-
-	useEffect(() => {
-		const flushPendingVisit = () => {
-			window.clearTimeout(visitTimerRef.current);
-			visitTimerRef.current = undefined;
-			const pending = pendingVisitRef.current;
-			if (!pending) {
-				return;
-			}
-			pendingVisitRef.current = null;
-			rememberVisit(pending.userId, pending.visit);
-		};
-		window.addEventListener("pagehide", flushPendingVisit);
-		return () => {
-			window.removeEventListener("pagehide", flushPendingVisit);
-			flushPendingVisit();
-		};
-	}, []);
-
 	useEffect(() => {
 		if (
 			!userId ||
@@ -634,27 +609,14 @@ function PresentationWorkspace({ id }: { id: string }) {
 		) {
 			return;
 		}
-		pendingVisitRef.current = {
-			userId,
-			visit: {
-				id,
-				file: selectedFile.id,
-				line: cursorLine,
-				slide: followSlideIndex + 1,
-				total: slideCount,
-				opened: Date.now(),
-			},
-		};
-		window.clearTimeout(visitTimerRef.current);
-		visitTimerRef.current = window.setTimeout(() => {
-			visitTimerRef.current = undefined;
-			const pending = pendingVisitRef.current;
-			if (!pending) {
-				return;
-			}
-			pendingVisitRef.current = null;
-			rememberVisit(pending.userId, pending.visit);
-		}, 500);
+		rememberVisit(userId, {
+			id,
+			file: selectedFile.id,
+			line: cursorLine,
+			slide: followSlideIndex + 1,
+			total: slideCount,
+			opened: Date.now(),
+		});
 	}, [
 		userId,
 		id,
