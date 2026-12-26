@@ -114,6 +114,32 @@ test("refuses to load or store project documents while the project syncs with Gi
 	}
 });
 
+test("a client rejoining a reloaded document does not duplicate text that was never edited", async () => {
+	const documentName = "project/reload/deck.md";
+	await storage.saveDocumentContent(documentName, "# Deck\n");
+	const open = () =>
+		collab.collabServer.createDocument(documentName, new Request("http://localhost"), "socket", {
+			isAuthenticated: true,
+			readOnly: false,
+		});
+
+	const client = new Y.Doc();
+	const first = await open();
+	Y.applyUpdate(client, Y.encodeStateAsUpdate(first));
+	await collab.collabServer.unloadDocument(first);
+
+	const second = await open();
+	try {
+		ok(second !== first);
+		Y.applyUpdate(second, Y.encodeStateAsUpdate(client));
+		equal(second.getText("content").toJSON(), "# Deck\n");
+	} finally {
+		client.destroy();
+		collab.collabServer.debouncer.cancel(`onStoreDocument-${documentName}`);
+		await collab.collabServer.unloadDocument(second);
+	}
+});
+
 test("refuses unsupported edits with a reason the client recognizes", async () => {
 	const documentName = "project/refusal/deck.md";
 	const source = new Y.Doc();

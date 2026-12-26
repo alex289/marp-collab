@@ -36,6 +36,9 @@ export async function loadProjectDocument(documentName: string): Promise<Y.Doc |
 
 	const document = new Y.Doc();
 	document.getText(DOCUMENT_CONTENT_KEY).insert(0, content);
+	// Seeding again would create new CRDT identities, and a client reconnecting with the old ones
+	// would merge the whole text in a second time.
+	await saveDocumentBinary(documentName, Y.encodeStateAsUpdate(document));
 	return document;
 }
 
