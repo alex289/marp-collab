@@ -1,6 +1,8 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, type Tooltip } from "@codemirror/view";
 import { defaultMarpThemeName } from "../../../../shared/marp-dialect.ts";
+import { resolveIncludePath } from "../../../../shared/markdown-include.ts";
+import { parseDirectiveComment } from "../../lib/directive-comment.ts";
 import { isImageFileId } from "../../lib/file-types.ts";
 import { resolveProjectFilePath } from "../../lib/project-file-path.ts";
 import { projectFileUrl } from "../../lib/project-file-url.ts";
@@ -50,6 +52,8 @@ export type EditorNavigationConfig = {
 	onPreviewImage?: (fileId: string) => void;
 };
 
+// Keeps hovering responsive on lines such as embedded images.
+const MAX_REFERENCE_DISTANCE = 2000;
 const EXTERNAL_PROTOCOL_REGEX = /^[a-z][a-z\d+.-]*:/i;
 const THEME_META_REGEX = /@theme\s+([\w-]+)/i;
 const DIRECTIVE_MAP = new Map(MARP_DIRECTIVES.map((directive) => [directive.name, directive]));
@@ -148,7 +152,15 @@ export function findEditorReferenceAt(
 	const lineEnd = rawLineEnd === -1 ? content.length : rawLineEnd;
 	const lineText = content.slice(lineStart, lineEnd);
 
-	const imageRef = findImageInLine(lineText, lineStart, pos, documentId, kind, projectFileIds);
+	const imageSearchStart = Math.max(lineStart, pos - MAX_REFERENCE_DISTANCE);
+	const imageRef = findImageInLine(
+		content.slice(imageSearchStart, Math.min(lineEnd, pos + MAX_REFERENCE_DISTANCE)),
+		imageSearchStart,
+		pos,
+		documentId,
+		kind,
+		projectFileIds,
+	);
 	if (imageRef) {
 		return imageRef;
 	}
@@ -157,25 +169,23 @@ export function findEditorReferenceAt(
 		return null;
 	}
 
-	const includeMatch = /^(\s*)(<!--\s*@include:\s*)(.*?)(\s*-->)\s*$/.exec(lineText);
-	if (includeMatch) {
-		const rawPath = includeMatch[3].trim();
-		const commentStart = lineStart + includeMatch[1].length;
-		const commentEnd =
-			commentStart + includeMatch[2].length + includeMatch[3].length + includeMatch[4].length;
-		const from = commentStart + includeMatch[2].length;
-		const to = from + includeMatch[3].trimEnd().length;
-		if (rawPath && pos >= commentStart && pos <= commentEnd) {
-			const resolvedPath = resolveProjectFilePath(documentId, rawPath);
-			return {
-				type: "include",
-				from,
-				to,
-				reference: rawPath,
-				resolvedPath,
-				exists: Boolean(resolvedPath && projectFileIds.has(resolvedPath)),
-			};
-		}
+	const comment = parseDirectiveComment(lineText);
+	if (
+		comment?.key === "@include" &&
+		comment.value &&
+		pos >= lineStart + comment.from &&
+		pos <= lineStart + comment.to
+	) {
+		const from = lineStart + comment.valueFrom;
+		const resolvedPath = resolveIncludePath(documentId, comment.value) ?? "";
+		return {
+			type: "include",
+			from,
+			to: from + comment.value.length,
+			reference: comment.value,
+			resolvedPath,
+			exists: projectFileIds.has(resolvedPath),
+		};
 	}
 
 	const scan = scanDeck(content);
@@ -184,7 +194,7 @@ export function findEditorReferenceAt(
 		scan.contentLineIndex > 0 && lineNumber > 1 && lineNumber < scan.contentLineIndex;
 
 	if (inFrontmatter) {
-		const fmMatch = /^([a-zA-Z][\w-]*)(\s*:\s*)(.*)$/.exec(lineText);
+		const fmMatch = /^([a-zA-Z][\w-]*)(\s*:\s*)([^]*)$/.exec(lineText);
 		if (fmMatch) {
 			const [, key, sep, rawValue] = fmMatch;
 			const keyFrom = lineStart;
@@ -220,11 +230,10 @@ export function findEditorReferenceAt(
 		}
 	}
 
-	const commentMatch = /^(\s*<!--\s*)(_?)([a-zA-Z][\w-]*)(\s*:\s*)(.*?)(\s*-->\s*)$/.exec(lineText);
-	if (commentMatch) {
-		const [, prefix, underscore, key, sep, rawValue] = commentMatch;
-		const keyFrom = lineStart + prefix.length;
-		const keyTo = keyFrom + underscore.length + key.length;
+	if (comment) {
+		const { underscore, key, value } = comment;
+		const keyFrom = lineStart + comment.keyFrom - underscore.length;
+		const keyTo = lineStart + comment.keyFrom + key.length;
 		if (pos >= keyFrom && pos <= keyTo) {
 			const directive = DIRECTIVE_MAP.get(key);
 			if (directive) {
@@ -240,9 +249,9 @@ export function findEditorReferenceAt(
 		}
 
 		if (key === "theme") {
-			const valueFrom = keyTo + sep.length;
-			const trimmed = rawValue.trim().replace(/^["']|["']$/g, "");
-			const valueTo = valueFrom + rawValue.trimEnd().length;
+			const valueFrom = lineStart + comment.valueFrom;
+			const trimmed = value.replace(/^["']|["']$/g, "");
+			const valueTo = valueFrom + value.length;
 			if (trimmed && pos >= valueFrom && pos <= valueTo) {
 				return {
 					type: "theme",

@@ -196,16 +196,23 @@ function computeSlideSplices(current: DeckBlocks, next: DeckBlocks, origins: Arr
 	return { markdown: after.markdown, splices };
 }
 
-const sectionMarker = /^<!--[ \t]*section[ \t]*:[ \t]*([^\r\n]*?)[ \t]*-->[ \t]*(?:\r\n|\n|\r|$)/i;
+const sectionMarkerStart = /^<!--[ \t]*section[ \t]*:/i;
 
+/** The end is parsed by hand: a lazy name before optional whitespace backtracks quadratically. */
 function readSectionMarker(block: string) {
-	const match = sectionMarker.exec(block);
-	if (!match) {
+	const start = sectionMarkerStart.exec(block)?.[0].length;
+	if (!start) {
+		return null;
+	}
+	const lineEnd = block.search(/[\r\n]/);
+	const line = lineEnd === -1 ? block : block.slice(0, lineEnd);
+	const marker = line.trimEnd();
+	if (!marker.endsWith("-->") || marker.length - 3 < start) {
 		return null;
 	}
 
 	// An empty marker starts no section but is still replaced when naming one.
-	return { name: match[1].trim(), end: skipBlankLines(block, match[0].length) };
+	return { name: marker.slice(start, -3).trim(), end: skipBlankLines(block, line.length) };
 }
 
 export function getSlideSections({ blocks }: DeckBlocks): SlideSection[] {

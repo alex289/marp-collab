@@ -52,17 +52,23 @@ function referenceFromRange(
 function collectHtmlImageReferences(content: string, from: number, to: number): AssetReference[] {
 	const references: AssetReference[] = [];
 	const html = content.slice(from, to);
-	const imageSourceRegex = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+	// Separate scans stay linear; one regex for tag and attribute rescans every `<img` without src.
+	const sources = html.matchAll(/(?<![\w-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi);
+	let source = sources.next().value;
 
-	for (const match of html.matchAll(imageSourceRegex)) {
-		const reference = match[1] ?? match[2] ?? match[3] ?? "";
-		if (!reference || match.index === undefined) {
+	for (const tag of html.matchAll(/<img\b[^>]*/gi)) {
+		while (source && source.index < tag.index) {
+			source = sources.next().value;
+		}
+		if (!source) {
+			break;
+		}
+		const reference = source[1] ?? source[2] ?? source[3] ?? "";
+		if (!reference || source.index >= tag.index + tag[0].length) {
 			continue;
 		}
 
-		// The src value is the final capture in the matched prefix, so lastIndexOf
-		// also handles an identical value appearing in an earlier attribute.
-		const relativeFrom = match.index + match[0].lastIndexOf(reference);
+		const relativeFrom = source.index + source[0].lastIndexOf(reference);
 		references.push({
 			from: from + relativeFrom,
 			to: from + relativeFrom + reference.length,

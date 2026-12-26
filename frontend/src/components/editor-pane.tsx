@@ -31,6 +31,7 @@ import { findMissingAssetReferences } from "@/lib/asset-diagnostics";
 import { loadTailwindCatalog } from "@/lib/marp";
 import { isCssFileId } from "@/lib/file-types";
 import { countMarpSlides } from "@/lib/slide-count";
+import { computeTextChanges } from "@/lib/text-changes";
 import { cn } from "@/lib/utils";
 import type { DeckFile } from "@/lib/types";
 import type { ProjectTheme } from "@/lib/project-themes";
@@ -417,12 +418,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				return;
 			}
 
-			const nextPos = Math.min(currentView.state.selection.main.head, formatted.length);
-			currentView.dispatch({
-				changes: { from: 0, to: currentView.state.doc.length, insert: formatted },
-				selection: { anchor: nextPos },
-				effects: EditorView.scrollIntoView(nextPos, { y: "center" }),
-			});
+			currentView.dispatch({ changes: computeTextChanges(source, formatted) });
 			currentView.focus();
 		} catch (error) {
 			toast.error(
@@ -522,9 +518,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		const uploadAndInsertImages = async (
 			view: EditorView,
 			imageFiles: File[],
-			targetLineNumber: number,
+			targetPosition: number,
 			action: "dropped" | "pasted",
 		) => {
+			const lineStart = view.state.doc.lineAt(targetPosition).from;
+			// Edits made during the upload can move the line.
+			const insertPosition = Y.createRelativePositionFromTypeIndex(yText, lineStart);
 			try {
 				const { images, failures } = await uploadImagesRef.current!(imageFiles);
 				if (failures.length > 0) {
@@ -538,9 +537,11 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 					return;
 				}
 
-				const targetLine = currentView.state.doc.line(
-					Math.min(targetLineNumber, currentView.state.doc.lines),
-				);
+				const { doc } = currentView.state;
+				const index =
+					yText.doc &&
+					Y.createAbsolutePositionFromRelativePosition(insertPosition, yText.doc)?.index;
+				const targetLine = doc.lineAt(Math.min(index ?? lineStart, doc.length));
 				const markdown = `${images.map((image) => `![${image.alt}](${image.path})`).join("\n")}\n`;
 				const cursor = targetLine.from + markdown.length;
 				currentView.dispatch({
@@ -587,13 +588,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				const droppedPosition =
 					view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
 					view.state.selection.main.head;
-				const droppedLine = view.state.doc.lineAt(droppedPosition).number;
 
 				if (imageFiles.length !== droppedFiles.length) {
 					toast.warning("Only image files can be dropped into the Markdown editor.");
 				}
 
-				void uploadAndInsertImages(view, imageFiles, droppedLine, "dropped");
+				void uploadAndInsertImages(view, imageFiles, droppedPosition, "dropped");
 
 				return true;
 			},
@@ -609,13 +609,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				}
 
 				event.preventDefault();
-				const pastedLine = view.state.doc.lineAt(view.state.selection.main.head).number;
 
 				if (imageFiles.length !== pastedFiles.length) {
 					toast.warning("Only image files can be pasted into the Markdown editor.");
 				}
 
-				void uploadAndInsertImages(view, imageFiles, pastedLine, "pasted");
+				void uploadAndInsertImages(view, imageFiles, view.state.selection.main.head, "pasted");
 
 				return true;
 			},

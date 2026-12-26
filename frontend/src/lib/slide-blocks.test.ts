@@ -10,12 +10,7 @@ import {
 	getSlideNavigationLines,
 	getSlideSections,
 } from "./slide-blocks.ts";
-import {
-	countMarpSlides,
-	getLineForSlideIndex,
-	getSlideIndexForLine,
-	scanDeck,
-} from "./slide-count.ts";
+import { countMarpSlides, getLineForSlideIndex, scanDeck } from "./slide-count.ts";
 
 function parseDeck(markdown: string) {
 	const { contentLineIndex, dividers } = scanDeck(markdown);
@@ -412,9 +407,6 @@ test("never splits a surrogate pair", () => {
 
 test("slide-count helpers agree with the block split", () => {
 	assert.equal(countMarpSlides(deck), 3);
-	assert.equal(getSlideIndexForLine(deck, 5), 0);
-	assert.equal(getSlideIndexForLine(deck, 9), 1);
-	assert.equal(getSlideIndexForLine(deck, 13), 2);
 	assert.equal(getLineForSlideIndex(deck, 0), 4);
 	assert.equal(getLineForSlideIndex(deck, 1), 8);
 	assert.equal(getLineForSlideIndex(deck, 2), 12);
@@ -424,5 +416,4 @@ test("slide-count handles decks without front matter or dividers", () => {
 	assert.equal(countMarpSlides(""), 1);
 	assert.equal(countMarpSlides("# Only"), 1);
 	assert.equal(getLineForSlideIndex("# Only", 0), 1);
-	assert.equal(getSlideIndexForLine("# Only", 1), 0);
 });

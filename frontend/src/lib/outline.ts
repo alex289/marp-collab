@@ -22,9 +22,19 @@ export type OutlineSlideContext = {
 
 const thematicBreak = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const setextH2Underline = /^ {0,3}-+[ \t]*$/;
-const atxHeading = /^\s{0,3}(#{1,6})\s+(.*)$/;
+const atxHeading = /^\s{0,3}(#{1,6})\s+([^]*)$/;
 const nonParagraphLine = /^(?:\s{0,3}(?:#{1,6}(?:\s|$)|>|(?:[-*+]|[0-9]{1,9}[.)])(?:\s|$))|\s*\|)/;
 const indentedCodeLine = /^(?: {4}|\t)/;
+
+/** Removes a closing `##` sequence, which must follow whitespace. */
+function stripClosingHashes(heading: string): string {
+	const text = heading.trim();
+	let end = text.length;
+	while (text[end - 1] === "#") {
+		end -= 1;
+	}
+	return /[ \t]/.test(text[end - 1] ?? "") ? text.slice(0, end).trimEnd() : text;
+}
 
 function findFrontMatterEnd(lines: readonly { text: string }[]): number {
 	if (lines[0]?.text.trim() !== "---") {
@@ -265,7 +275,7 @@ export function parseMarkdownOutline(
 			continue;
 		}
 
-		const text = heading[2].replace(/[ \t]+#+[ \t]*$/, "").trim();
+		const text = stripClosingHashes(heading[2]);
 
 		headings.push({
 			level: heading[1].length,

@@ -32,17 +32,20 @@ export const ProjectNameSetting = ({ projectId }: ProjectNameSettingProps) => {
 		setSaving(true);
 		setError(null);
 
-		const res = await updateProject(projectId, { name: trimmed });
-
-		setSaving(false);
-
-		if (!res.ok) {
+		try {
+			const res = await updateProject(projectId, { name: trimmed });
+			if (!res.ok) {
+				setError("Could not rename project");
+				return;
+			}
+			await mutate();
+			setDraftName(null);
+		} catch {
 			setError("Could not rename project");
 			return;
+		} finally {
+			setSaving(false);
 		}
-
-		await mutate();
-		setDraftName(null);
 		await router.invalidate();
 	};
 

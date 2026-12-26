@@ -51,7 +51,7 @@ import type { TextSearchMatch } from "@/lib/text-search";
 import { OutlinePanel } from "@/components/outline-panel";
 import { SlideOverviewPanel } from "@/components/slide-overview-panel";
 import { parseMarkdownOutline } from "@/lib/outline";
-import { countMarpSlides, getSlideIndexForLine } from "@/lib/slide-count";
+import { countMarpSlides } from "@/lib/slide-count";
 import {
 	getEditableSlideDeck,
 	getSlideNavigationLines,
@@ -497,10 +497,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const renderedMarkdown = included.markdown;
 	const hasIncludes = hasMarkdownIncludes(markdown);
 	const expandedLine = included.sourceLines.indexOf(cursorLine) + 1;
-	const followSlideIndex = isEditingPreviewFile
-		? getSlideIndexForLine(renderedMarkdown, expandedLine || cursorLine)
-		: null;
-	const slideCount = useMemo(() => countMarpSlides(renderedMarkdown), [renderedMarkdown]);
 
 	// Adjust state during render instead of in effects to avoid an extra commit.
 	const nextSelectedFile = resolveSelectedFile(
@@ -553,6 +549,27 @@ function PresentationWorkspace({ id }: { id: string }) {
 		};
 	}, [syncedYText, selectedFile]);
 
+	const stylesheetId = selectedFile && isCssDeckFile(selectedFile) ? selectedFile.id : null;
+	const { projectThemes, themeNames, analyzeSlides, slides } = useProjectRendering({
+		projectId: id,
+		files,
+		stylesheetId,
+		stylesheetText: syncedYText,
+		markdown: renderedMarkdown,
+		deckFileId: previewFile?.id ?? null,
+	});
+	const slideLines = useMemo(
+		() =>
+			"slideSource" in slides ? getSlideNavigationLines(renderedMarkdown, slides.slideSource) : [],
+		[renderedMarkdown, slides],
+	);
+	const estimatedSlideCount = useMemo(() => countMarpSlides(renderedMarkdown), [renderedMarkdown]);
+	// Directives such as headingDivider create slides that only the rendered deck knows about.
+	const slideCount = slideLines.length || estimatedSlideCount;
+	const followSlideIndex = isEditingPreviewFile
+		? Math.max(0, slideLines.filter((line) => line <= (expandedLine || cursorLine)).length - 1)
+		: null;
+
 	useEffect(() => {
 		if (
 			!userId ||
@@ -584,15 +601,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 		included.sourceLinesInSync,
 	]);
 
-	const stylesheetId = selectedFile && isCssDeckFile(selectedFile) ? selectedFile.id : null;
-	const { projectThemes, themeNames, analyzeSlides, slides } = useProjectRendering({
-		projectId: id,
-		files,
-		stylesheetId,
-		stylesheetText: syncedYText,
-		markdown: renderedMarkdown,
-		deckFileId: previewFile?.id ?? null,
-	});
 	const outlineSlideContext = useMemo(
 		() =>
 			isEditingPreviewFile &&
@@ -611,11 +619,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 		[markdown, outlineSlideContext],
 	);
 
-	const slideLines = useMemo(
-		() =>
-			"slideSource" in slides ? getSlideNavigationLines(renderedMarkdown, slides.slideSource) : [],
-		[renderedMarkdown, slides],
-	);
 	const navigationHeadings = useMemo(
 		() => (hasIncludes ? parseMarkdownOutline(renderedMarkdown) : outlineItems),
 		[hasIncludes, renderedMarkdown, outlineItems],
@@ -647,13 +650,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 	if (target && !targetApplies) {
 		setTarget(null);
 	}
-	let activeSlide = targetApplies ? target.index : null;
-	if (activeSlide === null && sourceLines.length) {
-		activeSlide = 0;
-		while (slideLines[activeSlide + 1] <= (expandedLine || cursorLine)) {
-			activeSlide++;
-		}
-	}
+	const activeSlide = targetApplies ? target.index : sourceLines.length ? followSlideIndex : null;
 	function jumpToSlide(index: number) {
 		const line = sourceLines[index];
 		if (line !== undefined) {
@@ -1082,14 +1079,16 @@ function PresentationWorkspace({ id }: { id: string }) {
 		autoFullscreen ? "initial" : null,
 	);
 
+	const isDeckComplete = syncedYText !== null && (!hasIncludes || included.sourceLines.length > 0);
 	const stepLocalSlide = useCallback(
 		(delta: 1 | -1) => {
 			const syncedIndex = presentationSnapshotRef.current.slideIndex;
-			// Do not step backward/forward against an incomplete slide count while includes are loading.
-			if (syncedIndex > maxSlideIndex) {
+			// The slide count is too low until the deck and its includes have loaded.
+			if (syncedIndex > maxSlideIndex && !isDeckComplete) {
 				return;
 			}
-			const nextSlide = Math.min(Math.max(syncedIndex + delta, 0), maxSlideIndex);
+			const currentIndex = Math.min(syncedIndex, maxSlideIndex);
+			const nextSlide = Math.min(Math.max(currentIndex + delta, 0), maxSlideIndex);
 			if (nextSlide === syncedIndex) {
 				return;
 			}
@@ -1098,7 +1097,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 				{ view: true },
 			);
 		},
-		[commitLocalPresentationChange, maxSlideIndex],
+		[commitLocalPresentationChange, isDeckComplete, maxSlideIndex],
 	);
 
 	const goToLocalSlide = useCallback(
