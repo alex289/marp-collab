@@ -1,5 +1,5 @@
 import { after, afterEach, before, mock, test } from "node:test";
-import { equal, ok, rejects } from "node:assert/strict";
+import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import type { Database } from "better-sqlite3";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
 import { Connection, Document, OutgoingMessage } from "@hocuspocus/server";
+import { captureAuditEvents } from "../helpers/capture-audit-events.ts";
 import { REJECTED_UPDATE_REASON_PREFIX } from "../../../shared/collaboration.ts";
 
 let tempDir: string;
@@ -328,6 +329,44 @@ test("logs denied authentication quietly and counts it toward closing the connec
 	const [fields] = debug.mock.calls[0].arguments as unknown as [Record<string, unknown>];
 	equal(fields.reason, "Unauthorized");
 	equal("err" in fields, false);
+});
+
+test("audits only the denial that closes the connection, with the user and client IP", async (t) => {
+	createProject("audit-denied");
+	createSession("audit-denied-session");
+	const { createHmac } = await import("node:crypto");
+	const { authCookies } = await authModule.auth.$context;
+	const token = "audit-denied-session-token";
+	const signature = createHmac("sha256", process.env.AUTH_SECRET!).update(token).digest("base64");
+	const requestHeaders = new Headers({
+		cookie: `${authCookies.sessionToken.name}=${encodeURIComponent(`${token}.${signature}`)}`,
+		"x-forwarded-for": "203.0.113.7",
+	});
+	const events = captureAuditEvents(t);
+	const accessDenials = new collab.CollabAccessDenials(() => undefined, 2);
+	const authenticate = () =>
+		collab.collabServer.configuration.onAuthenticate!({
+			requestHeaders,
+			documentName: "project/audit-denied/deck.md",
+			connectionConfig: { readOnly: false, isAuthenticated: false },
+			context: { accessDenials },
+		} as never);
+
+	await rejects(authenticate());
+	deepEqual(events, []);
+	await rejects(authenticate());
+	await rejects(authenticate());
+	deepEqual(events, [
+		{
+			level: "warn",
+			audit: true,
+			event: "collab.access_denied_limit",
+			outcome: "failure",
+			actorUserId: "collab-member",
+			ip: "203.0.113.7",
+			detail: { reason: "Forbidden" },
+		},
+	]);
 });
 
 test("closes the connection once when the denial limit is reached", () => {

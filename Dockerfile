@@ -49,4 +49,8 @@ USER node
 
 EXPOSE 8787
 
+# Distroless has no shell, so this must stay in exec form.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD ["/nodejs/bin/node", "./bin/healthcheck.js"]
+
 CMD ["--no-experimental-webstorage", "./bin/app.js"]

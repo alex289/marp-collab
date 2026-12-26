@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
+import { captureAuditEvents } from "../helpers/capture-audit-events.ts";
 import { serve, type ServerType } from "@hono/node-server";
 import * as Y from "yjs";
 import git from "isomorphic-git";
@@ -42,18 +43,23 @@ before(async () => {
 	process.env.AUTH_SECRET = secret;
 	process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION = "true";
 	process.env.AUTH_RATE_LIMIT_ENABLED = "false";
-	({ auth } = await import("../auth.ts"));
+	let handleAuthRequest: typeof import("../auth.ts").handleAuthRequest;
+	({ auth, handleAuthRequest } = await import("../auth.ts"));
 	({ db } = await import("../db/db.ts"));
 	storage = await import("../projects/storage.ts");
 	({ collabServer: collab } = await import("../collab/hocuspocus.ts"));
 	const { mcpRouter, mcpConsentRouter } = await import("./routes.ts");
 	app.route("/", mcpRouter);
 	app.route("/api/v1/mcp", mcpConsentRouter);
+	const { apiAuthMiddleware } = await import("../middleware/api-auth-middleware.ts");
+	const { default: accountRouter } = await import("../routes/api/account.ts");
+	app.use("/api/v1/account/*", apiAuthMiddleware);
+	app.route("/api/v1/account", accountRouter);
 	app.use("/api/v1/auth/jwks", (_c, next) => {
 		jwksHttpRequests++;
 		return next();
 	});
-	app.on(["GET", "POST"], "/api/v1/auth/*", (c) => auth.handler(c.req.raw));
+	app.on(["GET", "POST"], "/api/v1/auth/*", (c) => handleAuthRequest(c.req.raw));
 	const now = new Date().toISOString();
 	for (const id of ["owner", "reader", "outsider"]) {
 		db.prepare(
@@ -378,6 +384,108 @@ test("rotates refresh tokens, replays retries within the reuse window, survives 
 	const revokedFamily = await refresh(latest.refresh_token);
 	equal(revokedFamily.status, 400);
 	equal((await revokedFamily.json()).error, "invalid_grant");
+});
+
+test("audits consent decisions without the authorization code or signed query", async (t) => {
+	const events = captureAuditEvents(t);
+	const granted = await authorize("presentations:read");
+	const denied = await authorize("presentations:read", false);
+	equal(denied.searchParams.get("error"), "access_denied");
+
+	const common = {
+		audit: true,
+		actorUserId: "owner",
+		targetType: "oauth_client",
+		targetId: clientId,
+		detail: { scope: "presentations:read" },
+	};
+	deepEqual(events, [
+		{ ...common, level: "info", event: "mcp.consent.granted", outcome: "success" },
+		{ ...common, level: "warn", event: "mcp.consent.denied", outcome: "failure" },
+	]);
+	ok(!JSON.stringify(events).includes(granted.searchParams.get("code")!));
+});
+
+test("revoking a client from the account page ends its access immediately", async (t) => {
+	const events = captureAuditEvents(t);
+	const registration = await fetch(`${origin}/api/v1/auth/oauth2/register`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			client_name: "Test assistant",
+			redirect_uris: ["http://127.0.0.1:9876/callback"],
+			token_endpoint_auth_method: "none",
+			grant_types: ["authorization_code", "refresh_token"],
+			response_types: ["code"],
+		}),
+	});
+	equal(registration.status, 201, await registration.clone().text());
+	const { client_id: revokedClientId } = await registration.json();
+	const requestToken = (parameters: Record<string, string>) =>
+		fetch(`${origin}/api/v1/auth/oauth2/token`, {
+			method: "POST",
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				client_id: revokedClientId,
+				resource: `${origin}/mcp`,
+				...parameters,
+			}),
+		});
+	const refresh = (refreshToken: string) =>
+		requestToken({ grant_type: "refresh_token", refresh_token: refreshToken });
+
+	const scope = "presentations:read offline_access";
+	const granted = await tokenFor(scope, { clientId: revokedClientId });
+	const refreshed = await (await refresh(granted.refresh_token)).json();
+	equal((await rpc("tools/list", {}, refreshed.access_token)).status, 200);
+	const pendingCode = (
+		await authorize(scope, true, { clientId: revokedClientId })
+	).searchParams.get("code")!;
+
+	const revocation = await fetch(`${origin}/api/v1/account/mcp-clients/${revokedClientId}`, {
+		method: "DELETE",
+		headers: { cookie },
+	});
+	equal(revocation.status, 200, await revocation.clone().text());
+
+	const rejected = await rpc("tools/list", {}, refreshed.access_token);
+	equal(rejected.status, 401);
+	match(rejected.headers.get("www-authenticate")!, /error="invalid_token"/);
+	match(rejected.headers.get("www-authenticate")!, /resource_metadata=/);
+	for (const response of [
+		await refresh(refreshed.refresh_token),
+		// Rotated moments ago, so still within the reuse interval that replays its response.
+		await refresh(granted.refresh_token),
+		await requestToken({
+			grant_type: "authorization_code",
+			code: pendingCode,
+			code_verifier: verifier,
+			redirect_uri: "http://127.0.0.1:9876/callback",
+		}),
+	]) {
+		equal(response.status, 400);
+		equal((await response.json()).error, "invalid_grant");
+	}
+	equal((await rpc("tools/list", {}, accessToken)).status, 200);
+
+	// Token and consent times have a resolution of one second.
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	const reconnected = await tokenFor(scope, { clientId: revokedClientId });
+	equal((await rpc("tools/list", {}, reconnected.access_token)).status, 200);
+	equal((await rpc("tools/list", {}, refreshed.access_token)).status, 401);
+	deepEqual(
+		events.filter(({ event }) => event === "mcp.access_denied"),
+		[
+			{
+				level: "warn",
+				audit: true,
+				event: "mcp.access_denied",
+				outcome: "failure",
+				actorUserId: "owner",
+				detail: { status: 401, reason: "grant_revoked" },
+			},
+		],
+	);
 });
 
 test("denies consent and rejects missing or tampered consent queries", async () => {
@@ -1238,7 +1346,46 @@ test("pulls from and pushes to the project's Git repository with a commit messag
 	equal(run(remote, "rev-parse", "main"), head);
 });
 
+test("audits rejected MCP tokens and missing scopes, but not discovery or repeats", async (t) => {
+	const events = captureAuditEvents(t);
+	const post = (token?: string) =>
+		fetch(`${origin}/mcp`, {
+			method: "POST",
+			headers: {
+				...(token && { authorization: `Bearer ${token}` }),
+				"content-type": "application/json",
+				accept: "application/json, text/event-stream",
+				"x-forwarded-for": "203.0.113.7",
+			},
+			body: JSON.stringify({
+				jsonrpc: "2.0",
+				id: 1,
+				method: "tools/call",
+				params: { name: "delete_project", arguments: {} },
+			}),
+		});
+	equal((await post()).status, 401);
+	deepEqual(events, []);
+	for (let index = 0; index < 2; index += 1) {
+		equal((await post("forged-token")).status, 401);
+		equal((await post(readToken)).status, 403);
+	}
+
+	const common = {
+		level: "warn",
+		audit: true,
+		event: "mcp.access_denied",
+		outcome: "failure",
+		ip: "203.0.113.7",
+	};
+	deepEqual(events, [
+		{ ...common, detail: { status: 401, reason: "invalid_token" } },
+		{ ...common, actorUserId: "owner", detail: { status: 403, reason: "insufficient_scope" } },
+	]);
+});
+
 test("creates, renames, and deletes owned projects through MCP with owner checks and confirmation", async (t) => {
+	const events = captureAuditEvents(t);
 	const createdDefault = await call("create_project", { name: "  Quarterly Review  " });
 	ok(!createdDefault.isError, createdDefault.content[0].text);
 	const defaultProject = createdDefault.structuredContent;
@@ -1408,4 +1555,14 @@ test("creates, renames, and deletes owned projects through MCP with owner checks
 	});
 	ok(!deletedWhs.isError, deletedWhs.content[0].text);
 	equal(deletedWhs.structuredContent.deleted, true);
+
+	deepEqual(
+		events.map(({ event, actorUserId, targetId }) => [event, actorUserId, targetId]),
+		[
+			["project.created", "owner", defaultProject.id],
+			["project.created", "owner", whsProject.id],
+			["project.deleted", "owner", defaultProject.id],
+			["project.deleted", "owner", whsProject.id],
+		],
+	);
 });

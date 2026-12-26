@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut, ShieldUser } from "lucide-react";
+import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { signOut, useSession } from "@/lib/auth-client";
 import { forgetSession } from "@/lib/session";
@@ -15,6 +15,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { AccountDialog } from "./dialog/account-dialog";
 import { HelpDialog } from "./dialog/help-dialog";
 import { ModeToggle } from "./mode-toggle";
 import { useTheme } from "./theme-provider";
@@ -53,6 +54,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	const { setTheme } = useTheme();
 
 	const [busy, setBusy] = useState(false);
+	const [accountOpen, setAccountOpen] = useState(false);
 
 	const onLogout = async () => {
 		setBusy(true);
@@ -77,7 +79,6 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	if (!user) {
 		return null;
 	}
-	const isAdmin = user.role === "admin";
 	return (
 		<header
 			className={cn(
@@ -136,9 +137,25 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<span title={user.name} className="flex-1 truncate text-sm font-medium lg:pl-1.5">
-					{user.name}
-				</span>
+				<>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<button
+									type="button"
+									aria-label={`Account: ${user.name}`}
+									aria-haspopup="dialog"
+									onClick={() => setAccountOpen(true)}
+									className="h-8 min-w-0 flex-1 cursor-pointer truncate rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+								>
+									{user.name}
+								</button>
+							}
+						/>
+						<TooltipContent>Account</TooltipContent>
+					</Tooltip>
+					<AccountDialog open={accountOpen} onOpenChange={setAccountOpen} email={user.email} />
+				</>
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">
@@ -149,24 +166,6 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 						!breadcrumb && "lg:gap-0.5 lg:border-l-0 lg:pl-0",
 					)}
 				>
-					{isAdmin && (
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										nativeButton={false}
-										render={<Link to="/admin" />}
-										aria-label="Admin"
-									>
-										<ShieldUser />
-									</Button>
-								}
-							/>
-							<TooltipContent>Admin</TooltipContent>
-						</Tooltip>
-					)}
 					<HelpDialog />
 					<ModeToggle />
 
@@ -211,12 +210,6 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 							<DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
 						</DropdownMenuGroup>
 						<DropdownMenuSeparator />
-						{isAdmin && (
-							<DropdownMenuItem render={<Link to="/admin" />}>
-								<ShieldUser />
-								Admin
-							</DropdownMenuItem>
-						)}
 						<DropdownMenuItem disabled={busy} onClick={() => void onLogout()}>
 							<LogOut />
 							Logout

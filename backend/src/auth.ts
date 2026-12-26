@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { db } from "./db/db.ts";
 import { genericOAuth, jwt, lastLoginMethod } from "better-auth/plugins";
 import { mcp } from "@better-auth/mcp";
@@ -12,6 +13,14 @@ import {
 	loadSignupPolicy,
 } from "./auth/config.ts";
 import { roleForNewUser } from "./auth/admin-emails.ts";
+import {
+	AUTH_BASE_PATH,
+	auditAuthResponse,
+	auditConsent,
+	auditSessionCreated,
+	auditSessionDeleted,
+	auditUserCreated,
+} from "./auth/audit.ts";
 import { closeSessionConnections } from "./collab/connections.ts";
 import { logger } from "./helpers/logger.ts";
 
@@ -20,7 +29,7 @@ const allowDynamicClientRegistration = process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGI
 export const auth = betterAuth({
 	baseURL: process.env.URL ?? "http://localhost:5173",
 	secret: process.env.AUTH_SECRET,
-	basePath: "/api/v1/auth",
+	basePath: AUTH_BASE_PATH,
 	disabledPaths: ["/token"],
 	database: db,
 	session: {
@@ -29,20 +38,37 @@ export const auth = betterAuth({
 			maxAge: 1 * 60,
 		},
 	},
+	hooks: {
+		// oxlint-disable-next-line require-await
+		after: createAuthMiddleware(async (ctx) => {
+			auditConsent(ctx);
+		}),
+	},
 	databaseHooks: {
 		user: {
 			create: {
 				// oxlint-disable-next-line require-await
 				before: async (user) => ({ data: { role: roleForNewUser(user.email) } }),
+				// oxlint-disable-next-line require-await
+				after: async (user, context) => {
+					auditUserCreated(user, context);
+				},
 			},
 		},
 		session: {
+			create: {
+				// oxlint-disable-next-line require-await
+				after: async (session) => {
+					auditSessionCreated(session);
+				},
+			},
 			delete: {
 				// Sign-out and session revocation must also end open collab connections, which are
 				// only authenticated when they are set up.
 				// oxlint-disable-next-line require-await
-				after: async (session) => {
+				after: async (session, context) => {
 					closeSessionConnections([session.id]);
+					auditSessionDeleted(session, context);
 				},
 			},
 		},
@@ -126,5 +152,11 @@ export const auth = betterAuth({
 		}),
 	],
 });
+
+export async function handleAuthRequest(request: Request): Promise<Response> {
+	const response = await auth.handler(request);
+	await auditAuthResponse(request, response);
+	return response;
+}
 
 export type AuthSession = typeof auth.$Infer.Session;

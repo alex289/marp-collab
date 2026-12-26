@@ -49,6 +49,7 @@ export default defineConfig({
 		app: "src/app.ts",
 		backup: "src/backup.ts",
 		"git-worker": "src/projects/git-worker.ts",
+		healthcheck: "src/healthcheck.ts",
 	},
 	platform: "node",
 	transform: {

@@ -179,6 +179,12 @@ If your OAuth provider or Git server uses a certificate from a private CA, mount
 | `SSL_CERT_FILE`       | —       | Overrides the system store's certificate file. On Linux, use it with `NODE_USE_SYSTEM_CA=1`.      |
 | `SSL_CERT_DIR`        | —       | Overrides the system store's certificate directory. On Linux, use it with `NODE_USE_SYSTEM_CA=1`. |
 
+#### Security audit log
+
+The server log includes security-relevant events: sign-ups, sessions, failed or rate-limited authentication, MCP consent and rejected MCP tokens, project creation, import and deletion, collaborator and Git connection changes, and collaboration connections closed after repeated access denials. Each entry has `audit: true`, an `event` name such as `project.collaborator.added`, an `outcome`, and, where known, the acting user, the target, and the client IP. It never contains tokens, passwords, or cookies.
+
+Successful events are logged at `info`; failures, denials, and revocations at `warn`. Setting `LOG_LEVEL` to `warn` therefore hides part of the audit log. Rate-limited requests and rejected MCP requests that a client repeats are logged at most once per minute.
+
 ## Contribute
 
 You're very welcome to contribute to MarpCollab! Please follow the [contribution guide](https://github.com/alex289/marp-collab/blob/main/CONTRIBUTING.md) to get started.

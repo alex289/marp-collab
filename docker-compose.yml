@@ -13,7 +13,8 @@ services:
     volumes:
       - ./data:/app/data
     depends_on:
-      - gotenberg
+      gotenberg:
+        condition: service_healthy
     # A single Git sync may use up to 1.5 GiB on top of the server itself.
     mem_limit: 2g
     pids_limit: 256
@@ -29,5 +30,11 @@ services:
       - CHROMIUM_DENY_PRIVATE_IPS=true
       - WEBHOOK_DENY_PRIVATE_IPS=true
       - API_DOWNLOAD_FROM_DENY_PRIVATE_IPS=true
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
     mem_limit: 1g
     pids_limit: 256

@@ -11,6 +11,7 @@ import {
 	getCollaboratorsByProjectId,
 } from "../db/models/project-collaborator.ts";
 import { getUserById } from "../db/models/user.ts";
+import { auditLog } from "../helpers/audit-log.ts";
 import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { isProjectGitConfigured } from "../projects/git-sync.ts";
 import { listProjectContent } from "../projects/project-content.ts";
@@ -140,6 +141,13 @@ export async function deletePresentationProject(
 			if (deleteResult.changes === 0) {
 				throw new PresentationToolError("Project not found or access denied.");
 			}
+			auditLog({
+				event: "project.deleted",
+				outcome: "success",
+				actorUserId: userId,
+				targetType: "project",
+				targetId: projectId,
+			});
 			await deleteProjectDirectory(projectId);
 			invalidateProjectStorageUsage(projectId);
 			closeProjectDocuments(projectId);
