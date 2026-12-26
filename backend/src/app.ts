@@ -20,6 +20,9 @@ import { db } from "./db/db.ts";
 import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
+import { db } from "./db/db.ts";
+import { startMaintenanceSchedule } from "./db/maintenance.ts";
+import { presentationsDir } from "./projects/storage.ts";
 import { StorageQuotaError } from "./projects/storage-quota.ts";
 import { headRequestMiddleware } from "./middleware/head-request-middleware.ts";
 import { requestTimeoutMiddleware } from "./middleware/request-timeout-middleware.ts";
@@ -159,6 +162,7 @@ const server = serve(
 			port: info.port,
 		});
 		logger.info(`Listening on http://localhost:${info.port}`);
+		startMaintenanceSchedule({ db, presentationsDir });
 	},
 );
 
