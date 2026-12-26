@@ -252,6 +252,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const navigate = Route.useNavigate();
 	const presenceUser = usePresenceUser(session?.user ?? null);
 	const { project, readOnly, folderId } = Route.useLoaderData();
+	const [quickFindOpen, setQuickFindOpen] = useState(false);
 	const [selectedFile, setSelectedFile] = useState<DeckFile | null>(null);
 	const [filesChangedRevision, setFilesChangedRevision] = useState(0);
 	const [collabRevision, setCollabRevision] = useState(0);
@@ -1632,13 +1633,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 				}}
 				actions={
 					<>
-						<QuickFindDialog
-							lines={sourceLines.length ? slideLines : []}
-							headings={navigationHeadings}
-							files={files}
-							onSlide={jumpToSlide}
-							onFile={setSelectedFile}
-						/>
 						<ProjectGitControls
 							projectId={id}
 							canWrite={!readOnly}
@@ -1657,6 +1651,15 @@ function PresentationWorkspace({ id }: { id: string }) {
 						/>
 					</>
 				}
+			/>
+			<QuickFindDialog
+				open={quickFindOpen}
+				onOpenChange={setQuickFindOpen}
+				lines={sourceLines.length ? slideLines : []}
+				headings={navigationHeadings}
+				files={files}
+				onSlide={jumpToSlide}
+				onFile={setSelectedFile}
 			/>
 			<main
 				ref={mainRef}
@@ -1713,6 +1716,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 							onEdit={handleSlideEdit}
 						/>
 					}
+					onQuickFind={() => setQuickFindOpen(true)}
 				/>
 
 				<PaneResizeHandle

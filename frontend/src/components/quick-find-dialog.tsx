@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { FileText, Layers, Search } from "lucide-react";
-import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { FileText, Layers } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 import type { DeckFile } from "@/lib/types";
 import { isEditableDeckFile } from "@/lib/file-types";
-import { isMacPlatform } from "@/lib/utils";
 import type { OutlineItem } from "@/lib/outline";
 
 type QuickFindProps = {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
 	files: DeckFile[];
 	headings: OutlineItem[];
 	lines: number[];
@@ -30,7 +30,13 @@ function slideTitles(lines: number[], headings: OutlineItem[]) {
 	return titles;
 }
 
-function QuickFindList({ files, headings, lines, onSlide, onFile }: QuickFindProps) {
+function QuickFindList({
+	files,
+	headings,
+	lines,
+	onSlide,
+	onFile,
+}: Omit<QuickFindProps, "open" | "onOpenChange">) {
 	const [query, setQuery] = useState("");
 	const [selected, setSelected] = useState(0);
 	const highlighted = useRef<HTMLButtonElement>(null);
@@ -120,42 +126,20 @@ function QuickFindList({ files, headings, lines, onSlide, onFile }: QuickFindPro
 	);
 }
 
-export function QuickFindDialog(navigation: QuickFindProps) {
-	const [open, setOpen] = useState(false);
-	useHotkey("Mod+K", () => setOpen(true), { enabled: !open, ignoreInputs: false });
+export function QuickFindDialog({ open, onOpenChange, ...navigation }: QuickFindProps) {
+	useHotkey("Mod+K", () => onOpenChange(true), { enabled: !open, ignoreInputs: false });
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger
-				render={
-					<Button
-						variant="outline"
-						size="sm"
-						aria-label="Quick find"
-						className="gap-2 bg-card/60 px-2.5 text-muted-foreground hover:text-foreground"
-					>
-						<Search className="size-3.5" />
-						<span className="hidden md:inline">Quick find</span>
-						<kbd
-							aria-hidden="true"
-							className="hidden items-center gap-1 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-muted-foreground md:inline-flex"
-						>
-							<span>{isMacPlatform() ? "⌘" : "Ctrl"}</span>
-							<span className="text-muted-foreground/60">+</span>
-							<span>K</span>
-						</kbd>
-					</Button>
-				}
-			/>
+		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md">
 				<QuickFindList
 					{...navigation}
 					onSlide={(index) => {
-						setOpen(false);
+						onOpenChange(false);
 						navigation.onSlide(index);
 					}}
 					onFile={(file) => {
-						setOpen(false);
+						onOpenChange(false);
 						navigation.onFile(file);
 					}}
 				/>

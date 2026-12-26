@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+	Command,
 	Files,
 	LayoutGrid,
 	ListTree,
@@ -146,12 +147,55 @@ const WorkspaceRailButtons = ({ activePanel, onPanelClick }: WorkspaceRailButton
 	</>
 );
 
+const QuickFindRailButton = ({
+	onClick,
+	className,
+}: {
+	onClick: () => void;
+	className?: string;
+}) => {
+	const modifierLabel = isMacPlatform() ? "⌘" : "Ctrl";
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<button
+						type="button"
+						onClick={onClick}
+						aria-label="Quick find"
+						className={cn(
+							"flex h-9 w-9 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4",
+							className,
+						)}
+					>
+						<Command />
+					</button>
+				}
+			/>
+			<TooltipContent>
+				<span>Quick find</span>
+				<KbdGroup className="ml-2">
+					<Kbd>{modifierLabel}</Kbd>
+					<span>+</span>
+					<Kbd>K</Kbd>
+				</KbdGroup>
+			</TooltipContent>
+		</Tooltip>
+	);
+};
+
 type MobileWorkspaceRailProps = {
 	activePanel: WorkspacePanel;
 	setActivePanel: (panel: WorkspacePanel) => void;
+	onQuickFind?: () => void;
 };
 
-const MobileWorkspaceRail = ({ activePanel, setActivePanel }: MobileWorkspaceRailProps) => {
+const MobileWorkspaceRail = ({
+	activePanel,
+	setActivePanel,
+	onQuickFind,
+}: MobileWorkspaceRailProps) => {
 	const { openMobile, setOpenMobile } = useSidebar();
 
 	const handlePanelClick = (panel: WorkspacePanel) => {
@@ -167,6 +211,7 @@ const MobileWorkspaceRail = ({ activePanel, setActivePanel }: MobileWorkspaceRai
 	return (
 		<div className="flex h-12 items-center gap-2 border-b border-sidebar-border bg-sidebar px-2 text-sidebar-foreground lg:hidden">
 			<WorkspaceRailButtons activePanel={activePanel} onPanelClick={handlePanelClick} />
+			{onQuickFind ? <QuickFindRailButton onClick={onQuickFind} className="ml-auto" /> : null}
 		</div>
 	);
 };
@@ -187,6 +232,7 @@ type FileSidebarProps = {
 	themeSelectDisabled: boolean;
 	onProjectDeleted?: () => void;
 	onResetPaneLayout?: () => void;
+	onQuickFind?: () => void;
 };
 
 export const FileSidebar = ({
@@ -204,6 +250,7 @@ export const FileSidebar = ({
 	themeSelectDisabled,
 	onProjectDeleted,
 	onResetPaneLayout,
+	onQuickFind,
 }: FileSidebarProps) => {
 	const [activePanel, setActivePanel] = useState<WorkspacePanel>("files");
 	const projectId = workspace.projectId;
@@ -374,7 +421,11 @@ export const FileSidebar = ({
 				} as React.CSSProperties
 			}
 		>
-			<MobileWorkspaceRail activePanel={activePanel} setActivePanel={setActivePanel} />
+			<MobileWorkspaceRail
+				activePanel={activePanel}
+				setActivePanel={setActivePanel}
+				onQuickFind={onQuickFind}
+			/>
 			<Sidebar
 				variant="sidebar"
 				collapsible="icon"
@@ -387,6 +438,9 @@ export const FileSidebar = ({
 								activePanel={activePanel}
 								onPanelClick={handlePanelButtonClick}
 							/>
+							{onQuickFind ? (
+								<QuickFindRailButton onClick={onQuickFind} className="mt-auto" />
+							) : null}
 						</div>
 						<div className="min-h-0 min-w-0 flex-1 overflow-auto group-data-[collapsible=icon]:hidden">
 							<div className={activePanel === "files" ? undefined : "hidden"}>
