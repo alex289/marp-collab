@@ -87,6 +87,8 @@ If Better Auth reports that discovery left no usable authorization endpoint or t
 
 #### Reverse proxy
 
+See the [reverse proxy guide](docs/reverse-proxy.md) for Caddy, Traefik and Nginx examples. Caddy and Traefik work with minimal configuration. Nginx needs explicit body size, WebSocket and timeout settings.
+
 For per-client auth rate limits, keep the app port behind your reverse proxy and have the proxy overwrite the client IP header with the verified client address. Better Auth reads `X-Forwarded-For` by default and expects a single IP. If your proxy sets a different header, such as `X-Real-IP`, set `AUTH_IP_ADDRESS_HEADER` to that header name.
 
 If the header contains a chain of addresses, set `AUTH_TRUSTED_PROXIES` to a comma-separated list of the trusted proxy IPs or CIDR ranges in that chain. Better Auth walks the chain from right to left and uses the first untrusted address. If it cannot resolve a client IP, requests share a rate-limit bucket per auth path.
