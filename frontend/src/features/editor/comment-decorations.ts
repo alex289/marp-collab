@@ -15,71 +15,23 @@ import {
 import { closesFence, getFence, type Fence } from "../../lib/slide-count.ts";
 import { scanDocDeck } from "./deck-scan-cache.ts";
 
-export type CommentKind = "presenter" | "demo" | "include" | "section" | "directive" | "note";
-
-export type CommentDecorationSpan = {
+export type MarpCommentSpan = {
 	from: number;
 	to: number;
-	kind: CommentKind;
 };
 
-const MARP_COMMENT_DIRECTIVE_NAMES = new Set([
-	"paginate",
-	"header",
-	"footer",
-	"class",
-	"color",
-	"backgroundColor",
-	"backgroundImage",
-	"backgroundPosition",
-	"backgroundRepeat",
-	"backgroundSize",
-	"transition",
-	"theme",
-	"size",
-	"math",
-	"lang",
-	"tailwind",
-	"headingDivider",
-	"style",
-]);
+const commentSpansCache = new WeakMap<Text, MarpCommentSpan[]>();
 
-export function classifyMarpComment(body: string): CommentKind {
-	const trimmed = body.trim();
-	if (/^@include\s*:/i.test(trimmed)) {
-		return "include";
-	}
-	if (/^presenter\s*:/i.test(trimmed)) {
-		return "presenter";
-	}
-	if (/^demo(?:\s*:|\s*$)/i.test(trimmed)) {
-		return "demo";
-	}
-	if (/^section\s*:/i.test(trimmed)) {
-		return "section";
-	}
-
-	const firstDirective = /^_?([a-zA-Z][\w-]*)\s*:/.exec(trimmed);
-	if (firstDirective && MARP_COMMENT_DIRECTIVE_NAMES.has(firstDirective[1])) {
-		return "directive";
-	}
-
-	return "note";
-}
-
-const commentSpansCache = new WeakMap<Text, CommentDecorationSpan[]>();
-
-export function findMarpComments(doc: Text): CommentDecorationSpan[] {
+export function findMarpComments(doc: Text): MarpCommentSpan[] {
 	const cached = commentSpansCache.get(doc);
 	if (cached) {
 		return cached;
 	}
-	const spans: CommentDecorationSpan[] = [];
+	const spans: MarpCommentSpan[] = [];
 	const scan = scanDocDeck(doc);
 	const startLine = scan.contentLineIndex + 1;
 	let fence: Fence | null = null;
 	let commentStart: number | null = null;
-	let commentBody = "";
 
 	for (let lineNumber = startLine; lineNumber <= doc.lines; lineNumber += 1) {
 		const line = doc.line(lineNumber);
@@ -111,114 +63,33 @@ export function findMarpComments(doc: Text): CommentDecorationSpan[] {
 				}
 				const closeIndex = text.indexOf("-->", openIndex + 4);
 				if (closeIndex !== -1) {
-					const body = text.slice(openIndex + 4, closeIndex);
 					spans.push({
 						from: line.from + openIndex,
 						to: line.from + closeIndex + 3,
-						kind: classifyMarpComment(body),
 					});
 					cursor = closeIndex + 3;
 					continue;
 				}
 				commentStart = line.from + openIndex;
-				commentBody = text.slice(openIndex + 4);
 				break;
 			}
 
 			const closeIndex = text.indexOf("-->", cursor);
 			if (closeIndex === -1) {
-				commentBody += `\n${text}`;
 				break;
 			}
 
-			commentBody += `\n${text.slice(0, closeIndex)}`;
 			spans.push({
 				from: commentStart,
 				to: line.from + closeIndex + 3,
-				kind: classifyMarpComment(commentBody),
 			});
 			commentStart = null;
-			commentBody = "";
 			cursor = closeIndex + 3;
 		}
 	}
 
 	commentSpansCache.set(doc, spans);
 	return spans;
-}
-
-const COMMENT_LINE_DECORATION: Record<CommentKind, Decoration> = {
-	presenter: Decoration.line({ class: "cm-marp-comment-presenter" }),
-	demo: Decoration.line({ class: "cm-marp-comment-demo" }),
-	include: Decoration.line({ class: "cm-marp-comment-include" }),
-	section: Decoration.line({ class: "cm-marp-comment-section" }),
-	directive: Decoration.line({ class: "cm-marp-comment-directive" }),
-	note: Decoration.line({ class: "cm-marp-speaker-note" }),
-};
-
-function buildCommentDecorations(view: EditorView): DecorationSet {
-	const doc = view.state.doc;
-	const spans = findMarpComments(doc);
-	if (spans.length === 0) {
-		return Decoration.none;
-	}
-
-	const builder = new RangeSetBuilder<Decoration>();
-	const decoratedLines = new Set<number>();
-
-	for (const { from: rangeFrom, to: rangeTo } of view.visibleRanges) {
-		const visibleStartLine = doc.lineAt(rangeFrom).number;
-		const visibleEndLine = doc.lineAt(rangeTo).number;
-
-		for (const span of spans) {
-			if (span.to < rangeFrom) {
-				continue;
-			}
-			if (span.from > rangeTo) {
-				break;
-			}
-			const startLine = doc.lineAt(span.from).number;
-			const endLine = doc.lineAt(span.to).number;
-			const deco = COMMENT_LINE_DECORATION[span.kind];
-			const firstLine = Math.max(startLine, visibleStartLine);
-			const lastLine = Math.min(endLine, visibleEndLine);
-
-			for (let lineNumber = firstLine; lineNumber <= lastLine; lineNumber += 1) {
-				if (decoratedLines.has(lineNumber)) {
-					continue;
-				}
-				const line = doc.line(lineNumber);
-				const isFullLineComment =
-					(lineNumber > startLine || line.text.slice(0, span.from - line.from).trim() === "") &&
-					(lineNumber < endLine || line.text.slice(span.to - line.from).trim() === "");
-				if (isFullLineComment) {
-					decoratedLines.add(lineNumber);
-					builder.add(line.from, line.from, deco);
-				}
-			}
-		}
-	}
-
-	return builder.finish();
-}
-
-export function commentDecorationsExtension(): Extension {
-	return ViewPlugin.fromClass(
-		class {
-			decorations: DecorationSet;
-			constructor(view: EditorView) {
-				this.decorations = buildCommentDecorations(view);
-			}
-			update(update: ViewUpdate) {
-				if (update.docChanged || update.viewportChanged) {
-					this.decorations = buildCommentDecorations(update.view);
-				}
-			}
-		},
-		{
-			decorations: (value) => value.decorations,
-		},
-	);
 }
 
 export const setFocusDimming = StateEffect.define<boolean>();

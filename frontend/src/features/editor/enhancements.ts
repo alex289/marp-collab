@@ -1,11 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { colorSwatchesExtension } from "./color-swatches.ts";
-import {
-	commentDecorationsExtension,
-	focusSlideDimmingExtension,
-	setFocusDimming,
-} from "./comment-decorations.ts";
+import { focusSlideDimmingExtension, setFocusDimming } from "./comment-decorations.ts";
 import { markdownEditingExtensions } from "./editing-commands.ts";
 import {
 	editorHoverAndNavigationExtension,
@@ -16,30 +12,6 @@ import { slideFoldingExtension } from "./slide-folding.ts";
 export { setFocusDimming };
 
 export const editorEnhancementsTheme = EditorView.theme({
-	".cm-marp-speaker-note": {
-		borderLeft: "2px solid color-mix(in oklab, var(--muted-foreground) 40%, transparent)",
-		backgroundColor: "color-mix(in oklab, var(--muted) 45%, transparent)",
-		fontStyle: "italic",
-	},
-	".cm-marp-comment-presenter": {
-		borderLeft: "2px solid color-mix(in oklab, var(--primary) 65%, transparent)",
-		backgroundColor: "color-mix(in oklab, var(--primary) 8%, transparent)",
-	},
-	".cm-marp-comment-demo": {
-		borderLeft: "2px solid #f59e0b",
-		backgroundColor: "color-mix(in oklab, #f59e0b 10%, transparent)",
-	},
-	".cm-marp-comment-include": {
-		borderLeft: "2px solid #0ea5e9",
-		backgroundColor: "color-mix(in oklab, #0ea5e9 9%, transparent)",
-	},
-	".cm-marp-comment-section": {
-		borderLeft: "2px solid #8b5cf6",
-		backgroundColor: "color-mix(in oklab, #8b5cf6 9%, transparent)",
-	},
-	".cm-marp-comment-directive": {
-		backgroundColor: "color-mix(in oklab, var(--muted) 35%, transparent)",
-	},
 	".cm-slide-dimmed": {
 		opacity: "0.42",
 		transition: "opacity 150ms ease",
@@ -161,7 +133,6 @@ export function createEditorEnhancements(
 		extensions.push(
 			...markdownEditingExtensions(),
 			slideFoldingExtension(),
-			commentDecorationsExtension(),
 			focusSlideDimmingExtension(),
 		);
 	}
