@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, CircleUserRound, EllipsisVertical, LogOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { signOut, useSession } from "@/lib/auth-client";
 import { forgetSession } from "@/lib/session";
@@ -137,9 +137,25 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<span title={user.name} className="flex-1 truncate text-sm font-medium lg:pl-1.5">
-					{user.name}
-				</span>
+				<>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<button
+									type="button"
+									aria-label={`Account: ${user.name}`}
+									aria-haspopup="dialog"
+									onClick={() => setAccountOpen(true)}
+									className="h-8 min-w-0 flex-1 cursor-pointer truncate rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+								>
+									{user.name}
+								</button>
+							}
+						/>
+						<TooltipContent>Account</TooltipContent>
+					</Tooltip>
+					<AccountDialog open={accountOpen} onOpenChange={setAccountOpen} email={user.email} />
+				</>
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">
@@ -152,23 +168,6 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 				>
 					<HelpDialog />
 					<ModeToggle />
-
-					<Tooltip>
-						<TooltipTrigger
-							render={
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									onClick={() => setAccountOpen(true)}
-									aria-label="Account"
-								>
-									<CircleUserRound />
-								</Button>
-							}
-						/>
-						<TooltipContent>Account</TooltipContent>
-					</Tooltip>
 
 					<Tooltip>
 						<TooltipTrigger
@@ -211,10 +210,6 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 							<DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
 						</DropdownMenuGroup>
 						<DropdownMenuSeparator />
-						<DropdownMenuItem onClick={() => setAccountOpen(true)}>
-							<CircleUserRound />
-							Account
-						</DropdownMenuItem>
 						<DropdownMenuItem disabled={busy} onClick={() => void onLogout()}>
 							<LogOut />
 							Logout
@@ -222,7 +217,6 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
-			<AccountDialog open={accountOpen} onOpenChange={setAccountOpen} email={user.email} />
 		</header>
 	);
 }
