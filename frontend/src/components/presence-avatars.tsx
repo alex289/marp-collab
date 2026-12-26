@@ -21,6 +21,20 @@ type Participant = {
 const MAX_VISIBLE_PARTICIPANTS = 5;
 const noParticipants: Participant[] = [];
 
+function participantsEqual(prev: Participant[], next: Participant[]): boolean {
+	if (prev.length !== next.length) {
+		return false;
+	}
+	for (let i = 0; i < prev.length; i += 1) {
+		const a = prev[i]!;
+		const b = next[i]!;
+		if (a.id !== b.id || a.name !== b.name || a.color !== b.color || a.image !== b.image) {
+			return false;
+		}
+	}
+	return true;
+}
+
 function selectParticipants(states: Map<number, Record<string, unknown>>): Participant[] {
 	const byId = new Map<string, Participant>();
 
@@ -42,7 +56,12 @@ export const PresenceAvatars = ({
 	awareness: Awareness | null;
 	onParticipantClick?: (participantId: string) => void;
 }) => {
-	const participants = useAwarenessSnapshot(awareness, selectParticipants, noParticipants);
+	const participants = useAwarenessSnapshot(
+		awareness,
+		selectParticipants,
+		noParticipants,
+		participantsEqual,
+	);
 
 	if (participants.length === 0) {
 		return null;

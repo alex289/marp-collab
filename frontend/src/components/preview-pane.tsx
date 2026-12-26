@@ -146,16 +146,20 @@ const staticSrcDoc = `<!doctype html>
           return;
         }
         if (e.data.type !== 'marp-update') return;
-        if (!e.data.scrollToTop && e.data.html === lastHtml && e.data.css === lastCss) return;
-        lastHtml = e.data.html;
+        var hasNewCss = typeof e.data.css === 'string' && e.data.css !== lastCss;
+        var hasNewHtml = e.data.html !== lastHtml;
+        if (!e.data.scrollToTop && !hasNewHtml && !hasNewCss) return;
         // Re-parsing unchanged styles would reload embedded theme fonts on every keystroke.
-        if (e.data.css !== lastCss) {
+        if (hasNewCss) {
           lastCss = e.data.css;
           document.getElementById('marp-styles').textContent = e.data.css;
         }
-        // The body doesn't exist yet when this script runs.
-        updateSlides = updateSlides || createSlideUpdater(document.body);
-        updateSlides(e.data.html);
+        if (hasNewHtml) {
+          lastHtml = e.data.html;
+          // The body doesn't exist yet when this script runs.
+          updateSlides = updateSlides || createSlideUpdater(document.body);
+          updateSlides(e.data.html);
+        }
         markCurrentSlide();
         if (e.data.scrollToTop) {
           resetZoom();
@@ -181,8 +185,12 @@ export const PreviewPane = ({
 }: PreviewPaneProps) => {
 	const { resolvedTheme } = useTheme();
 	const prevFileKeyRef = useRef<string | null>(null);
+	const lastSentCssRef = useRef<{ load: number; css: string } | null>(null);
+	const copyTimeoutRef = useRef<number | undefined>(undefined);
 	const [zoomPercent, setZoomPercent] = useState(100);
 	const [copiedLabel, setCopiedLabel] = useState(false);
+
+	useEffect(() => () => window.clearTimeout(copyTimeoutRef.current), []);
 	const { port, load, connect } = useSlideFrameBridge((event) => {
 		const payload = event.data;
 		if (payload?.type === "marp-zoom-changed" && typeof payload.zoom === "number") {
@@ -208,7 +216,8 @@ export const PreviewPane = ({
 		try {
 			await navigator.clipboard.writeText(label);
 			setCopiedLabel(true);
-			window.setTimeout(() => setCopiedLabel(false), 1200);
+			window.clearTimeout(copyTimeoutRef.current);
+			copyTimeoutRef.current = window.setTimeout(() => setCopiedLabel(false), 1200);
 		} catch {
 			toast.error("Failed to copy file name to clipboard");
 		}
@@ -227,11 +236,7 @@ export const PreviewPane = ({
 		const bg = resolvedTheme === "dark" ? "oklch(0.14 0 0)" : "oklch(0.92 0 0)";
 		const pageShadow =
 			resolvedTheme === "dark" ? "0 2px 12px rgb(0 0 0 / 0.55)" : "0 1px 6px rgb(0 0 0 / 0.18)";
-
-		port.current.postMessage({
-			type: "marp-update",
-			scrollToTop,
-			css: `
+		const fullCss = `
       html, body {
         margin: 0;
         min-height: 100%;
@@ -267,7 +272,17 @@ export const PreviewPane = ({
         outline: 2px solid ${resolvedTheme === "dark" ? "#82c5fc" : "#0069a8"};
         outline-offset: 3px;
       }
-    `,
+    `;
+		const shouldSendCss =
+			lastSentCssRef.current?.load !== load || lastSentCssRef.current.css !== fullCss;
+		if (shouldSendCss) {
+			lastSentCssRef.current = { load, css: fullCss };
+		}
+
+		port.current.postMessage({
+			type: "marp-update",
+			scrollToTop,
+			...(shouldSendCss ? { css: fullCss } : {}),
 			html: slides.html,
 		});
 	}, [load, slides, resolvedTheme, projectId, selectedFileId, port]);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { CaseSensitive, ChevronDown, ChevronRight, Loader2, Replace, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -6,8 +6,130 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getMatchPreviewSegments } from "@/lib/text-search";
+import { getMatchPreviewSegments, type TextSearchMatch } from "@/lib/text-search";
 import type { useProjectSearch } from "@/hooks/use-project-search";
+
+type SearchPanelProps = ReturnType<typeof useProjectSearch>;
+
+const SearchResultsList = memo(function SearchResultsList({
+	files,
+	collapsedFiles,
+	readOnly,
+	busy,
+	resultsMatchInput,
+	onToggleFileCollapsed,
+	onSelectMatch,
+	onReplaceInFile,
+	onReplaceOne,
+}: {
+	files: SearchPanelProps["files"];
+	collapsedFiles: ReadonlySet<string>;
+	readOnly: boolean;
+	busy: boolean;
+	resultsMatchInput: boolean;
+	onToggleFileCollapsed: (fileId: string) => void;
+	onSelectMatch: (fileId: string, match: TextSearchMatch) => void;
+	onReplaceInFile: (fileId: string) => void;
+	onReplaceOne: (fileId: string, match: TextSearchMatch) => void;
+}) {
+	return (
+		<div className="min-h-0 flex-1 overflow-y-auto pr-1">
+			{files.map((fileResult) => {
+				const collapsed = collapsedFiles.has(fileResult.fileId);
+				return (
+					<div key={fileResult.fileId} className="mb-3 min-w-0">
+						<div className="mb-1 flex min-w-0 items-center gap-1">
+							<button
+								type="button"
+								onClick={() => onToggleFileCollapsed(fileResult.fileId)}
+								aria-expanded={!collapsed}
+								className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							>
+								{collapsed ? (
+									<ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+								) : (
+									<ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+								)}
+								<span className="truncate" title={fileResult.fileId}>
+									{fileResult.fileId}
+								</span>
+								<Badge variant="secondary" className="ml-auto h-4 px-1.5 text-[10px]">
+									{fileResult.matches.length}
+								</Badge>
+							</button>
+							{!readOnly ? (
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<Button
+												type="button"
+												size="icon-xs"
+												variant="ghost"
+												aria-label={`Replace all in ${fileResult.fileId}`}
+												disabled={busy || !resultsMatchInput}
+												onClick={() => onReplaceInFile(fileResult.fileId)}
+											>
+												<Replace />
+											</Button>
+										}
+									/>
+									<TooltipContent>Replace all in file</TooltipContent>
+								</Tooltip>
+							) : null}
+						</div>
+						{!collapsed ? (
+							<div className="grid gap-1">
+								{fileResult.matches.map((match) => {
+									const segments = getMatchPreviewSegments(match);
+									return (
+										<div
+											key={`${fileResult.fileId}:${match.startOffset}:${match.endOffset}`}
+											className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-md border border-sidebar-border p-1.5 text-xs transition-colors hover:bg-sidebar-accent/50"
+										>
+											<button
+												type="button"
+												onClick={() => onSelectMatch(fileResult.fileId, match)}
+												className="min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+											>
+												<span className="mb-0.5 block text-[11px] text-muted-foreground">
+													Line {match.line}, column {match.column}
+												</span>
+												<span className="block truncate font-mono">
+													{segments.before}
+													<mark className="rounded-xs bg-primary/25 px-0.5 text-foreground">
+														{segments.match}
+													</mark>
+													{segments.after}
+												</span>
+											</button>
+											<Tooltip>
+												<TooltipTrigger
+													render={
+														<Button
+															type="button"
+															size="icon-xs"
+															variant="ghost"
+															aria-label="Replace this match"
+															disabled={readOnly || busy}
+															onClick={() => onReplaceOne(fileResult.fileId, match)}
+														>
+															<Replace />
+														</Button>
+													}
+												/>
+												<TooltipContent>Replace this match</TooltipContent>
+											</Tooltip>
+										</div>
+									);
+								})}
+							</div>
+						) : null}
+					</div>
+				);
+			})}
+		</div>
+	);
+});
 
 export function SearchPanel({
 	searchedQuery,
@@ -25,9 +147,10 @@ export function SearchPanel({
 	onReplaceInFile,
 	onReplaceAll,
 	onSelectMatch,
-}: ReturnType<typeof useProjectSearch>) {
+}: SearchPanelProps) {
 	const [query, setQuery] = useState("");
 	const [replacement, setReplacement] = useState("");
+	const replacementRef = useRef("");
 	const [caseSensitive, setCaseSensitive] = useState(false);
 	const [collapsedFiles, setCollapsedFiles] = useState<ReadonlySet<string>>(new Set());
 
@@ -35,7 +158,7 @@ export function SearchPanel({
 	const resultsMatchInput =
 		query.length > 0 && query === searchedQuery && caseSensitive === searchedCaseSensitive;
 
-	const toggleFileCollapsed = (fileId: string) => {
+	const toggleFileCollapsed = useCallback((fileId: string) => {
 		setCollapsedFiles((previous) => {
 			const next = new Set(previous);
 			if (next.has(fileId)) {
@@ -45,7 +168,21 @@ export function SearchPanel({
 			}
 			return next;
 		});
-	};
+	}, []);
+
+	const handleReplaceInFile = useCallback(
+		(fileId: string) => {
+			void onReplaceInFile(fileId, searchedQuery, replacementRef.current, searchedCaseSensitive);
+		},
+		[onReplaceInFile, searchedQuery, searchedCaseSensitive],
+	);
+
+	const handleReplaceOne = useCallback(
+		(fileId: string, match: TextSearchMatch) => {
+			void onReplaceOne(fileId, match, replacementRef.current);
+		},
+		[onReplaceOne],
+	);
 
 	const toggleCaseSensitive = () => {
 		const next = !caseSensitive;
@@ -111,7 +248,10 @@ export function SearchPanel({
 				<Input
 					id="project-search-replacement"
 					value={replacement}
-					onChange={(event) => setReplacement(event.target.value)}
+					onChange={(event) => {
+						replacementRef.current = event.target.value;
+						setReplacement(event.target.value);
+					}}
 					aria-label="Replace"
 				/>
 				<div className="flex min-w-0 gap-1">
@@ -142,110 +282,17 @@ export function SearchPanel({
 						{skippedFiles.length} large {skippedFiles.length === 1 ? "file" : "files"} skipped
 					</p>
 				) : null}
-				<div className="min-h-0 flex-1 overflow-y-auto pr-1">
-					{files.map((fileResult) => {
-						const collapsed = collapsedFiles.has(fileResult.fileId);
-						return (
-							<div key={fileResult.fileId} className="mb-3 min-w-0">
-								<div className="mb-1 flex min-w-0 items-center gap-1">
-									<button
-										type="button"
-										onClick={() => toggleFileCollapsed(fileResult.fileId)}
-										aria-expanded={!collapsed}
-										className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-									>
-										{collapsed ? (
-											<ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-										) : (
-											<ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-										)}
-										<span className="truncate" title={fileResult.fileId}>
-											{fileResult.fileId}
-										</span>
-										<Badge variant="secondary" className="ml-auto h-4 px-1.5 text-[10px]">
-											{fileResult.matches.length}
-										</Badge>
-									</button>
-									{!readOnly ? (
-										<Tooltip>
-											<TooltipTrigger
-												render={
-													<Button
-														type="button"
-														size="icon-xs"
-														variant="ghost"
-														aria-label={`Replace all in ${fileResult.fileId}`}
-														disabled={busy || !resultsMatchInput}
-														onClick={() =>
-															void onReplaceInFile(
-																fileResult.fileId,
-																searchedQuery,
-																replacement,
-																searchedCaseSensitive,
-															)
-														}
-													>
-														<Replace />
-													</Button>
-												}
-											/>
-											<TooltipContent>Replace all in file</TooltipContent>
-										</Tooltip>
-									) : null}
-								</div>
-								{!collapsed ? (
-									<div className="grid gap-1">
-										{fileResult.matches.map((match) => {
-											const segments = getMatchPreviewSegments(match);
-											return (
-												<div
-													key={`${fileResult.fileId}:${match.startOffset}:${match.endOffset}`}
-													className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-md border border-sidebar-border p-1.5 text-xs transition-colors hover:bg-sidebar-accent/50"
-												>
-													<button
-														type="button"
-														onClick={() => onSelectMatch(fileResult.fileId, match)}
-														className="min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-													>
-														<span className="mb-0.5 block text-[11px] text-muted-foreground">
-															Line {match.line}, column {match.column}
-														</span>
-														<span className="block truncate font-mono">
-															{segments.before}
-															<mark className="rounded-xs bg-primary/25 px-0.5 text-foreground">
-																{segments.match}
-															</mark>
-															{segments.after}
-														</span>
-													</button>
-													<Tooltip>
-														<TooltipTrigger
-															render={
-																<Button
-																	type="button"
-																	size="icon-xs"
-																	variant="ghost"
-																	aria-label="Replace this match"
-																	disabled={readOnly || busy}
-																	onClick={() =>
-																		void onReplaceOne(fileResult.fileId, match, replacement)
-																	}
-																>
-																	<Replace />
-																</Button>
-															}
-														/>
-														<TooltipContent>Replace this match</TooltipContent>
-													</Tooltip>
-												</div>
-											);
-										})}
-									</div>
-								) : null}
-							</div>
-						);
-					})}
-				</div>
+				<SearchResultsList
+					files={files}
+					collapsedFiles={collapsedFiles}
+					readOnly={readOnly}
+					busy={busy}
+					resultsMatchInput={resultsMatchInput}
+					onToggleFileCollapsed={toggleFileCollapsed}
+					onSelectMatch={onSelectMatch}
+					onReplaceInFile={handleReplaceInFile}
+					onReplaceOne={handleReplaceOne}
+				/>
 			</SidebarGroupContent>
 		</SidebarGroup>
 	);

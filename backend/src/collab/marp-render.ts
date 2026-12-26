@@ -10,9 +10,10 @@ import {
 	getDeckFiles,
 	getDocumentContent,
 	isValidProjectFileLocation,
+	type DeckFile,
 } from "../projects/storage.ts";
 import { toDocumentName } from "../../../shared/collaboration.ts";
-import { createSlideTailwind } from "./slide-tailwind.ts";
+import { renderSlideTailwindCss } from "./slide-tailwind.ts";
 
 function resolvePosixPath(dir: string, src: string): string {
 	return posix.normalize(posix.join(dir, src));
@@ -159,6 +160,7 @@ async function prepareMarpRenderContext(
 	markdownFileId: string,
 	readDocument: typeof getDocumentContent,
 	marpOptions: { inlineSVG: true; printable: true; script?: false },
+	preloadedDeckFiles?: readonly DeckFile[],
 ) {
 	const rawMarkdown = await readDocument(toDocumentName(projectId, markdownFileId));
 	if (rawMarkdown === undefined) {
@@ -203,13 +205,15 @@ async function prepareMarpRenderContext(
 
 	const marp = createMarpWithImageRewriter((src) => rewriteAssetRef(markdownDir, src), marpOptions);
 
-	const deckFiles = await getDeckFiles(projectId);
-	for (const file of deckFiles) {
-		if (!file.id.toLowerCase().endsWith(".css")) {
-			continue;
-		}
-
-		const css = await readDocument(toDocumentName(projectId, file.id));
+	const deckFiles = preloadedDeckFiles ?? (await getDeckFiles(projectId));
+	const cssFiles = deckFiles.filter((file) => file.id.toLowerCase().endsWith(".css"));
+	const loadedCssFiles = await Promise.all(
+		cssFiles.map(async (file) => ({
+			file,
+			css: await readDocument(toDocumentName(projectId, file.id)),
+		})),
+	);
+	for (const { file, css } of loadedCssFiles) {
 		if (css === undefined) {
 			continue;
 		}
@@ -257,8 +261,10 @@ export async function renderMarkdownForPdf(
 	if (context.isTailwindEnabled()) {
 		// Arbitrary values such as bg-[url(...)] resolve project assets like theme CSS.
 		// Remote URLs hidden in other syntax are blocked by the PDF's CSP (gotenberg.ts).
-		const tailwind = await createSlideTailwind();
-		css += `\n${context.rewriteCssUrls(tailwind(html), context.markdownDir)}`;
+		const tailwindCss = await renderSlideTailwindCss(html);
+		if (tailwindCss) {
+			css += `\n${context.rewriteCssUrls(tailwindCss, context.markdownDir)}`;
+		}
 	}
 	const title =
 		getFrontmatterField(context.markdown, "title") ?? basenameWithoutExt(markdownFileId);
@@ -275,23 +281,33 @@ export async function renderMarkdownForSlides(
 	projectId: string,
 	markdownFileId: string,
 	readDocument = getDocumentContent,
+	options?: { deckFiles?: readonly DeckFile[]; firstSlideOnly?: boolean },
 ): Promise<RenderedSlidesInput | undefined> {
-	const context = await prepareMarpRenderContext(projectId, markdownFileId, readDocument, {
-		inlineSVG: true,
-		printable: true,
-		script: false,
-	});
+	const context = await prepareMarpRenderContext(
+		projectId,
+		markdownFileId,
+		readDocument,
+		{
+			inlineSVG: true,
+			printable: true,
+			script: false,
+		},
+		options?.deckFiles,
+	);
 	if (!context) {
 		return undefined;
 	}
 
-	const { html: slideHtmls, css: themeCss } = context.marp.render(context.markdown, {
+	const { html: allSlideHtmls, css: themeCss } = context.marp.render(context.markdown, {
 		htmlAsArray: true,
 	});
+	const slideHtmls = options?.firstSlideOnly ? allSlideHtmls.slice(0, 1) : allSlideHtmls;
 	let css = themeCss;
 	if (context.isTailwindEnabled()) {
-		const tailwind = await createSlideTailwind();
-		css += `\n${context.rewriteCssUrls(tailwind(slideHtmls.join("\n")), context.markdownDir)}`;
+		const tailwindCss = await renderSlideTailwindCss(slideHtmls.join("\n"));
+		if (tailwindCss) {
+			css += `\n${context.rewriteCssUrls(tailwindCss, context.markdownDir)}`;
+		}
 	}
 	const slides = slideHtmls.map((html) => ({
 		html,

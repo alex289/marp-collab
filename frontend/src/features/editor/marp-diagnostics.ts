@@ -3,8 +3,9 @@ import { Text } from "@codemirror/state";
 import { BUILTIN_TRANSITIONS, parseTransitionDirective } from "../../lib/marp-transition.ts";
 import { resolveIncludePath } from "../../../../shared/markdown-include.ts";
 import { parseDirectiveComment } from "../../lib/directive-comment.ts";
-import { closesFence, getFence, scanDeck, type Fence } from "../../lib/slide-count.ts";
+import { closesFence, getFence, type Fence } from "../../lib/slide-count.ts";
 import type { ProjectTheme } from "../../lib/project-themes.ts";
+import { scanDocDeck } from "./deck-scan-cache.ts";
 
 export type MarpDiagnosticFix = {
 	name: string;
@@ -145,19 +146,49 @@ function findClosestMatch(
 	return best;
 }
 
+const KNOWN_FRONTMATTER_SET = new Set(KNOWN_FRONTMATTER_KEYS);
+const KNOWN_COMMENT_SET = new Set(KNOWN_COMMENT_DIRECTIVES);
+const themeTransitionCache = new WeakMap<ProjectTheme, readonly string[]>();
+
+function extractTransitionsFromTheme(theme: ProjectTheme): readonly string[] {
+	const cached = themeTransitionCache.get(theme);
+	if (cached) {
+		return cached;
+	}
+	const found: string[] = [];
+	const css = theme.css;
+	if (css.includes("marp-") && css.includes("@keyframes")) {
+		KEYFRAME_TRANSITION_REGEX.lastIndex = 0;
+		let match = KEYFRAME_TRANSITION_REGEX.exec(css);
+		while (match) {
+			if (match[1]) {
+				found.push(match[1]);
+			}
+			match = KEYFRAME_TRANSITION_REGEX.exec(css);
+		}
+	}
+	themeTransitionCache.set(theme, found);
+	return found;
+}
+
 function extractCustomTransitions(
 	markdown: string,
 	projectThemes: readonly ProjectTheme[],
 ): Set<string> {
 	const names = new Set<string>();
-	for (const source of [markdown, ...projectThemes.map((theme) => theme.css)]) {
+	if (markdown.includes("marp-") && markdown.includes("@keyframes")) {
 		KEYFRAME_TRANSITION_REGEX.lastIndex = 0;
-		let match = KEYFRAME_TRANSITION_REGEX.exec(source);
+		let match = KEYFRAME_TRANSITION_REGEX.exec(markdown);
 		while (match) {
 			if (match[1]) {
 				names.add(match[1]);
 			}
-			match = KEYFRAME_TRANSITION_REGEX.exec(source);
+			match = KEYFRAME_TRANSITION_REGEX.exec(markdown);
+		}
+	}
+	for (const theme of projectThemes) {
+		for (const name of extractTransitionsFromTheme(theme)) {
+			names.add(name);
 		}
 	}
 	return names;
@@ -177,17 +208,15 @@ function stripQuotes(raw: string): string {
 export function findMarpDiagnostics(
 	content: string,
 	config: MarpDiagnosticConfig,
+	existingDoc?: Text,
 ): MarpDiagnosticItem[] {
 	const diagnostics: MarpDiagnosticItem[] = [];
-	const doc = Text.of(content.split("\n"));
-	const scan = scanDeck(content);
-	const knownFrontmatterSet = new Set(KNOWN_FRONTMATTER_KEYS);
-	const knownCommentSet = new Set(KNOWN_COMMENT_DIRECTIVES);
+	const doc = existingDoc ?? Text.of(content.split("\n"));
+	const scan = scanDocDeck(doc);
 	const knownThemes = new Set(["default", "gaia", "uncover", ...config.themeNames]);
 	const allThemeList = Array.from(knownThemes);
-	const customTransitions = extractCustomTransitions(content, config.projectThemes);
-	const knownTransitions = new Set<string>([...BUILTIN_TRANSITIONS, ...customTransitions]);
-	const allTransitionList = Array.from(knownTransitions);
+	let knownTransitions: Set<string> | null = null;
+	let allTransitionList: string[] | null = null;
 
 	const validateDirectiveValue = (
 		key: string,
@@ -223,26 +252,33 @@ export function findMarpDiagnostics(
 
 		if (key === "transition") {
 			const parsed = parseTransitionDirective(cleaned);
-			if (parsed && !knownTransitions.has(parsed.name)) {
-				const suggestion = findClosestMatch(parsed.name, allTransitionList);
-				const nameEnd = valueFrom + parsed.name.length;
-				diagnostics.push({
-					from: valueFrom,
-					to: Math.min(valueTo, nameEnd),
-					severity: "warning",
-					source: "Marp",
-					message: suggestion
-						? `Unknown transition "${parsed.name}". Did you mean "${suggestion}"?`
-						: `Unknown transition "${parsed.name}".`,
-					fix: suggestion
-						? {
-								name: `Use "${suggestion}"`,
-								from: valueFrom,
-								to: Math.min(valueTo, nameEnd),
-								insert: suggestion,
-							}
-						: undefined,
-				});
+			if (parsed) {
+				if (!knownTransitions) {
+					const customTransitions = extractCustomTransitions(content, config.projectThemes);
+					knownTransitions = new Set<string>([...BUILTIN_TRANSITIONS, ...customTransitions]);
+					allTransitionList = Array.from(knownTransitions);
+				}
+				if (!knownTransitions.has(parsed.name)) {
+					const suggestion = findClosestMatch(parsed.name, allTransitionList!);
+					const nameEnd = valueFrom + parsed.name.length;
+					diagnostics.push({
+						from: valueFrom,
+						to: Math.min(valueTo, nameEnd),
+						severity: "warning",
+						source: "Marp",
+						message: suggestion
+							? `Unknown transition "${parsed.name}". Did you mean "${suggestion}"?`
+							: `Unknown transition "${parsed.name}".`,
+						fix: suggestion
+							? {
+									name: `Use "${suggestion}"`,
+									from: valueFrom,
+									to: Math.min(valueTo, nameEnd),
+									insert: suggestion,
+								}
+							: undefined,
+					});
+				}
 			}
 		}
 	};
@@ -268,7 +304,7 @@ export function findMarpDiagnostics(
 				hasMarpSpecificKey = true;
 			}
 
-			if (!knownFrontmatterSet.has(key)) {
+			if (!KNOWN_FRONTMATTER_SET.has(key)) {
 				const suggestion = key.length >= 3 ? findClosestMatch(key, KNOWN_FRONTMATTER_KEYS) : null;
 				if (suggestion && suggestion !== key) {
 					diagnostics.push({
@@ -364,7 +400,7 @@ export function findMarpDiagnostics(
 		}
 
 		const keyStart = line.from + comment.keyFrom;
-		if (knownCommentSet.has(key)) {
+		if (KNOWN_COMMENT_SET.has(key)) {
 			if (value) {
 				validateDirectiveValue(key, value, valueStart, valueEnd);
 			}

@@ -94,5 +94,33 @@ export default defineConfig(({ mode }) => ({
 	build: {
 		outDir: "../dist/frontend",
 		emptyOutDir: true,
+		rolldownOptions: {
+			output: {
+				codeSplitting: {
+					groups: [
+						{
+							name: "vendor-marp",
+							test: /\/node_modules\/(?:@marp-team|highlight\.js|katex|mathjax-full|markdown-it|postcss|css-what|domutils|htmlparser2)\//,
+							priority: 30,
+						},
+						{
+							name: "vendor-codemirror",
+							test: /\/node_modules\/(?:@codemirror|@lezer|codemirror|@fsegurai\/codemirror|y-codemirror)\//,
+							priority: 25,
+						},
+						{
+							name: "vendor-collab",
+							test: /\/node_modules\/(?:yjs|y-protocols|@hocuspocus|lib0)\//,
+							priority: 20,
+						},
+						{
+							name: "vendor-react",
+							test: /\/node_modules\/(?:react|react-dom|scheduler|@tanstack\/react-router|@tanstack\/router-core|@tanstack\/history)\//,
+							priority: 15,
+						},
+					],
+				},
+			},
+		},
 	},
 }));

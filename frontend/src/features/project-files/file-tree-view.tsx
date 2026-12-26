@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, memo, useCallback, useContext, useMemo } from "react";
 import {
 	ChevronRight,
 	File,
@@ -150,7 +150,7 @@ function FileTreeAction({
 	);
 }
 
-function FileTreeItem({ node }: { node: FileTreeNode }) {
+const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }) {
 	const {
 		selectedFileId,
 		selectFile,
@@ -352,64 +352,96 @@ function FileTreeItem({ node }: { node: FileTreeNode }) {
 			</Collapsible>
 		</SidebarMenuItem>
 	);
-}
+});
 
-export function FileTreeView({
+const isExternalFileDrag = (event: React.DragEvent) =>
+	Array.from(event.dataTransfer.types).includes("Files");
+
+export const FileTreeView = memo(function FileTreeView({
 	workspace,
 	onPreviewImage,
 	onDeleteFile,
 	onRenameFile,
 }: FileTreeViewProps) {
 	const { draggingFileId } = workspace.dragState;
+	const { setDropUploadDragOverPath, uploadDroppedFiles } = workspace;
 
-	const isExternalFileDrag = (event: React.DragEvent) =>
-		Array.from(event.dataTransfer.types).includes("Files");
-	const onExternalFileDragOverPath = (event: React.DragEvent, path: string): boolean => {
-		if (draggingFileId || !isExternalFileDrag(event)) {
-			return false;
-		}
+	const onExternalFileDragOverPath = useCallback(
+		(event: React.DragEvent, path: string): boolean => {
+			if (draggingFileId || !isExternalFileDrag(event)) {
+				return false;
+			}
 
-		event.preventDefault();
-		event.stopPropagation();
-		event.dataTransfer.dropEffect = "copy";
-		workspace.setDropUploadDragOverPath(path);
-		return true;
-	};
-	const onExternalFileDragLeave = (event: React.DragEvent) => {
-		if (isExternalFileDrag(event)) {
-			workspace.setDropUploadDragOverPath(null);
-		}
-	};
-	const onExternalFileDropOnPath = (event: React.DragEvent, destinationFolder: string): boolean => {
-		const droppedFiles = Array.from(event.dataTransfer.files);
-		if (draggingFileId || droppedFiles.length === 0) {
-			return false;
-		}
+			event.preventDefault();
+			event.stopPropagation();
+			event.dataTransfer.dropEffect = "copy";
+			setDropUploadDragOverPath(path);
+			return true;
+		},
+		[draggingFileId, setDropUploadDragOverPath],
+	);
+	const onExternalFileDragLeave = useCallback(
+		(event: React.DragEvent) => {
+			if (isExternalFileDrag(event)) {
+				setDropUploadDragOverPath(null);
+			}
+		},
+		[setDropUploadDragOverPath],
+	);
+	const onExternalFileDropOnPath = useCallback(
+		(event: React.DragEvent, destinationFolder: string): boolean => {
+			const droppedFiles = Array.from(event.dataTransfer.files);
+			if (draggingFileId || droppedFiles.length === 0) {
+				return false;
+			}
 
-		event.preventDefault();
-		event.stopPropagation();
-		void workspace.uploadDroppedFiles(droppedFiles, destinationFolder || undefined);
-		return true;
-	};
-	const contextValue: FileTreeContextValue = {
-		selectedFileId: workspace.selectedFileId,
-		selectFile: workspace.selectFile,
-		openFolders: workspace.openFolders,
-		setFolderOpen: workspace.setFolderOpen,
-		presenceByFileId: workspace.presenceByFileId,
-		dragState: workspace.dragState,
-		dropUploadDragOverPath: workspace.dropUploadDragOverPath,
-		startDrag: workspace.startDrag,
-		endDrag: workspace.endDrag,
-		setDragOverPath: workspace.setDragOverPath,
-		moveFile: workspace.moveFile,
-		onPreviewImage,
-		onDeleteFile,
-		onRenameFile,
-		onExternalFileDragOverPath,
-		onExternalFileDragLeave,
-		onExternalFileDropOnPath,
-	};
+			event.preventDefault();
+			event.stopPropagation();
+			void uploadDroppedFiles(droppedFiles, destinationFolder || undefined);
+			return true;
+		},
+		[draggingFileId, uploadDroppedFiles],
+	);
+	const contextValue = useMemo<FileTreeContextValue>(
+		() => ({
+			selectedFileId: workspace.selectedFileId,
+			selectFile: workspace.selectFile,
+			openFolders: workspace.openFolders,
+			setFolderOpen: workspace.setFolderOpen,
+			presenceByFileId: workspace.presenceByFileId,
+			dragState: workspace.dragState,
+			dropUploadDragOverPath: workspace.dropUploadDragOverPath,
+			startDrag: workspace.startDrag,
+			endDrag: workspace.endDrag,
+			setDragOverPath: workspace.setDragOverPath,
+			moveFile: workspace.moveFile,
+			onPreviewImage,
+			onDeleteFile,
+			onRenameFile,
+			onExternalFileDragOverPath,
+			onExternalFileDragLeave,
+			onExternalFileDropOnPath,
+		}),
+		[
+			workspace.selectedFileId,
+			workspace.selectFile,
+			workspace.openFolders,
+			workspace.setFolderOpen,
+			workspace.presenceByFileId,
+			workspace.dragState,
+			workspace.dropUploadDragOverPath,
+			workspace.startDrag,
+			workspace.endDrag,
+			workspace.setDragOverPath,
+			workspace.moveFile,
+			onPreviewImage,
+			onDeleteFile,
+			onRenameFile,
+			onExternalFileDragOverPath,
+			onExternalFileDragLeave,
+			onExternalFileDropOnPath,
+		],
+	);
 	const isRootDragOver =
 		(workspace.dragState.dragOverPath === "" && workspace.dragState.draggingFileId !== null) ||
 		workspace.dropUploadDragOverPath === "";
@@ -495,4 +527,4 @@ export function FileTreeView({
 			</div>
 		</FileTreeContext>
 	);
-}
+});

@@ -51,19 +51,31 @@ export function useProjectRendering({
 	}, [projectId]);
 	const themeSnapshot = useSyncExternalStore(themes.subscribe, themes.getSnapshot);
 	const assetToken = useAssetToken(projectId);
+	const cssFiles = useMemo(() => files.filter(isCssDeckFile), [files]);
+	const hasFontFiles = useMemo(
+		() => files.some((file) => file.type !== "folder" && /\.(woff2?|ttf|otf)$/i.test(file.id)),
+		[files],
+	);
+	const hasAssetFiles = useMemo(
+		() => files.some((file) => file.type !== "folder" && file.type !== "markdown"),
+		[files],
+	);
+
 	const [assets, setAssets] = useState(() => ({
 		projectId,
 		files,
 		version: 0,
 		fontRequests: new Map<string, Promise<string | undefined>>(),
 	}));
-	// Project files have stable URLs. Re-uploaded files need a fresh cache key.
+	// Project files have stable URLs. Re-uploaded files need a fresh cache key,
+	// but keep cached fonts intact when no font files exist or only assetToken refreshes.
 	if (assets.projectId !== projectId || assets.files !== files) {
+		const projectChanged = assets.projectId !== projectId;
 		setAssets({
 			projectId,
 			files,
-			version: assets.version + 1,
-			fontRequests: new Map(),
+			version: projectChanged || hasAssetFiles ? assets.version + 1 : assets.version,
+			fontRequests: projectChanged || hasFontFiles ? new Map() : assets.fontRequests,
 		});
 	}
 
@@ -84,10 +96,20 @@ export function useProjectRendering({
 	}, [stylesheetId]);
 
 	useEffect(() => {
-		const cssFiles = files.filter(isCssDeckFile);
 		const controller = new AbortController();
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		themeLoadEpoch.current += 1;
+
+		if (cssFiles.length === 0) {
+			themes.update((current) => {
+				if (current.length === 0) {
+					return current;
+				}
+				const fromEditor = current.find((theme) => theme.id === activeStylesheetId.current);
+				return fromEditor ? [fromEditor] : [];
+			});
+			return () => controller.abort();
+		}
 
 		async function loadThemes() {
 			const loadedThemes = await Promise.all(
@@ -143,7 +165,7 @@ export function useProjectRendering({
 			controller.abort();
 			clearTimeout(retryTimer);
 		};
-	}, [projectId, files, prepareStylesheet, themes]);
+	}, [projectId, cssFiles, prepareStylesheet, themes]);
 
 	useEffect(() => {
 		// Unsynced text could replace a loaded theme with empty CSS.

@@ -6,6 +6,7 @@ import migration003 from "./003_mcp_auth.ts";
 import migration004 from "./004_project_folders.ts";
 import migration005 from "./005_nested_project_folders.ts";
 import migration006 from "./006_mcp_client_offline_access.ts";
+import migration007 from "./007_performance_indexes.ts";
 
 const migrations = [
 	migration001,
@@ -14,6 +15,7 @@ const migrations = [
 	migration004,
 	migration005,
 	migration006,
+	migration007,
 ];
 
 export function runMigrations(db: Database): void {

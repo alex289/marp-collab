@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { StarButton } from "./library-feature";
 import { PresentationCover } from "./presentation-cover";
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
@@ -10,7 +11,8 @@ import type { ColumnDef, OnChangeFn, SortingState } from "@tanstack/react-table"
 
 type ProjectTableRow = {
 	id: string;
-	star: React.ReactNode;
+	starred: boolean;
+	onStar: (id: string) => void;
 	name: string;
 	createdAt: Date;
 	updatedAt: Date;
@@ -40,7 +42,11 @@ const nameColumn: ColumnDef<DataTableFeatures, ProjectTableRow> = {
 	header: "Name",
 	cell: ({ row }) => (
 		<div className="flex items-center gap-2">
-			{row.original.star}
+			<StarButton
+				name={row.original.name}
+				starred={row.original.starred}
+				onToggle={() => row.original.onStar(row.original.id)}
+			/>
 			<div className="hidden w-16 shrink-0 rounded-sm md:block">
 				<PresentationCover projectId={row.original.id} name={row.original.name} />
 			</div>
@@ -103,54 +109,40 @@ const sharedColumns: ColumnDef<DataTableFeatures, ProjectTableRow>[] = [
 ];
 
 export function ProjectDataTable(props: ProjectDataTableProps) {
-	function star(id: string, name: string) {
-		return (
-			<StarButton
-				name={name}
-				starred={props.stars.includes(id)}
-				onToggle={() => props.onStar(id)}
-			/>
-		);
-	}
-	if (props.type === "owned") {
-		const rows = props.projects.map((project) => ({
-			id: project.id,
-			star: star(project.id, project.name),
-			name: project.name,
-			createdAt: project.createdAt,
+	const starSet = useMemo(() => new Set(props.stars), [props.stars]);
+	const ownedFolders = props.type === "owned" ? props.folders : undefined;
+	const getDragSourceProps = props.type === "owned" ? props.getDragSourceProps : undefined;
+	const rows = useMemo<ProjectTableRow[]>(() => {
+		if (props.type === "owned") {
+			return props.projects.map((project) => ({
+				id: project.id,
+				starred: starSet.has(project.id),
+				onStar: props.onStar,
+				name: project.name,
+				createdAt: project.createdAt,
+				updatedAt: project.updatedAt,
+				folderName: project.folderName,
+				dragProps: getDragSourceProps!(project),
+				owned: { project, folders: ownedFolders! },
+			}));
+		}
+		return props.projects.map((project) => ({
+			id: project.projectId,
+			starred: starSet.has(project.projectId),
+			onStar: props.onStar,
+			name: project.projectName,
+			createdAt: project.projectCreatedAt,
 			updatedAt: project.updatedAt,
-			folderName: project.folderName,
-			dragProps: props.getDragSourceProps(project),
-			owned: { project, folders: props.folders },
+			ownerName: project.ownerName,
 		}));
-
-		return (
-			<DataTable
-				columns={ownedColumns}
-				data={rows}
-				getRowId={(row) => row.id}
-				label="Presentations"
-				onSortingChange={props.onSortingChange}
-				sorting={props.sorting}
-			/>
-		);
-	}
-
-	const rows = props.projects.map((project) => ({
-		id: project.projectId,
-		star: star(project.projectId, project.projectName),
-		name: project.projectName,
-		createdAt: project.projectCreatedAt,
-		updatedAt: project.updatedAt,
-		ownerName: project.ownerName,
-	}));
+	}, [props.type, props.projects, props.onStar, starSet, ownedFolders, getDragSourceProps]);
 
 	return (
 		<DataTable
-			columns={sharedColumns}
+			columns={props.type === "owned" ? ownedColumns : sharedColumns}
 			data={rows}
 			getRowId={(row) => row.id}
-			label="Shared presentations"
+			label={props.type === "owned" ? "Presentations" : "Shared presentations"}
 			onSortingChange={props.onSortingChange}
 			sorting={props.sorting}
 		/>

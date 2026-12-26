@@ -1,4 +1,4 @@
-import { getProjectById, getProjectsByOwnerId } from "../db/models/project.ts";
+import { getProjectIdsByOwnerId, getProjectOwnerId } from "../db/models/project.ts";
 import { MAX_PROJECT_CONTENT_BYTES, MAX_PROJECT_FILE_COUNT } from "./content-limits.ts";
 import { getProjectContentUsage } from "./storage.ts";
 
@@ -47,10 +47,20 @@ export function invalidateProjectStorageUsage(projectId: string): void {
 	projectBytesCache.delete(projectId);
 }
 
+const PROJECT_SCAN_CONCURRENCY = 8;
+
 export async function getUserStorageUsage(userId: string): Promise<number> {
+	const projectIds = getProjectIdsByOwnerId(userId);
+	if (projectIds.length === 0) {
+		return 0;
+	}
 	let total = 0;
-	for (const project of getProjectsByOwnerId(userId)) {
-		total += await projectBytes(project.id);
+	for (let offset = 0; offset < projectIds.length; offset += PROJECT_SCAN_CONCURRENCY) {
+		const batch = projectIds.slice(offset, offset + PROJECT_SCAN_CONCURRENCY);
+		const sizes = await Promise.all(batch.map((id) => projectBytes(id)));
+		for (const size of sizes) {
+			total += size;
+		}
 	}
 	return total;
 }
@@ -76,7 +86,7 @@ export async function assertProjectOwnerStorageAvailable(
 	additionalBytes: number,
 	replacedBytes = 0,
 ): Promise<void> {
-	const ownerId = getProjectById(projectId)?.ownerId;
+	const ownerId = getProjectOwnerId(projectId);
 	if (ownerId) {
 		await assertUserStorageAvailable(ownerId, additionalBytes, replacedBytes);
 	}
@@ -89,7 +99,7 @@ export function withProjectOwnerStorage<Result>(
 	projectId: string,
 	run: () => Promise<Result>,
 ): Promise<Result> {
-	const ownerId = getProjectById(projectId)?.ownerId;
+	const ownerId = getProjectOwnerId(projectId);
 	return ownerId ? withUserStorage(ownerId, run) : run();
 }
 
@@ -164,13 +174,13 @@ async function assertProjectWriteWithinLimits(
  * or its owner is at the limit, using cached usage.
  */
 export async function assertProjectStorageAvailable(projectId: string): Promise<void> {
-	const project = getProjectById(projectId);
-	if (!project) {
+	const ownerId = getProjectOwnerId(projectId);
+	if (!ownerId) {
 		return;
 	}
 	if (
 		(await projectBytes(projectId)) >= MAX_PROJECT_CONTENT_BYTES ||
-		(await getUserStorageUsage(project.ownerId)) >= userStorageLimitBytes()
+		(await getUserStorageUsage(ownerId)) >= userStorageLimitBytes()
 	) {
 		throw new StorageQuotaError("Storage limit reached. Delete files or projects to free space.");
 	}

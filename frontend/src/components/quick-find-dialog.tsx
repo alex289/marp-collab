@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { FileText, Layers } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -41,22 +41,38 @@ function QuickFindList({
 	const [selected, setSelected] = useState(0);
 	const highlighted = useRef<HTMLButtonElement>(null);
 	const normalized = query.trim().toLowerCase();
-	const choices = [
-		...slideTitles(lines, headings).map((title, index) => ({
-			id: `slide-${index}`,
-			icon: Layers,
-			label: title || `Slide ${index + 1}`,
-			detail: title ? `Slide ${index + 1}` : "",
-			run: () => onSlide(index),
-		})),
-		...files.filter(isEditableDeckFile).map((file) => ({
-			id: `file-${file.id}`,
-			icon: FileText,
-			label: file.id,
-			detail: "File",
-			run: () => onFile(file),
-		})),
-	].filter((choice) => `${choice.label} ${choice.detail}`.toLowerCase().includes(normalized));
+	const allChoices = useMemo(
+		() => [
+			...slideTitles(lines, headings).map((title, index) => {
+				const label = title || `Slide ${index + 1}`;
+				const detail = title ? `Slide ${index + 1}` : "";
+				return {
+					id: `slide-${index}`,
+					icon: Layers,
+					label,
+					detail,
+					searchText: `${label} ${detail}`.toLowerCase(),
+					run: () => onSlide(index),
+				};
+			}),
+			...files.filter(isEditableDeckFile).map((file) => ({
+				id: `file-${file.id}`,
+				icon: FileText,
+				label: file.id,
+				detail: "File",
+				searchText: `${file.id} file`.toLowerCase(),
+				run: () => onFile(file),
+			})),
+		],
+		[lines, headings, files, onSlide, onFile],
+	);
+	const choices = useMemo(
+		() =>
+			normalized
+				? allChoices.filter((choice) => choice.searchText.includes(normalized))
+				: allChoices,
+		[allChoices, normalized],
+	);
 	const active = Math.min(selected, choices.length - 1);
 	useEffect(() => {
 		highlighted.current?.scrollIntoView({ block: "nearest" });

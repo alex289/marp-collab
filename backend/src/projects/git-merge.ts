@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { diff3Merge } from "node-diff3";
 import git, { type TreeEntry as GitTreeEntry, type WalkerEntry } from "isomorphic-git";
@@ -43,6 +44,22 @@ function entriesEqual(left: TreeEntry | null, right: TreeEntry | null): boolean 
 	return left?.mode === right?.mode && left?.oid === right?.oid && left?.type === right?.type;
 }
 
+function mergeCacheKey(base: string, ours: string, theirs: string): string {
+	return createHash("sha256")
+		.update(String(base.length))
+		.update("\0")
+		.update(base)
+		.update("\0")
+		.update(String(ours.length))
+		.update("\0")
+		.update(ours)
+		.update("\0")
+		.update(String(theirs.length))
+		.update("\0")
+		.update(theirs)
+		.digest("hex");
+}
+
 async function findConflicts(dir: string, ours: string, theirs: string) {
 	const [ourOid, theirOid] = await Promise.all([
 		git.resolveRef({ fs, dir, ref: ours }),
@@ -52,6 +69,7 @@ async function findConflicts(dir: string, ours: string, theirs: string) {
 	const baseOid = mergeBases[0] ?? (await git.writeTree({ fs, dir, tree: [] }));
 	const conflicts: ProjectGitConflict[] = [];
 	const overlapping: string[] = [];
+	const mergedTexts = new Map<string, string>();
 
 	await git.walk({
 		fs,
@@ -91,7 +109,9 @@ async function findConflicts(dir: string, ours: string, theirs: string) {
 						Buffer.from((await git.readBlob({ fs, dir, oid })).blob).toString(),
 					),
 				);
-				if (mergeTextFiles(baseText!, projectText!, remoteText!).overlapping) {
+				const merged = mergeTextFiles(baseText!, projectText!, remoteText!);
+				mergedTexts.set(mergeCacheKey(baseText!, projectText!, remoteText!), merged.text);
+				if (merged.overlapping) {
 					overlapping.push(path);
 				}
 			} else if (!base && project?.type === "blob" && remote?.type === "blob") {
@@ -113,6 +133,7 @@ async function findConflicts(dir: string, ours: string, theirs: string) {
 	return {
 		conflicts: conflicts.sort((a, b) => a.path.localeCompare(b.path)),
 		overlapping: overlapping.sort(),
+		mergedTexts,
 		ourOid,
 		theirOid,
 	};
@@ -251,7 +272,11 @@ export async function mergeProjectBranches({
 	author: GitAuthor;
 	resolutions?: Record<string, ProjectGitResolution>;
 }): Promise<{ alreadyMerged: boolean; overlapping: string[] }> {
-	const { conflicts, overlapping, ourOid, theirOid } = await findConflicts(dir, ours, theirs);
+	const { conflicts, overlapping, mergedTexts, ourOid, theirOid } = await findConflicts(
+		dir,
+		ours,
+		theirs,
+	);
 	const unresolved = conflicts.filter((conflict) => !resolutions[conflict.path]);
 	if (unresolved.length > 0) {
 		throw new ProjectGitConflictError(unresolved);
@@ -287,8 +312,10 @@ export async function mergeProjectBranches({
 				isEditableExtension(path)
 					? {
 							cleanMerge: true,
-							mergedText: mergeTextFiles(contents[0] ?? "", contents[1] ?? "", contents[2] ?? "")
-								.text,
+							mergedText:
+								mergedTexts.get(
+									mergeCacheKey(contents[0] ?? "", contents[1] ?? "", contents[2] ?? ""),
+								) ?? mergeTextFiles(contents[0] ?? "", contents[1] ?? "", contents[2] ?? "").text,
 						}
 					: { cleanMerge: false, mergedText: contents[1] ?? "" },
 		});

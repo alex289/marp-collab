@@ -86,21 +86,23 @@ db.function("normalize_collaborator_search", { deterministic: true }, normalizeS
 
 const preparedStatements = {
 	searchCollaboratorCandidates: db.prepare(`
-		select u.name, u.email
-		from user u
-		join project p on p.id = @projectId
-		where u.id <> p.ownerId
-			and not exists (
-				select 1 from project_collaborator pc
-				where pc.projectId = p.id and pc.userId = u.id
-			)
-			and (
-				instr(normalize_collaborator_search(u.name), @query) > 0
-				or instr(lower(u.email), @query) > 0
-			)
-		order by instr(normalize_collaborator_search(u.name), @query) = 1 desc,
-			instr(normalize_collaborator_search(u.name), @query) > 0 desc,
-			normalize_collaborator_search(u.name), u.email
+		with candidates as (
+			select u.name, u.email, normalize_collaborator_search(u.name) as normalizedName
+			from user u
+			join project p on p.id = @projectId
+			where u.id <> p.ownerId
+				and not exists (
+					select 1 from project_collaborator pc
+					where pc.projectId = p.id and pc.userId = u.id
+				)
+		)
+		select name, email
+		from candidates
+		where instr(normalizedName, @query) > 0
+			or instr(lower(email), @query) > 0
+		order by instr(normalizedName, @query) = 1 desc,
+			instr(normalizedName, @query) > 0 desc,
+			normalizedName, email
 		limit 8
 	`),
 	getProjectOwnerByProjectId: db.prepare(`

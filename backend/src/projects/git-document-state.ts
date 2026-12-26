@@ -1,7 +1,8 @@
-import { glob, readFile, rm } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import * as Y from "yjs";
 import {
+	computeMinimalSplice,
 	DOCUMENT_CONTENT_KEY,
 	normalizeLineEndings,
 	toDocumentName,
@@ -10,6 +11,30 @@ import { loadDocumentState } from "../collab/document-state.ts";
 import { DOCUMENT_STATE_SUFFIX, documentStatePath } from "./document-state-path.ts";
 import { getDeckFiles, getProjectDirectory, saveDocumentBinary } from "./storage.ts";
 
+async function collectStateFiles(dir: string, prefix = ""): Promise<string[]> {
+	const results: string[] = [];
+	const entries = await readdir(join(dir, prefix), { withFileTypes: true }).catch(() => []);
+	const subdirs: string[] = [];
+	for (const entry of entries) {
+		if (entry.name === ".git") {
+			continue;
+		}
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		if (entry.isDirectory()) {
+			subdirs.push(rel);
+		} else if (entry.isFile() && entry.name.endsWith(DOCUMENT_STATE_SUFFIX)) {
+			results.push(rel);
+		}
+	}
+	if (subdirs.length > 0) {
+		const nested = await Promise.all(subdirs.map((sub) => collectStateFiles(dir, sub)));
+		for (const group of nested) {
+			results.push(...group);
+		}
+	}
+	return results;
+}
+
 /** Keep CRDT identities and record Git replacements as edits, so offline peers cannot reinsert old history. */
 export async function reconcileProjectDocumentState(projectId: string): Promise<void> {
 	const dir = await getProjectDirectory(projectId);
@@ -17,14 +42,25 @@ export async function reconcileProjectDocumentState(projectId: string): Promise<
 	const states = new Set(files.map((file) => documentStatePath(file.id)));
 	for (const file of files) {
 		const name = toDocumentName(projectId, file.id);
-		const document = (await loadDocumentState(name)) ?? new Y.Doc();
+		const existing = await loadDocumentState(name);
+		const document = existing ?? new Y.Doc();
 		try {
 			const content = normalizeLineEndings(await readFile(join(dir, file.id), "utf8"));
 			const text = document.getText(DOCUMENT_CONTENT_KEY);
-			if (text.toJSON() !== content) {
+			const current = text.toJSON();
+			if (existing && current === content) {
+				// Skip re-encoding and rewriting unchanged collaboration state.
+				continue;
+			}
+			const splice = computeMinimalSplice(current, content);
+			if (splice) {
 				document.transact(() => {
-					text.delete(0, text.length);
-					text.insert(0, content);
+					if (splice.deleteCount > 0) {
+						text.delete(splice.index, splice.deleteCount);
+					}
+					if (splice.insert.length > 0) {
+						text.insert(splice.index, splice.insert);
+					}
 				});
 			}
 			await saveDocumentBinary(name, Y.encodeStateAsUpdate(document));
@@ -32,14 +68,8 @@ export async function reconcileProjectDocumentState(projectId: string): Promise<
 			document.destroy();
 		}
 	}
-	for await (const entry of glob(`**/*${DOCUMENT_STATE_SUFFIX}`, {
-		cwd: dir,
-		exclude: [".git/**"],
-		withFileTypes: true,
-	})) {
-		const file = relative(dir, join(entry.parentPath, entry.name));
-		if (entry.isFile() && !states.has(file)) {
-			await rm(join(dir, file));
-		}
-	}
+	const existingStates = await collectStateFiles(dir);
+	await Promise.all(
+		existingStates.filter((file) => !states.has(file)).map((file) => rm(join(dir, file))),
+	);
 }

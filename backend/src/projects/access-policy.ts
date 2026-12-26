@@ -1,5 +1,4 @@
-import { getCollaborator } from "../db/models/project-collaborator.ts";
-import { getProjectById } from "../db/models/project.ts";
+import { getProjectWithCollaboratorRole, type Project } from "../db/models/project.ts";
 
 export type ProjectAccess = {
 	isOwner: boolean;
@@ -12,22 +11,31 @@ type ProjectAuthorization =
 	| { allowed: true; access: ProjectAccess }
 	| { allowed: false; reason: "no-access" | "read-only" | "not-owner" };
 
+export function getProjectWithAccess(
+	projectId: string,
+	userId: string,
+): { project: Project; access: ProjectAccess } | undefined {
+	const result = getProjectWithCollaboratorRole(projectId, userId);
+	if (!result) {
+		return undefined;
+	}
+
+	if (result.project.ownerId === userId) {
+		return { project: result.project, access: { isOwner: true, readOnly: false } };
+	}
+
+	if (result.collaboratorReadOnly === null) {
+		return undefined;
+	}
+
+	return {
+		project: result.project,
+		access: { isOwner: false, readOnly: result.collaboratorReadOnly },
+	};
+}
+
 export function getProjectAccess(projectId: string, userId: string): ProjectAccess | undefined {
-	const project = getProjectById(projectId);
-	if (!project) {
-		return undefined;
-	}
-
-	if (project.ownerId === userId) {
-		return { isOwner: true, readOnly: false };
-	}
-
-	const collaborator = getCollaborator(projectId, userId);
-	if (!collaborator) {
-		return undefined;
-	}
-
-	return { isOwner: false, readOnly: collaborator.readOnly };
+	return getProjectWithAccess(projectId, userId)?.access;
 }
 
 export function getProjectAuthorization(

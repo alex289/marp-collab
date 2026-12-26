@@ -1,4 +1,4 @@
-import type { Extension } from "@codemirror/state";
+import type { Extension, Text } from "@codemirror/state";
 import { EditorView, hoverTooltip, type Tooltip } from "@codemirror/view";
 import { defaultMarpThemeName } from "../../../../shared/marp-dialect.ts";
 import { resolveIncludePath } from "../../../../shared/markdown-include.ts";
@@ -6,9 +6,10 @@ import { parseDirectiveComment } from "../../lib/directive-comment.ts";
 import { isImageFileId } from "../../lib/file-types.ts";
 import { resolveProjectFilePath } from "../../lib/project-file-path.ts";
 import { projectFileUrl } from "../../lib/project-file-url.ts";
-import { countMarpSlides, scanDeck } from "../../lib/slide-count.ts";
+import { countMarpSlides } from "../../lib/slide-count.ts";
 import type { ProjectTheme } from "../../lib/project-themes.ts";
 import { MARP_DIRECTIVES } from "./completions.ts";
+import { scanDocDeck } from "./deck-scan-cache.ts";
 
 export type EditorReference =
 	| {
@@ -139,23 +140,46 @@ function findImageInLine(
 	return null;
 }
 
-export function findEditorReferenceAt(
-	content: string,
+function findFrontmatterEndOffset(content: string): number {
+	const firstEnd = content.indexOf("\n");
+	if (firstEnd === -1) {
+		return 0;
+	}
+	if (content.slice(0, firstEnd).trim() !== "---") {
+		return 0;
+	}
+	let offset = firstEnd + 1;
+	while (offset <= content.length) {
+		const nextEnd = content.indexOf("\n", offset);
+		const lineEnd = nextEnd === -1 ? content.length : nextEnd;
+		const trimmed = content.slice(offset, lineEnd).trim();
+		if (trimmed === "---" || trimmed === "...") {
+			return offset;
+		}
+		if (nextEnd === -1) {
+			break;
+		}
+		offset = nextEnd + 1;
+	}
+	return 0;
+}
+
+function findEditorReferenceInLine(
+	lineText: string,
+	lineStart: number,
 	pos: number,
+	inFrontmatter: boolean,
 	documentId: string,
 	kind: "markdown" | "css",
 	projectFileIds: ReadonlySet<string>,
 	projectThemes: readonly ProjectTheme[],
 ): EditorReference | null {
-	const lineStart = content.lastIndexOf("\n", Math.max(0, pos - 1)) + 1;
-	const rawLineEnd = content.indexOf("\n", pos);
-	const lineEnd = rawLineEnd === -1 ? content.length : rawLineEnd;
-	const lineText = content.slice(lineStart, lineEnd);
-
-	const imageSearchStart = Math.max(lineStart, pos - MAX_REFERENCE_DISTANCE);
+	const relPos = pos - lineStart;
+	const sliceStart = Math.max(0, relPos - MAX_REFERENCE_DISTANCE);
+	const sliceEnd = Math.min(lineText.length, relPos + MAX_REFERENCE_DISTANCE);
 	const imageRef = findImageInLine(
-		content.slice(imageSearchStart, Math.min(lineEnd, pos + MAX_REFERENCE_DISTANCE)),
-		imageSearchStart,
+		lineText.slice(sliceStart, sliceEnd),
+		lineStart + sliceStart,
 		pos,
 		documentId,
 		kind,
@@ -187,11 +211,6 @@ export function findEditorReferenceAt(
 			exists: projectFileIds.has(resolvedPath),
 		};
 	}
-
-	const scan = scanDeck(content);
-	const lineNumber = content.slice(0, lineStart).split("\n").length;
-	const inFrontmatter =
-		scan.contentLineIndex > 0 && lineNumber > 1 && lineNumber < scan.contentLineIndex;
 
 	if (inFrontmatter) {
 		const fmMatch = /^([a-zA-Z][\w-]*)(\s*:\s*)([^]*)$/.exec(lineText);
@@ -267,6 +286,60 @@ export function findEditorReferenceAt(
 	return null;
 }
 
+export function findEditorReferenceAt(
+	content: string,
+	pos: number,
+	documentId: string,
+	kind: "markdown" | "css",
+	projectFileIds: ReadonlySet<string>,
+	projectThemes: readonly ProjectTheme[],
+): EditorReference | null {
+	const lineStart = content.lastIndexOf("\n", Math.max(0, pos - 1)) + 1;
+	const rawLineEnd = content.indexOf("\n", pos);
+	const lineEnd = rawLineEnd === -1 ? content.length : rawLineEnd;
+	const lineText = content.slice(lineStart, lineEnd);
+	const fmClosingStart = kind === "markdown" ? findFrontmatterEndOffset(content) : 0;
+	const inFrontmatter = fmClosingStart > 0 && lineStart > 0 && lineStart < fmClosingStart;
+
+	return findEditorReferenceInLine(
+		lineText,
+		lineStart,
+		pos,
+		inFrontmatter,
+		documentId,
+		kind,
+		projectFileIds,
+		projectThemes,
+	);
+}
+
+function findEditorReferenceAtDoc(
+	doc: Text,
+	pos: number,
+	documentId: string,
+	kind: "markdown" | "css",
+	projectFileIds: ReadonlySet<string>,
+	projectThemes: readonly ProjectTheme[],
+): EditorReference | null {
+	const line = doc.lineAt(pos);
+	let inFrontmatter = false;
+	if (kind === "markdown" && line.number > 1 && doc.line(1).text.trim() === "---") {
+		const scan = scanDocDeck(doc);
+		inFrontmatter = scan.contentLineIndex > 0 && line.number < scan.contentLineIndex;
+	}
+
+	return findEditorReferenceInLine(
+		line.text,
+		line.from,
+		pos,
+		inFrontmatter,
+		documentId,
+		kind,
+		projectFileIds,
+		projectThemes,
+	);
+}
+
 function isNavigableReference(reference: EditorReference | null): boolean {
 	if (!reference) {
 		return false;
@@ -324,8 +397,8 @@ export function editorHoverAndNavigationExtension(
 	const tooltipExtension = hoverTooltip(
 		(view, pos): Tooltip | null => {
 			const config = getConfig();
-			const reference = findEditorReferenceAt(
-				view.state.doc.toString(),
+			const reference = findEditorReferenceAtDoc(
+				view.state.doc,
 				pos,
 				config.documentId,
 				config.fileKind,
@@ -480,8 +553,8 @@ export function editorHoverAndNavigationExtension(
 				return false;
 			}
 			const config = getConfig();
-			const reference = findEditorReferenceAt(
-				view.state.doc.toString(),
+			const reference = findEditorReferenceAtDoc(
+				view.state.doc,
 				pos,
 				config.documentId,
 				config.fileKind,
@@ -510,8 +583,8 @@ export function editorHoverAndNavigationExtension(
 				return false;
 			}
 			const config = getConfig();
-			const reference = findEditorReferenceAt(
-				view.state.doc.toString(),
+			const reference = findEditorReferenceAtDoc(
+				view.state.doc,
 				pos,
 				config.documentId,
 				config.fileKind,

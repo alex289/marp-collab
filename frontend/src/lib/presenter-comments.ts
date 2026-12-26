@@ -37,6 +37,7 @@ const PRESENTER_BADGE_PALETTE = [
 ] as const;
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const baseCollator = new Intl.Collator(undefined, { sensitivity: "base" });
 const pictographicPattern = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
 
 function hashString(value: string): number {
@@ -146,9 +147,7 @@ export function getNextPresenterChange(
 		return null;
 	}
 
-	return currentPresenter.localeCompare(nextPresenter, undefined, { sensitivity: "base" }) === 0
-		? null
-		: nextPresenter;
+	return baseCollator.compare(currentPresenter, nextPresenter) === 0 ? null : nextPresenter;
 }
 
 export function findPresenterImage(
@@ -160,10 +159,8 @@ export function findPresenterImage(
 	}
 
 	return (
-		users.find(
-			(user) =>
-				user.image && user.name.localeCompare(presenter, undefined, { sensitivity: "base" }) === 0,
-		)?.image ?? null
+		users.find((user) => user.image && baseCollator.compare(user.name, presenter) === 0)?.image ??
+		null
 	);
 }
 

@@ -122,6 +122,22 @@ function gitSyncRejection(): Error {
 }
 
 let stopSessionSweep: (() => void) | undefined;
+const documentEditRevisions = new WeakMap<Y.Doc, number>();
+const trackedDocuments = new WeakSet<Y.Doc>();
+
+function trackDocumentRevisions(document: Y.Doc): void {
+	if (trackedDocuments.has(document)) {
+		return;
+	}
+	trackedDocuments.add(document);
+	document.on("update", () => {
+		documentEditRevisions.set(document, (documentEditRevisions.get(document) ?? 0) + 1);
+	});
+}
+
+function getDocumentEditRevision(document: Y.Doc): number {
+	return documentEditRevisions.get(document) ?? 0;
+}
 
 export const collabServer = new Hocuspocus({
 	timeout: 60_000,
@@ -242,8 +258,10 @@ export const collabServer = new Hocuspocus({
 		if (!update) {
 			return;
 		}
+		trackDocumentRevisions(document);
 		let summary = inspectUpdate(document, update);
 		if (summary.insertedCharacters > 0) {
+			const revisionBefore = getDocumentEditRevision(document);
 			try {
 				await assertProjectStorageAvailable(parsed.projectId);
 			} catch (error) {
@@ -252,8 +270,10 @@ export const collabServer = new Hocuspocus({
 				}
 				throw error;
 			}
-			// Other connections' updates may have been applied while waiting.
-			summary = inspectUpdate(document, update);
+			// Re-inspect only if another edit was applied while waiting on storage checks.
+			if (getDocumentEditRevision(document) !== revisionBefore) {
+				summary = inspectUpdate(document, update);
+			}
 		}
 		reserveUpdate(document, message, summary);
 	},

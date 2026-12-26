@@ -25,6 +25,22 @@ export class TooManyOpenDocumentsError extends Error {
 	}
 }
 
+function pruneExpiredPendingOpens(now: number): void {
+	for (const [ownerId, pending] of pendingOpens) {
+		for (const [name, startedAt] of pending) {
+			const current = startedAt.filter((time) => now - time < PENDING_OPEN_MS);
+			if (current.length > 0) {
+				pending.set(name, current);
+			} else {
+				pending.delete(name);
+			}
+		}
+		if (pending.size === 0) {
+			pendingOpens.delete(ownerId);
+		}
+	}
+}
+
 /**
  * Throws past MAX_OPEN_DOCUMENTS_PER_USER; otherwise counts this open until `finishDocumentOpen`.
  * Call it synchronously as the last step of authentication, so concurrent opens can't all pass.
@@ -35,6 +51,9 @@ export function reserveDocumentOpen(
 	documentName: string,
 	now = Date.now(),
 ): void {
+	if (pendingOpens.size > 64) {
+		pruneExpiredPendingOpens(now);
+	}
 	const pending = pendingOpens.get(userId) ?? new Map<string, number[]>();
 	const open = new Set<string>();
 	for (const [name, startedAt] of pending) {

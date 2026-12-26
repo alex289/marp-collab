@@ -5,6 +5,26 @@ import { getProjectFilePresenceById, type ProjectFilePresenceById } from "./proj
 
 const noPresence: ProjectFilePresenceById = new Map();
 
+function presenceMapsEqual(prev: ProjectFilePresenceById, next: ProjectFilePresenceById): boolean {
+	if (prev.size !== next.size) {
+		return false;
+	}
+	for (const [fileId, prevUsers] of prev) {
+		const nextUsers = next.get(fileId);
+		if (!nextUsers || prevUsers.length !== nextUsers.length) {
+			return false;
+		}
+		for (let i = 0; i < prevUsers.length; i += 1) {
+			const a = prevUsers[i]!;
+			const b = nextUsers[i]!;
+			if (a.id !== b.id || a.name !== b.name || a.color !== b.color || a.image !== b.image) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 export function useProjectFilePresence(
 	awareness: Awareness | null,
 	currentUserId: string | null,
@@ -15,5 +35,5 @@ export function useProjectFilePresence(
 		[currentUserId],
 	);
 
-	return useAwarenessSnapshot(awareness, selectPresence, noPresence);
+	return useAwarenessSnapshot(awareness, selectPresence, noPresence, presenceMapsEqual);
 }

@@ -1626,4 +1626,64 @@ describe("projects routes", () => {
 			},
 		);
 	});
+
+	test("handles HEAD, byte Range, If-Range, and 304 for large assets without leaking handles", async () => {
+		const size = 2 * 1024 * 1024;
+		const payload = new Uint8Array(size);
+		for (let i = 0; i < 64; i += 1) {
+			payload[i] = i;
+		}
+		await files.saveProjectFile("upload-proj", "assets/large-video.mp4", payload);
+
+		const headResponse = await app.request("/upload-proj/files/assets/large-video.mp4", {
+			method: "HEAD",
+			headers: { "x-test-user-id": "user-1" },
+		});
+		equal(headResponse.status, 200);
+		equal(headResponse.headers.get("content-length"), String(size));
+		equal(headResponse.headers.get("accept-ranges"), "bytes");
+		equal((await headResponse.arrayBuffer()).byteLength, 0);
+
+		const etag = headResponse.headers.get("etag")!;
+		const lastModified = headResponse.headers.get("last-modified")!;
+		ok(etag);
+
+		const notModified = await app.request("/upload-proj/files/assets/large-video.mp4", {
+			headers: { "x-test-user-id": "user-1", "if-none-match": etag },
+		});
+		equal(notModified.status, 304);
+
+		const partial = await app.request("/upload-proj/files/assets/large-video.mp4", {
+			headers: {
+				"x-test-user-id": "user-1",
+				range: "bytes=10-19",
+				"if-range": lastModified,
+			},
+		});
+		equal(partial.status, 206);
+		equal(partial.headers.get("content-range"), `bytes 10-19/${size}`);
+		equal(partial.headers.get("content-length"), "10");
+		deepEqual(
+			Array.from(new Uint8Array(await partial.arrayBuffer())),
+			[10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+		);
+
+		// Weak ETags must never satisfy If-Range (RFC 9110 §13.1.5): return full 200.
+		const weakIfRange = await app.request("/upload-proj/files/assets/large-video.mp4", {
+			method: "HEAD",
+			headers: {
+				"x-test-user-id": "user-1",
+				range: "bytes=0-9",
+				"if-range": etag,
+			},
+		});
+		equal(weakIfRange.status, 200);
+		equal(weakIfRange.headers.get("content-length"), String(size));
+
+		const unsatisfiable = await app.request("/upload-proj/files/assets/large-video.mp4", {
+			headers: { "x-test-user-id": "user-1", range: `bytes=${size}-${size + 10}` },
+		});
+		equal(unsatisfiable.status, 416);
+		equal(unsatisfiable.headers.get("content-range"), `bytes */${size}`);
+	});
 });

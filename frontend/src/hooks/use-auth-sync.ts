@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useSession } from "@/lib/auth-client";
+import { clearSessionCache, useSession } from "@/lib/auth-client";
 import { forgetSession } from "@/lib/session";
 import { useRouter } from "@tanstack/react-router";
 
@@ -20,8 +20,9 @@ export function useAuthSync() {
 			const { type } = event.data;
 			if (type === "logout") {
 				forgetSession();
-			}
-			if (type === "login" || type === "logout") {
+				await router.invalidate();
+			} else if (type === "login") {
+				clearSessionCache();
 				await router.invalidate();
 			}
 		});
