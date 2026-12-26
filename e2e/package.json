@@ -8,9 +8,9 @@
 		"install:browsers": "playwright install"
 	},
 	"devDependencies": {
-		"@playwright/test": "^1.66.0",
+		"@playwright/test": "^1.66.1",
 		"@types/node": "^26.6.12",
 		"oauth2-mock-server": "^9.5.0",
-		"typescript": "^7.0.2"
+		"typescript": "^7.1.2"
 	}
 }
