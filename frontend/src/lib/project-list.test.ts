@@ -31,6 +31,17 @@ describe("project list filtering and sorting", () => {
 		deepEqual(select("  GAMMA ", "created"), ["Gamma 2", "Gamma 10"]);
 	});
 
+	test("orders recently opened decks first, then unopened decks by creation date", () => {
+		const ordered = filterAndSortProjects(projects, "", "opened", (project) => ({
+			...project,
+			opened: project.name === "alpha" ? 123 : undefined,
+		}));
+		deepEqual(
+			ordered.map((project) => project.name),
+			["alpha", "Gamma 2", "Gamma 10"],
+		);
+	});
+
 	test("sorts newest-created projects first", () => {
 		deepEqual(select("", "created"), ["Gamma 2", "Gamma 10", "alpha"]);
 	});

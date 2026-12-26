@@ -1,11 +1,40 @@
+import { cn } from "@/lib/utils";
 import { API_URL } from "@/lib/config";
-import { Presentation } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+const covers = [
+	[
+		"from-blue-950 to-indigo-900 text-indigo-50",
+		"rounded-full border-indigo-300/30 ring-indigo-200/20",
+	],
+	[
+		"from-orange-200 to-orange-300 text-orange-950",
+		"rotate-30 rounded-[15%] border-orange-700/25 ring-orange-800/20",
+	],
+	[
+		"from-lime-100 to-emerald-100 text-emerald-950",
+		"rounded-t-full -rotate-30 border-emerald-800/20 ring-emerald-600/15",
+	],
+	["from-sky-100 to-indigo-100 text-slate-800", "rounded-full border-sky-700/15 ring-sky-600/10"],
+	[
+		"from-purple-100 to-violet-200 text-violet-950",
+		"rotate-45 border-violet-700/20 ring-violet-600/15",
+	],
+];
 
 // A single tab should request at most one new thumbnail at a time.
 let pending = Promise.resolve();
 
-export function PresentationCover({ projectId }: { projectId: string }) {
+export function PresentationCover({
+	projectId,
+	name,
+	className,
+}: {
+	projectId: string;
+	name: string;
+	className?: string;
+}) {
+	const [paper, motif] = covers[projectId.charCodeAt(0) % covers.length];
 	const ref = useRef<HTMLDivElement>(null);
 	const [src, setSrc] = useState<string>();
 	useEffect(() => {
@@ -72,12 +101,31 @@ export function PresentationCover({ projectId }: { projectId: string }) {
 		<div
 			ref={ref}
 			aria-hidden="true"
-			className="-mt-4 grid aspect-video place-items-center overflow-hidden border-b bg-muted text-muted-foreground"
+			className={cn(
+				"@container grid aspect-video place-items-center overflow-hidden rounded-[inherit] bg-muted",
+				className,
+			)}
 		>
 			{src ? (
 				<img src={src} alt="" draggable={false} className="size-full object-contain" />
 			) : (
-				<Presentation className="size-8" />
+				<div
+					className={cn(
+						"relative flex size-full items-center overflow-hidden bg-linear-to-br px-[8%]",
+						paper,
+					)}
+				>
+					<div
+						className={cn(
+							"absolute -right-[17%] -bottom-[65%] aspect-square w-[75%] border-[6cqw] ring-[5cqw]",
+							motif,
+						)}
+					/>
+					<span
+						data-title={name}
+						className="before:content-[attr(data-title)] relative line-clamp-3 text-[7cqw] leading-tight font-semibold tracking-tight wrap-anywhere"
+					/>
+				</div>
 			)}
 		</div>
 	);

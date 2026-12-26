@@ -167,7 +167,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogTrigger
 				render={
-					<Button>
+					<Button size="lg" className="bg-foreground text-background hover:bg-foreground/85">
 						<PlusIcon /> Create presentation
 					</Button>
 				}

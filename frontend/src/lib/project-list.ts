@@ -1,7 +1,8 @@
-export type ProjectSortOption = "created" | "updated" | "alphabetical";
+export type ProjectSortOption = "opened" | "created" | "updated" | "alphabetical";
 
 type ProjectSortFields = {
 	name: string;
+	opened?: number;
 	createdAt: Date | string;
 	updatedAt: Date | string;
 };
@@ -41,6 +42,9 @@ export function filterAndSortProjects<T>(
 				return byName;
 			}
 
+			if (sortOption === "opened" && leftFields.opened !== rightFields.opened) {
+				return (rightFields.opened ?? 0) - (leftFields.opened ?? 0);
+			}
 			const leftDate = sortOption === "updated" ? leftFields.updatedAt : leftFields.createdAt;
 			const rightDate = sortOption === "updated" ? rightFields.updatedAt : rightFields.createdAt;
 			return timestamp(rightDate) - timestamp(leftDate) || byName;

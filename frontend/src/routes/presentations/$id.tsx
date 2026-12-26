@@ -1,3 +1,4 @@
+import { readLibrary, rememberVisit } from "@/lib/library";
 import { throw404OnError, cn } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4-mini";
@@ -475,6 +476,12 @@ function PresentationWorkspace({ id }: { id: string }) {
 	);
 
 	const isPresentation = search.mode === "present" || search.mode === "viewer";
+	const userId = session?.user.id;
+	const [resume] = useState(() =>
+		!isPresentation && !search.file && userId
+			? readLibrary(userId).visits.find((entry) => entry.id === id)
+			: undefined,
+	);
 	const isViewer = search.mode === "viewer";
 	const autoFullscreen = search.fullscreen === true;
 	// Editing another file, such as the theme, must not move the preview.
@@ -496,7 +503,12 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const slideCount = useMemo(() => countMarpSlides(renderedMarkdown), [renderedMarkdown]);
 
 	// Adjust state during render instead of in effects to avoid an extra commit.
-	const nextSelectedFile = resolveSelectedFile(files, isLoading, search.file, selectedFile);
+	const nextSelectedFile = resolveSelectedFile(
+		files,
+		isLoading,
+		search.file ?? resume?.file,
+		selectedFile,
+	);
 	if (nextSelectedFile !== selectedFile) {
 		setSelectedFile(nextSelectedFile);
 	}
@@ -540,6 +552,37 @@ function PresentationWorkspace({ id }: { id: string }) {
 			syncedYText.unobserve(scheduleSync);
 		};
 	}, [syncedYText, selectedFile]);
+
+	useEffect(() => {
+		if (
+			!userId ||
+			isPresentation ||
+			!syncedYText ||
+			!selectedFile ||
+			followSlideIndex === null ||
+			!included.sourceLinesInSync
+		) {
+			return;
+		}
+		rememberVisit(userId, {
+			id,
+			file: selectedFile.id,
+			line: cursorLine,
+			slide: followSlideIndex + 1,
+			total: slideCount,
+			opened: Date.now(),
+		});
+	}, [
+		userId,
+		id,
+		selectedFile,
+		syncedYText,
+		isPresentation,
+		cursorLine,
+		followSlideIndex,
+		slideCount,
+		included.sourceLinesInSync,
+	]);
 
 	const stylesheetId = selectedFile && isCssDeckFile(selectedFile) ? selectedFile.id : null;
 	const { projectThemes, themeNames, analyzeSlides, slides } = useProjectRendering({
@@ -1684,6 +1727,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 						undoManager={collab.undoManager}
 						readOnly={collab.readOnly}
 						onUploadImages={uploadDroppedImages}
+						initialPosition={resume}
 						onCursorLineChange={setCursorLine}
 					/>
 				</Suspense>
