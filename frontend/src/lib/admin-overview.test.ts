@@ -1,4 +1,4 @@
-import { deepEqual, equal } from "node:assert/strict";
+import { deepEqual } from "node:assert/strict";
 import { test } from "node:test";
 import { filterProjects, filterUsers, summarizeUsers } from "./admin-overview.ts";
 import type { AdminProject, AdminUser } from "./admin.ts";
@@ -54,8 +54,5 @@ test("summarizes users and their storage", () => {
 		admins: 1,
 		storageUsedBytes: 90,
 		storageLimitBytes: 100,
-		nearLimit: 1,
-		largest: users[1],
 	});
-	equal(summarizeUsers([user("empty", "user", 0)]).largest, undefined);
 });

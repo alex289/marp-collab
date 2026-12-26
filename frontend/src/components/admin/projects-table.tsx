@@ -16,7 +16,7 @@ const dataColumns: ProjectColumn[] = [
 		header: "Name",
 		cell: ({ row }) => (
 			<div className="flex items-center gap-3">
-				<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary dark:text-sky-300">
+				<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
 					<PresentationIcon className="size-4" aria-hidden="true" />
 				</div>
 				<div>

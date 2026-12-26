@@ -21,7 +21,7 @@ function createColumns(currentUserId: string): UserColumn[] {
 			cell: ({ row: { original: user } }) => (
 				<div className="flex items-center gap-3">
 					<Avatar aria-hidden="true" className="size-9">
-						<AvatarFallback className="bg-primary/10 text-xs font-medium text-primary dark:text-sky-300">
+						<AvatarFallback className="bg-muted text-xs font-medium text-muted-foreground">
 							{getInitials(user.name).slice(0, 2)}
 						</AvatarFallback>
 					</Avatar>

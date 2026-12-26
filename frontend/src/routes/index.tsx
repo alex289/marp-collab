@@ -10,6 +10,7 @@ import { LoadingScreen } from "@/components/loading-screen";
 import Navbar from "@/components/navbar";
 import { ProjectFolderList } from "@/components/project-folder-list";
 import { ProjectOverviewActions } from "@/components/project-overview-actions";
+import { SearchInput } from "@/components/search-input";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +22,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { SidebarNavButton, SidebarSearch, sidebarItemClass } from "@/components/workspace-sidebar";
+import { SidebarNavButton } from "@/components/workspace-sidebar";
 import { useProjectFolderDrag, type ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import { fetcher } from "@/lib/fetcher";
 import { getFolderPath, PROJECT_LIST_URL } from "@/lib/project-folders";
@@ -244,7 +245,7 @@ function RootComponent() {
 					>
 						<img src="/logo.svg" alt="" className="size-8" /> Marp Collab
 					</Link>
-					<SidebarSearch
+					<SearchInput
 						value={query}
 						onValueChange={(value) => setSearch({ folderId: folder?.id, query: value })}
 						placeholder={folder ? "Search folder" : "Search presentations"}
@@ -287,16 +288,14 @@ function RootComponent() {
 						/>
 					)}
 
-					<div className="mt-auto hidden flex-col gap-3 lg:flex">
+					<div className="mt-auto hidden items-center gap-2 lg:flex">
+						<ConnectAiAssistantDialog />
 						{isAdmin && (
-							<Link to="/admin" className={sidebarItemClass}>
-								<ShieldUserIcon className="size-4 shrink-0" />
+							<Button variant="outline" nativeButton={false} render={<Link to="/admin" />}>
+								<ShieldUserIcon />
 								Admin
-							</Link>
+							</Button>
 						)}
-						<div>
-							<ConnectAiAssistantDialog />
-						</div>
 					</div>
 				</div>
 			</aside>
@@ -305,6 +304,11 @@ function RootComponent() {
 					<div className="flex flex-wrap items-center justify-between gap-3">
 						<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Presentations</h1>
 						<div className="flex items-center gap-2">
+							{!folder && (
+								<span className="lg:hidden">
+									<ConnectAiAssistantDialog />
+								</span>
+							)}
 							{!folder && isAdmin && (
 								<Button
 									variant="outline"
@@ -315,11 +319,6 @@ function RootComponent() {
 									<ShieldUserIcon />
 									<span className="max-sm:sr-only">Admin</span>
 								</Button>
-							)}
-							{!folder && (
-								<span className="lg:hidden">
-									<ConnectAiAssistantDialog />
-								</span>
 							)}
 							<ProjectFolderDialog
 								key={`new-folder-${folderId ?? "overview"}`}

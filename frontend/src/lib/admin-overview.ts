@@ -1,4 +1,3 @@
-import { getStorageLevel } from "./account.ts";
 import type { AdminProject, AdminUser } from "./admin.ts";
 
 export type UserFilter = "all" | "admins" | "users";
@@ -30,24 +29,10 @@ export function filterProjects(
 }
 
 export function summarizeUsers(users: AdminUser[]) {
-	let admins = 0;
-	let storageUsedBytes = 0;
-	let nearLimit = 0;
-	let largest: AdminUser | undefined;
-	for (const user of users) {
-		admins += user.role === "admin" ? 1 : 0;
-		storageUsedBytes += user.storageUsedBytes;
-		nearLimit += getStorageLevel(user.storageUsedBytes, user.storageLimitBytes) === "ok" ? 0 : 1;
-		if (user.storageUsedBytes > (largest?.storageUsedBytes ?? 0)) {
-			largest = user;
-		}
-	}
 	return {
 		total: users.length,
-		admins,
-		storageUsedBytes,
+		admins: users.filter(({ role }) => role === "admin").length,
+		storageUsedBytes: users.reduce((sum, user) => sum + user.storageUsedBytes, 0),
 		storageLimitBytes: users[0]?.storageLimitBytes ?? 0,
-		nearLimit,
-		largest,
 	};
 }

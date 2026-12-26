@@ -13,9 +13,10 @@ import { AdminProjectsTable } from "@/components/admin/projects-table";
 import { AdminUsersTable } from "@/components/admin/users-table";
 import ErrorAlert from "@/components/alerts/error-alert";
 import Navbar from "@/components/navbar";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { SidebarNavButton, SidebarSearch, sidebarItemClass } from "@/components/workspace-sidebar";
+import { SidebarNavButton, sidebarItemClass } from "@/components/workspace-sidebar";
 import { useAdminProjects, useAdminUsers } from "@/lib/admin";
 import {
 	filterProjects,
@@ -108,12 +109,6 @@ function AdminPanel({ currentUserId }: { currentUserId: string }) {
 					>
 						<img src="/logo.svg" alt="" className="size-8" /> Marp Collab
 					</Link>
-					<SidebarSearch
-						value={query}
-						onValueChange={setQuery}
-						placeholder={view === "users" ? "Search users" : "Search presentations"}
-						label={view === "users" ? "Search users" : "Search presentations"}
-					/>
 					<nav aria-label="Admin" className="flex gap-1 lg:flex-col">
 						<SidebarNavButton
 							icon={UsersRoundIcon}
@@ -153,6 +148,8 @@ function AdminPanel({ currentUserId }: { currentUserId: string }) {
 						title="Users"
 						total={users?.length}
 						visible={visibleUsers?.length}
+						query={query}
+						onQueryChange={setQuery}
 						filters={USER_FILTERS}
 						filter={userFilter}
 						onFilterChange={setUserFilter}
@@ -166,6 +163,8 @@ function AdminPanel({ currentUserId }: { currentUserId: string }) {
 						title="Presentations"
 						total={projects?.length}
 						visible={visibleProjects?.length}
+						query={query}
+						onQueryChange={setQuery}
 						filters={PROJECT_FILTERS}
 						filter={projectFilter}
 						onFilterChange={setProjectFilter}
@@ -192,6 +191,8 @@ function AdminSection<Filter extends string>({
 	title,
 	total,
 	visible,
+	query,
+	onQueryChange,
 	filters,
 	filter,
 	onFilterChange,
@@ -202,6 +203,8 @@ function AdminSection<Filter extends string>({
 	title: string;
 	total?: number;
 	visible?: number;
+	query: string;
+	onQueryChange: (query: string) => void;
 	filters: { value: Filter; label: string }[];
 	filter: Filter;
 	onFilterChange: (filter: Filter) => void;
@@ -221,23 +224,32 @@ function AdminSection<Filter extends string>({
 						</span>
 					)}
 				</div>
-				<ToggleGroup
-					value={[filter]}
-					onValueChange={(value) => {
-						const next = filters.find((option) => option.value === value[0]);
-						if (next) {
-							onFilterChange(next.value);
-						}
-					}}
-					className="bg-muted p-0.5 [&_button[aria-pressed=true]]:bg-card [&_button[aria-pressed=true]]:shadow-sm"
-					aria-label={`Filter ${noun}`}
-				>
-					{filters.map(({ value, label }) => (
-						<ToggleGroupItem key={value} value={value} className="px-3">
-							{label}
-						</ToggleGroupItem>
-					))}
-				</ToggleGroup>
+				<div className="flex w-full items-center gap-2 sm:w-auto">
+					<SearchInput
+						value={query}
+						onValueChange={onQueryChange}
+						placeholder={`Search ${noun}…`}
+						label={`Search ${noun}`}
+						className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none"
+					/>
+					<ToggleGroup
+						value={[filter]}
+						onValueChange={(value) => {
+							const next = filters.find((option) => option.value === value[0]);
+							if (next) {
+								onFilterChange(next.value);
+							}
+						}}
+						className="bg-muted p-0.5 [&_button[aria-pressed=true]]:bg-card [&_button[aria-pressed=true]]:shadow-sm"
+						aria-label={`Filter ${noun}`}
+					>
+						{filters.map(({ value, label }) => (
+							<ToggleGroupItem key={value} value={value} className="px-3">
+								{label}
+							</ToggleGroupItem>
+						))}
+					</ToggleGroup>
+				</div>
 			</div>
 			{error && (
 				<div className="flex flex-col items-start gap-2">
