@@ -85,6 +85,10 @@ describe("database initialization and migrations", () => {
 		equal(db.pragma("journal_mode", { simple: true }), "wal");
 	});
 
+	test("enables incremental auto-vacuum for new databases", () => {
+		equal(db.pragma("auto_vacuum", { simple: true }), 2);
+	});
+
 	test("enables foreign key enforcement", () => {
 		equal(db.pragma("foreign_keys", { simple: true }), 1);
 	});
