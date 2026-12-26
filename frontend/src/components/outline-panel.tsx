@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ListTree } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UserAvatar } from "@/components/user-avatar";
 import type { OutlineItem } from "@/lib/outline";
 import {
 	resolvePresenterBadge,
@@ -53,21 +53,15 @@ function OutlineHeadingButton({
 				<Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
 					<TooltipTrigger
 						render={
-							<Avatar
+							<UserAvatar
 								key={presenter.image ?? "fallback"}
+								name={presenter.name}
+								image={presenter.image}
+								size="xs"
 								role="img"
 								aria-label={`Presenter: ${presenter.name}`}
-								className="size-5 shrink-0 ring-1 ring-border/50 after:border-0"
-							>
-								{presenter.image ? <AvatarImage src={presenter.image} alt="" /> : null}
-								<AvatarFallback
-									aria-hidden
-									className="text-[9px] font-semibold text-white"
-									style={{ backgroundColor: presenter.color }}
-								>
-									{presenter.initials}
-								</AvatarFallback>
-							</Avatar>
+								className="ring-1 ring-border/50"
+							/>
 						}
 					/>
 					<TooltipContent side="right">Presenter: {presenter.name}</TooltipContent>

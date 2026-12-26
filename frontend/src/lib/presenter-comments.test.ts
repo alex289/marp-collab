@@ -3,12 +3,11 @@ import test from "node:test";
 import {
 	findPresenterImage,
 	getNextPresenterChange,
-	getPresenterBadgeColor,
-	getPresenterInitials,
 	parseSlidePresenterComments,
 	resolvePresenterBadge,
 	resolveSafePresenterImageUrl,
 } from "./presenter-comments.ts";
+import { getUserAvatarBackground } from "./user-avatar.ts";
 
 test("uses an explicit presenter comment as metadata", () => {
 	assert.deepEqual(
@@ -102,20 +101,7 @@ test("returns no presenter image when the user has none or is unknown", () => {
 	assert.equal(findPresenterImage("Alice", [{ name: "Bob", image: "bob.png" }]), null);
 });
 
-test("derives compact initials for presenter badges", () => {
-	assert.equal(getPresenterInitials("Alice"), "A");
-	assert.equal(getPresenterInitials("Test User"), "TU");
-	assert.equal(getPresenterInitials("Jean Luc Picard"), "JP");
-	assert.equal(getPresenterInitials("  alex  "), "A");
-	assert.equal(getPresenterInitials("ßeta Test"), "ST");
-	assert.equal(getPresenterInitials("😀 Alice"), "😀");
-	assert.equal(getPresenterInitials("🇩🇪 Alice"), "🇩🇪");
-	assert.equal(getPresenterInitials("👨‍👩‍👧 Team"), "👨‍👩‍👧");
-	assert.equal(getPresenterInitials("Alice 😀"), "A");
-	assert.equal(getPresenterInitials("   "), "");
-});
-
-test("resolves presenter badge image and stable high-contrast color", () => {
+test("resolves presenter badge image and stable background", () => {
 	const beforeCollaborators = resolvePresenterBadge("ALICE", []);
 	const afterCollaborators = resolvePresenterBadge(
 		"ALICE",
@@ -130,17 +116,17 @@ test("resolves presenter badge image and stable high-contrast color", () => {
 		name: "ALICE",
 		initials: "A",
 		image: "https://slides.example/avatars/alice.png",
-		color: getPresenterBadgeColor("alice"),
+		background: getUserAvatarBackground("alice"),
 	});
-	assert.equal(beforeCollaborators?.color, afterCollaborators?.color);
+	assert.equal(beforeCollaborators?.background, afterCollaborators?.background);
 
 	const lower = resolvePresenterBadge("bob smith", []);
 	const upper = resolvePresenterBadge("Bob Smith", []);
 	assert.ok(lower && upper);
-	assert.equal(lower.initials, "BS");
+	assert.equal(lower.initials, "B");
 	assert.equal(lower.image, null);
-	assert.equal(lower.color, upper.color);
-	assert.equal(lower.color, getPresenterBadgeColor("bob smith"));
+	assert.equal(lower.background, upper.background);
+	assert.equal(lower.background, getUserAvatarBackground("bob smith"));
 
 	const unsafeImage = resolvePresenterBadge("Alice", [
 		{ name: "Alice", image: "javascript:alert(1)" },
