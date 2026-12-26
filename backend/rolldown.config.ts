@@ -45,7 +45,11 @@ function copyTailwindThemePlugin(): Plugin {
 
 export default defineConfig({
 	// Git tasks run in their own process; see src/projects/git-process.ts.
-	input: { app: "src/app.ts", "git-worker": "src/projects/git-worker.ts" },
+	input: {
+		app: "src/app.ts",
+		"git-worker": "src/projects/git-worker.ts",
+		healthcheck: "src/healthcheck.ts",
+	},
 	platform: "node",
 	transform: {
 		define: {
