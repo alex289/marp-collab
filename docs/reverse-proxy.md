@@ -135,6 +135,9 @@ MarpCollab uses the client IP for auth rate limits. It reads `X-Forwarded-For` a
 address, which all three setups above provide when clients connect to the proxy directly. No `AUTH_*`
 setting is needed in that case.
 
+Keep the app port reachable only through your proxy. If MarpCollab can't resolve a client IP, those
+requests share one rate limit per auth path.
+
 Behind a CDN or another proxy, the header has to carry the original client address through both hops:
 
 1. Let your proxy accept the header from the CDN's IP ranges only.
