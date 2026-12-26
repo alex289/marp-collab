@@ -37,7 +37,9 @@ OAuth challenge or Protected Resource Metadata request all three scopes so they
 receive rotating 30-day refresh tokens (sliding on use) and stay signed in
 across access-token expirations; connections granted `offline_access` remain
 active after signing out of the MarpCollab web app until they expire or their
-authorization is revoked. Project,
+authorization is revoked. To revoke a client, click your name in the
+presentation library to open Account: its access and refresh tokens stop working
+immediately. Project,
 file, folder, and Git mutations require the write scope. Renaming or deleting a
 project requires owning it; file, folder, and Git operations require current
 project write access. Read-only tokens expose listing, text reads, and

@@ -15,6 +15,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { AccountDialog } from "./dialog/account-dialog";
 import { HelpDialog } from "./dialog/help-dialog";
 import { ModeToggle } from "./mode-toggle";
 import { useTheme } from "./theme-provider";
@@ -53,6 +54,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	const { setTheme } = useTheme();
 
 	const [busy, setBusy] = useState(false);
+	const [accountOpen, setAccountOpen] = useState(false);
 
 	const onLogout = async () => {
 		setBusy(true);
@@ -135,9 +137,25 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<span title={user.name} className="flex-1 truncate text-sm font-medium lg:pl-1.5">
-					{user.name}
-				</span>
+				<>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<button
+									type="button"
+									aria-label={`Account: ${user.name}`}
+									aria-haspopup="dialog"
+									onClick={() => setAccountOpen(true)}
+									className="h-8 min-w-0 flex-1 cursor-pointer truncate rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+								>
+									{user.name}
+								</button>
+							}
+						/>
+						<TooltipContent>Account</TooltipContent>
+					</Tooltip>
+					<AccountDialog open={accountOpen} onOpenChange={setAccountOpen} email={user.email} />
+				</>
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">

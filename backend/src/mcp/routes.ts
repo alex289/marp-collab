@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { requireMcpAuth } from "@better-auth/mcp";
-import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { createResourceServerChallenge, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { APIError } from "better-auth/api";
 import { createInsufficientScopeError } from "better-auth/oauth2";
 import { z } from "zod";
 import { auth } from "../auth.ts";
+import { hasMcpGrant } from "../db/models/mcp-client.ts";
 import { getUserById } from "../db/models/user.ts";
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES, mcpResource } from "./config.ts";
 import { createPresentationServer, WRITE_TOOL_NAMES } from "./server.ts";
@@ -18,11 +20,35 @@ const writeToolCallSchema = z.object({
 	}),
 });
 
+function revokedGrantResponse(request: Request): Response {
+	const challenge = createResourceServerChallenge(
+		new APIError("UNAUTHORIZED", {
+			error: "invalid_token",
+			error_description: "Access was revoked",
+		}),
+		mcpResource,
+		{ challengeScopes: MCP_SCOPES, request },
+	);
+	return Response.json(
+		{ error: "Access was revoked" },
+		{ status: 401, headers: new Headers(challenge?.headers) },
+	);
+}
+
 const handleMcp = requireMcpAuth(
 	auth,
 	async (request, claims) => {
 		if (typeof claims.sub !== "string" || !getUserById(claims.sub)) {
 			return Response.json({ error: "User not found" }, { status: 401 });
+		}
+		// Access tokens are self-contained JWTs that stay valid until they expire, so revoking a client
+		// only takes effect immediately because of this check.
+		if (
+			typeof claims.azp !== "string" ||
+			typeof claims.iat !== "number" ||
+			!hasMcpGrant(claims.sub, claims.azp, claims.iat)
+		) {
+			return revokedGrantResponse(request);
 		}
 		const scopes = new Set(typeof claims.scope === "string" ? claims.scope.split(" ") : []);
 		// Challenge before entering the SDK, which turns tool exceptions into JSON-RPC errors.
