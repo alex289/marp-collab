@@ -14,6 +14,7 @@ import {
 	type SortingState,
 	type TableOptions,
 } from "@tanstack/react-table";
+import { cn } from "@/lib/utils";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import {
 	Table,
@@ -39,6 +40,7 @@ export type DataTableFeatures = typeof dataTableFeatures;
 
 type DataTableProps<TData extends RowData> = {
 	columns: ColumnDef<DataTableFeatures, TData>[];
+	comfortable?: boolean;
 	data: TData[];
 	emptyMessage?: string;
 	getRowId?: TableOptions<DataTableFeatures, TData>["getRowId"];
@@ -49,6 +51,7 @@ type DataTableProps<TData extends RowData> = {
 
 export function DataTable<TData extends RowData>({
 	columns,
+	comfortable = false,
 	data,
 	emptyMessage = "No results",
 	getRowId,
@@ -72,7 +75,7 @@ export function DataTable<TData extends RowData>({
 	});
 
 	return (
-		<div className="overflow-hidden rounded-md border">
+		<div className={cn("overflow-hidden border", comfortable ? "rounded-xl" : "rounded-md")}>
 			<Table aria-label={label}>
 				<TableHeader>
 					{table.getHeaderGroups().map((headerGroup) => (
@@ -84,7 +87,7 @@ export function DataTable<TData extends RowData>({
 								return (
 									<TableHead
 										key={header.id}
-										className={canSort ? "p-0" : undefined}
+										className={canSort ? "p-0" : cn(comfortable && "px-4")}
 										aria-sort={
 											canSort
 												? sortDirection === "asc"
@@ -98,11 +101,11 @@ export function DataTable<TData extends RowData>({
 										{header.isPlaceholder ? null : canSort ? (
 											<button
 												type="button"
-												className={
-													sortDirection
-														? "flex h-10 w-full items-center gap-1.5 px-2 text-left text-foreground outline-none transition-colors duration-150 ease-ui hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-														: "flex h-10 w-full items-center gap-1.5 px-2 text-left outline-none transition-colors duration-150 ease-ui hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-												}
+												className={cn(
+													"flex h-10 w-full items-center gap-1.5 px-2 text-left outline-none transition-colors duration-150 ease-ui hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+													sortDirection ? "text-foreground" : "hover:text-foreground",
+													comfortable && "px-4",
+												)}
 												onClick={header.column.getToggleSortingHandler()}
 											>
 												{flexRender(header.column.columnDef.header, header.getContext())}
@@ -131,7 +134,7 @@ export function DataTable<TData extends RowData>({
 						table.getRowModel().rows.map((row) => (
 							<TableRow key={row.id}>
 								{row.getVisibleCells().map((cell) => (
-									<TableCell key={cell.id}>
+									<TableCell key={cell.id} className={cn(comfortable && "px-4 py-3")}>
 										{flexRender(cell.column.columnDef.cell, cell.getContext())}
 									</TableCell>
 								))}

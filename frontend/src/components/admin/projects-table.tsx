@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { PresentationIcon, UsersRoundIcon } from "lucide-react";
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
+import { formatBytes } from "@/lib/account";
 import type { AdminProject, AdminUser } from "@/lib/admin";
-import { formatBytes } from "@/lib/format-bytes";
 import { formatProjectDate } from "@/lib/project-list";
 import { TransferOwnershipDialog } from "./transfer-ownership-dialog";
 
@@ -12,14 +14,26 @@ const dataColumns: ProjectColumn[] = [
 	{
 		accessorKey: "name",
 		header: "Name",
-		cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+		cell: ({ row }) => (
+			<div className="flex items-center gap-3">
+				<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary dark:text-sky-300">
+					<PresentationIcon className="size-4" aria-hidden="true" />
+				</div>
+				<div>
+					<p className="text-sm font-medium">{row.original.name}</p>
+					<p className="text-muted-foreground">
+						Created {formatProjectDate(row.original.createdAt)}
+					</p>
+				</div>
+			</div>
+		),
 	},
 	{
 		accessorKey: "ownerName",
 		header: "Owner",
 		cell: ({ row }) => (
 			<div>
-				{row.original.ownerName}
+				<p className="font-medium">{row.original.ownerName}</p>
 				<p className="text-muted-foreground">{row.original.ownerEmail}</p>
 			</div>
 		),
@@ -34,7 +48,15 @@ const dataColumns: ProjectColumn[] = [
 	{
 		accessorKey: "collaboratorCount",
 		header: "Collaborators",
-		cell: ({ row }) => <span className="tabular-nums">{row.original.collaboratorCount}</span>,
+		cell: ({ row }) =>
+			row.original.collaboratorCount > 0 ? (
+				<Badge variant="secondary" className="tabular-nums">
+					<UsersRoundIcon />
+					{row.original.collaboratorCount}
+				</Badge>
+			) : (
+				<span className="text-muted-foreground">None</span>
+			),
 	},
 	{
 		id: "updatedAt",
@@ -73,8 +95,8 @@ export function AdminProjectsTable({
 	return (
 		<DataTable
 			columns={columns}
+			comfortable
 			data={projects}
-			emptyMessage="No presentations"
 			getRowId={(project) => project.id}
 			label="Presentations"
 		/>

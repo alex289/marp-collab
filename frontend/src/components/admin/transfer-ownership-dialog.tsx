@@ -80,7 +80,7 @@ export function TransferOwnershipDialog({
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogTrigger
 				render={
-					<Button type="button" size="sm" variant="ghost">
+					<Button type="button" variant="ghost">
 						<ArrowRightLeftIcon />
 						Transfer ownership
 						<span className="sr-only">of {project.name}</span>

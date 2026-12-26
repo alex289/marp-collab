@@ -1,8 +1,6 @@
-import { cn, isMacPlatform } from "@/lib/utils";
 import { LibraryFeature, StarButton } from "@/components/library-feature";
 import { readLibrary, saveLibrary, type Library } from "@/lib/library";
 
-import { useHotkey } from "@tanstack/react-hotkeys";
 import { PresentationCover } from "@/components/presentation-cover";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { ConnectAiAssistantDialog } from "@/components/dialog/connect-ai-assistant";
@@ -13,7 +11,7 @@ import Navbar from "@/components/navbar";
 import { ProjectFolderList } from "@/components/project-folder-list";
 import { ProjectOverviewActions } from "@/components/project-overview-actions";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
 	Select,
 	SelectContent,
@@ -23,6 +21,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SidebarNavButton, SidebarSearch, sidebarItemClass } from "@/components/workspace-sidebar";
 import { useProjectFolderDrag, type ProjectDragSourceProps } from "@/hooks/use-project-folder-drag";
 import { fetcher } from "@/lib/fetcher";
 import { getFolderPath, PROJECT_LIST_URL } from "@/lib/project-folders";
@@ -35,15 +34,15 @@ import type { OwnedProject, ProjectFolder, ProjectListResponse } from "@/lib/typ
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
 import {
-	SearchIcon,
 	ChevronRightIcon,
+	ShieldUserIcon,
 	Presentation,
 	Star,
 	UsersRound,
 	LayoutGridIcon,
 	TablePropertiesIcon,
 } from "lucide-react";
-import { lazy, Suspense, useState, useRef } from "react";
+import { lazy, Suspense, useState } from "react";
 import useSWR from "swr";
 
 const ProjectDataTable = lazy(async () => {
@@ -84,15 +83,11 @@ function RootComponent() {
 	const [search, setSearch] = useState<{ folderId?: string; query: string }>({ query: "" });
 	const { session } = Route.useRouteContext();
 	const userId = session?.user.id ?? "";
+	const isAdmin = session?.user.role === "admin";
 	const [library, setLibrary] = useState(() => readLibrary(userId));
 	const { sort: sortOption, view, stars, visits } = library;
 	const [tableSorting, setTableSorting] = useState<SortingState>(tableSortingByOption[sortOption]);
 	const [filter, setFilter] = useState<"all" | "starred" | "shared">("all");
-	const searchRef = useRef<HTMLInputElement>(null);
-	useHotkey("Mod+K", () => {
-		searchRef.current?.focus();
-		searchRef.current?.select();
-	});
 	function updateLibrary(changes: Partial<Library>) {
 		setLibrary((current) => ({ ...current, ...changes }));
 		saveLibrary(userId, changes);
@@ -249,28 +244,12 @@ function RootComponent() {
 					>
 						<img src="/logo.svg" alt="" className="size-8" /> Marp Collab
 					</Link>
-					<div className="relative w-full">
-						<SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-						<Input
-							ref={searchRef}
-							type="search"
-							value={query}
-							onChange={(event) => setSearch({ folderId: folder?.id, query: event.target.value })}
-							placeholder={folder ? "Search folder" : "Search presentations"}
-							aria-label="Search presentations"
-							className={cn("h-9 bg-card pl-9 shadow-xs", !hasQuery && "lg:pr-18")}
-						/>
-						{!hasQuery && (
-							<kbd
-								aria-hidden="true"
-								className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 items-center gap-1 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-muted-foreground lg:inline-flex"
-							>
-								<span>{isMacPlatform() ? "⌘" : "Ctrl"}</span>
-								<span className="text-muted-foreground/60">+</span>
-								<span>K</span>
-							</kbd>
-						)}
-					</div>
+					<SidebarSearch
+						value={query}
+						onValueChange={(value) => setSearch({ folderId: folder?.id, query: value })}
+						placeholder={folder ? "Search folder" : "Search presentations"}
+						label="Search presentations"
+					/>
 
 					<nav aria-label="Library" className="flex gap-1 lg:flex-col">
 						{(
@@ -280,9 +259,9 @@ function RootComponent() {
 								["shared", "Shared with me", UsersRound],
 							] as const
 						).map(([key, label, Icon]) => (
-							<button
-								type="button"
+							<SidebarNavButton
 								key={key}
+								icon={Icon}
 								aria-pressed={!folder && scope === key}
 								onClick={() => {
 									setFilter(key);
@@ -291,11 +270,9 @@ function RootComponent() {
 										void navigate({ search: { folder: undefined } });
 									}
 								}}
-								className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-medium text-muted-foreground hover:bg-accent aria-pressed:bg-primary/10 aria-pressed:text-primary lg:justify-start lg:gap-2 lg:px-3 lg:text-sm dark:aria-pressed:text-sky-300"
 							>
-								<Icon className="hidden size-4 shrink-0 sm:block" />
 								{label}
-							</button>
+							</SidebarNavButton>
 						))}
 					</nav>
 					{(folder || visibleFolders.length > 0) && (
@@ -310,8 +287,16 @@ function RootComponent() {
 						/>
 					)}
 
-					<div className="mt-auto hidden lg:block">
-						<ConnectAiAssistantDialog />
+					<div className="mt-auto hidden flex-col gap-3 lg:flex">
+						{isAdmin && (
+							<Link to="/admin" className={sidebarItemClass}>
+								<ShieldUserIcon className="size-4 shrink-0" />
+								Admin
+							</Link>
+						)}
+						<div>
+							<ConnectAiAssistantDialog />
+						</div>
 					</div>
 				</div>
 			</aside>
@@ -320,6 +305,17 @@ function RootComponent() {
 					<div className="flex flex-wrap items-center justify-between gap-3">
 						<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Presentations</h1>
 						<div className="flex items-center gap-2">
+							{!folder && isAdmin && (
+								<Button
+									variant="outline"
+									className="max-sm:size-7 max-sm:p-0 lg:hidden"
+									nativeButton={false}
+									render={<Link to="/admin" />}
+								>
+									<ShieldUserIcon />
+									<span className="max-sm:sr-only">Admin</span>
+								</Button>
+							)}
 							{!folder && (
 								<span className="lg:hidden">
 									<ConnectAiAssistantDialog />

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Meter } from "@base-ui/react/meter";
 import { LaptopIcon, PlugIcon, SmartphoneIcon } from "lucide-react";
 import { toast } from "sonner";
 import useSWR from "swr";
+import { StorageMeter } from "@/components/storage-meter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import {
 	describeUserAgent,
-	formatBytes,
 	formatTimeAgo,
 	getClientHost,
 	type AccountSession,
@@ -23,13 +22,10 @@ import {
 } from "@/lib/account";
 import { API_URL } from "@/lib/config";
 import { fetcher } from "@/lib/fetcher";
-import { cn } from "@/lib/utils";
 
 const STORAGE_URL = `${API_URL}/account/storage`;
 const SESSIONS_URL = `${API_URL}/account/sessions`;
 const MCP_CLIENTS_URL = `${API_URL}/account/mcp-clients`;
-
-const STORAGE_WARNING_RATIO = 0.9;
 
 const SCOPE_LABELS: Record<string, string> = {
 	"presentations:read": "Read presentations",
@@ -87,33 +83,15 @@ async function deleteAccountResource(
 
 function StorageSection() {
 	const { data, error, mutate } = useSWR<AccountStorage>(STORAGE_URL, fetcher);
-	const nearlyFull = data && data.usedBytes >= data.limitBytes * STORAGE_WARNING_RATIO;
 
 	return (
 		<Section title="Storage" description="Used by the presentations you own.">
 			{data ? (
-				<Meter.Root
-					value={Math.min(data.usedBytes, data.limitBytes)}
-					max={data.limitBytes}
-					getAriaValueText={() =>
-						`${formatBytes(data.usedBytes)} of ${formatBytes(data.limitBytes)} used`
-					}
-					aria-label="Storage used"
-					className="flex flex-col gap-1.5"
-				>
-					<Meter.Track className="h-1.5 overflow-hidden rounded-full bg-muted">
-						<Meter.Indicator
-							className={cn(
-								"rounded-full transition-[width] duration-300 ease-ui",
-								nearlyFull ? "bg-destructive" : "bg-primary",
-							)}
-						/>
-					</Meter.Track>
-					<p className="text-muted-foreground tabular-nums">
-						<span className="font-medium text-foreground">{formatBytes(data.usedBytes)}</span> of{" "}
-						{formatBytes(data.limitBytes)} used
-					</p>
-				</Meter.Root>
+				<StorageMeter
+					usedBytes={data.usedBytes}
+					limitBytes={data.limitBytes}
+					label="Storage used"
+				/>
 			) : (
 				<SectionPlaceholder failed={Boolean(error)} onRetry={() => void mutate()} />
 			)}

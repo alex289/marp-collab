@@ -1,50 +1,95 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ShieldMinusIcon, ShieldPlusIcon, Trash2Icon } from "lucide-react";
+import { ShieldMinusIcon, ShieldPlusIcon, ShieldUserIcon, Trash2Icon } from "lucide-react";
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { StorageMeter } from "@/components/storage-meter";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAdminMutation, type AdminUser } from "@/lib/admin";
-import { formatBytes } from "@/lib/format-bytes";
+import { formatProjectDate } from "@/lib/project-list";
+import { getInitials } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 
 type UserColumn = ColumnDef<DataTableFeatures, AdminUser>;
 
-const dataColumns: UserColumn[] = [
-	{
-		accessorKey: "name",
-		header: "Name",
-		cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-	},
-	{ accessorKey: "email", header: "Email" },
-	{
-		accessorKey: "role",
-		header: "Role",
-		cell: ({ row }) =>
-			row.original.role === "admin" ? (
-				<Badge>Admin</Badge>
-			) : (
-				<Badge variant="secondary">User</Badge>
+function createColumns(currentUserId: string): UserColumn[] {
+	return [
+		{
+			accessorKey: "name",
+			header: "Name",
+			cell: ({ row: { original: user } }) => (
+				<div className="flex items-center gap-3">
+					<Avatar aria-hidden="true" className="size-9">
+						<AvatarFallback className="bg-primary/10 text-xs font-medium text-primary dark:text-sky-300">
+							{getInitials(user.name).slice(0, 2)}
+						</AvatarFallback>
+					</Avatar>
+					<div>
+						<div className="flex items-center gap-2 text-sm font-medium">
+							{user.name}
+							{user.id === currentUserId && <Badge variant="outline">You</Badge>}
+						</div>
+						<p className="text-muted-foreground">{user.email}</p>
+					</div>
+				</div>
 			),
-	},
-	{
-		accessorKey: "projectCount",
-		header: "Presentations",
-		cell: ({ row }) => <span className="tabular-nums">{row.original.projectCount}</span>,
-	},
-	{
-		accessorKey: "storageUsedBytes",
-		header: "Storage",
-		cell: ({ row }) => (
-			<span className="tabular-nums">
-				{formatBytes(row.original.storageUsedBytes)}{" "}
-				<span className="text-muted-foreground">
-					/ {formatBytes(row.original.storageLimitBytes)}
+		},
+		{
+			accessorKey: "role",
+			header: "Role",
+			cell: ({ row }) =>
+				row.original.role === "admin" ? (
+					<Badge className="bg-primary/10 text-primary dark:text-sky-300">
+						<ShieldUserIcon />
+						Admin
+					</Badge>
+				) : (
+					<Badge variant="secondary">User</Badge>
+				),
+		},
+		{
+			accessorKey: "projectCount",
+			header: "Presentations",
+			cell: ({ row }) => <span className="tabular-nums">{row.original.projectCount}</span>,
+		},
+		{
+			accessorKey: "storageUsedBytes",
+			header: "Storage",
+			cell: ({ row: { original: user } }) => (
+				<StorageMeter
+					usedBytes={user.storageUsedBytes}
+					limitBytes={user.storageLimitBytes}
+					label={`Storage used by ${user.name}`}
+					className="w-44 xl:w-56"
+				/>
+			),
+		},
+		{
+			id: "createdAt",
+			accessorFn: (user) => new Date(user.createdAt),
+			header: "Joined",
+			cell: ({ row }) => (
+				<span className="text-muted-foreground tabular-nums">
+					{formatProjectDate(row.original.createdAt)}
 				</span>
-			</span>
-		),
-	},
-];
+			),
+		},
+		{
+			id: "actions",
+			header: () => <span className="sr-only">Actions</span>,
+			cell: ({ row }) => {
+				const isCurrentUser = row.original.id === currentUserId;
+				return (
+					<div className="flex items-center justify-end gap-1">
+						<ChangeRoleDialog user={row.original} disabled={isCurrentUser} />
+						<DeleteUserDialog user={row.original} disabled={isCurrentUser} />
+					</div>
+				);
+			},
+		},
+	];
+}
 
 export function AdminUsersTable({
 	users,
@@ -53,31 +98,12 @@ export function AdminUsersTable({
 	users: AdminUser[];
 	currentUserId: string;
 }) {
-	const columns = useMemo<UserColumn[]>(
-		() => [
-			...dataColumns,
-			{
-				id: "actions",
-				header: () => <span className="sr-only">Actions</span>,
-				cell: ({ row }) => {
-					const isCurrentUser = row.original.id === currentUserId;
-					return (
-						<div className="flex items-center justify-end gap-1">
-							{isCurrentUser && <span className="mr-1 text-muted-foreground">You</span>}
-							<ChangeRoleDialog user={row.original} disabled={isCurrentUser} />
-							<DeleteUserDialog user={row.original} disabled={isCurrentUser} />
-						</div>
-					);
-				},
-			},
-		],
-		[currentUserId],
-	);
+	const columns = useMemo(() => createColumns(currentUserId), [currentUserId]);
 	return (
 		<DataTable
 			columns={columns}
+			comfortable
 			data={users}
-			emptyMessage="No users"
 			getRowId={(user) => user.id}
 			label="Users"
 		/>
@@ -91,7 +117,7 @@ function ChangeRoleDialog({ user, disabled }: { user: AdminUser; disabled: boole
 	return (
 		<ConfirmDialog
 			trigger={
-				<Button type="button" size="sm" variant="ghost" disabled={disabled}>
+				<Button type="button" variant="ghost" disabled={disabled}>
 					{promote ? <ShieldPlusIcon /> : <ShieldMinusIcon />}
 					{action}
 					<span className="sr-only">{user.name}</span>
@@ -131,8 +157,9 @@ function DeleteUserDialog({ user, disabled }: { user: AdminUser; disabled: boole
 			trigger={
 				<Button
 					type="button"
-					size="icon-sm"
+					size="icon"
 					variant="ghost"
+					className="hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
 					disabled={disabled}
 					aria-label={`Delete ${user.name}`}
 					title="Delete user"

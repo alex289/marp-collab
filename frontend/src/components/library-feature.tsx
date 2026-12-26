@@ -10,21 +10,7 @@ export function LibraryFeature({ id, name, visit }: { id: string; name: string; 
 			aria-label="Featured presentation"
 			className="relative isolate flex items-center justify-between gap-4 overflow-hidden rounded-xl border border-primary/10 bg-linear-to-r from-sky-50/60 to-sky-100 px-5 py-4 sm:pr-7 sm:pl-6 dark:from-sky-950/30 dark:to-sky-900/50"
 		>
-			<svg
-				className="absolute inset-y-0 right-0 -z-10 h-full w-2/3 text-primary/15 dark:text-sky-300/15"
-				viewBox="0 0 600 220"
-				fill="none"
-				stroke="currentColor"
-				preserveAspectRatio="none"
-				aria-hidden="true"
-			>
-				{Array.from({ length: 26 }, (_, i) => (
-					<path
-						key={i}
-						d={`M${i * 14 - 60} 240C${i * 7 + 125} 140 ${i * 12 + 200} 300 ${i * 11 + 254} 130S${i * 10 + 370} ${i * 3 - 85} 700 ${i * 9 - 50}`}
-					/>
-				))}
-			</svg>
+			<ContourLines />
 			<div className="min-w-0">
 				<div className="flex items-center gap-1.5 text-xs font-medium text-primary dark:text-sky-300">
 					{visit ? (
@@ -71,6 +57,27 @@ export function LibraryFeature({ id, name, visit }: { id: string; name: string; 
 				<PresentationCover key={id} projectId={id} name={name} />
 			</div>
 		</section>
+	);
+}
+
+/** Background decoration for a `relative isolate overflow-hidden` container. */
+export function ContourLines() {
+	return (
+		<svg
+			className="absolute inset-y-0 right-0 -z-10 h-full w-2/3 text-primary/15 dark:text-sky-300/15"
+			viewBox="0 0 600 220"
+			fill="none"
+			stroke="currentColor"
+			preserveAspectRatio="none"
+			aria-hidden="true"
+		>
+			{Array.from({ length: 26 }, (_, i) => (
+				<path
+					key={i}
+					d={`M${i * 14 - 60} 240C${i * 7 + 125} 140 ${i * 12 + 200} 300 ${i * 11 + 254} 130S${i * 10 + 370} ${i * 3 - 85} 700 ${i * 9 - 50}`}
+				/>
+			))}
+		</svg>
 	);
 }
 
