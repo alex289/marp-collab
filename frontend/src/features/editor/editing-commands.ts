@@ -158,9 +158,9 @@ export function insertSlideBreak(view: EditorView): boolean {
 	}
 
 	const { doc, selection } = view.state;
-	const head = selection.main.to;
-	const line = doc.lineAt(head);
-	const beforeOnLine = doc.sliceString(line.from, head);
+	const { from, to } = selection.main;
+	const line = doc.lineAt(from);
+	const beforeOnLine = doc.sliceString(line.from, from);
 	const prevLine = line.number > 1 ? doc.line(line.number - 1).text : "";
 
 	let prefix = "\n\n";
@@ -169,9 +169,9 @@ export function insertSlideBreak(view: EditorView): boolean {
 	}
 
 	const insert = `${prefix}---\n\n# `;
-	const cursor = head + insert.length;
+	const cursor = from + insert.length;
 	view.dispatch({
-		changes: { from: selection.main.from, to: head, insert },
+		changes: { from, to, insert },
 		selection: EditorSelection.cursor(cursor),
 		scrollIntoView: true,
 	});

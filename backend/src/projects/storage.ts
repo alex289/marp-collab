@@ -2,6 +2,7 @@ import {
 	glob,
 	lstat,
 	mkdir,
+	open,
 	readdir,
 	readFile,
 	rename,
@@ -258,12 +259,12 @@ export async function getDocumentContent(documentName: string): Promise<string |
 	try {
 		return await readFile(filePath, "utf8");
 	} catch (error) {
-		// A directory (or a path below a regular file) is not a document.
+		// A directory, a path below a regular file or an overlong name is not a document.
 		if (
 			isMissingFileError(error) ||
 			(error instanceof Error &&
 				"code" in error &&
-				(error.code === "EISDIR" || error.code === "ENOTDIR"))
+				["EISDIR", "ENOTDIR", "ENAMETOOLONG"].includes(String(error.code)))
 		) {
 			return undefined;
 		}
@@ -330,18 +331,44 @@ export async function createDocumentContent(documentName: string, content: strin
 	if (!filePath) {
 		throw new Error("Invalid document name");
 	}
+	if (!(await documentFileExists(documentName))) {
+		// State left behind by an earlier file of this name would override the new content.
+		await deleteDocumentBinary(documentName);
+	}
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(filePath, content, { encoding: "utf8", flag: "wx" });
+	const file = await open(filePath, "wx");
+	try {
+		await file.writeFile(content);
+	} catch (error) {
+		// Don't leave a truncated deck behind, for example on a full disk.
+		await rm(filePath, { force: true });
+		throw error;
+	} finally {
+		await file.close();
+	}
 }
 
-export async function saveDocumentBinary(documentName: string, data: Uint8Array): Promise<void> {
+export async function saveDocumentBinary(
+	documentName: string,
+	data: Uint8Array,
+	{ createFolder = true } = {},
+): Promise<void> {
 	const filePath = resolveDocumentPath(documentName);
 	if (!filePath) {
 		return;
 	}
 
-	await mkdir(dirname(filePath), { recursive: true });
+	if (createFolder) {
+		await mkdir(dirname(filePath), { recursive: true });
+	}
 	await writeFileAtomically(documentStatePath(filePath), data);
+}
+
+export async function deleteDocumentBinary(documentName: string): Promise<void> {
+	const filePath = resolveDocumentPath(documentName);
+	if (filePath) {
+		await rm(documentStatePath(filePath), { force: true });
+	}
 }
 
 export function isValidProjectFileLocation(projectId: string, fileId: string): boolean {
@@ -400,6 +427,9 @@ export async function openProjectFile(
 	try {
 		fileStat = await stat(filePath);
 	} catch {
+		return undefined;
+	}
+	if (!fileStat.isFile()) {
 		return undefined;
 	}
 
@@ -544,12 +574,15 @@ export async function relocateProjectEntry(
 		}
 		throw error;
 	}
-	if (hasState) {
+	if (kind === "file") {
 		try {
 			await rename(sourceState, destState);
 		} catch (error) {
-			await rename(destPath, sourcePath);
-			throw error;
+			// A document that is loading can save or remove its state at any time.
+			if (!isMissingFileError(error)) {
+				await rename(destPath, sourcePath);
+				throw error;
+			}
 		}
 	}
 	return destinationId;
@@ -623,7 +656,8 @@ export async function deleteProjectFolder(
 			if (!(await lstat(dirPath)).isDirectory()) {
 				return false;
 			}
-			await rm(dirPath, { recursive: true });
+			// A document that is loading may add its state while the folder is being emptied.
+			await rm(dirPath, { recursive: true, maxRetries: 3 });
 		} else {
 			await rmdir(dirPath);
 		}

@@ -125,23 +125,6 @@ export function countMarpSlides(markdown: string): number {
 	return scanDeck(markdown).dividers.length + 1;
 }
 
-/** Maps a one-based source line to a zero-based slide index. */
-export function getSlideIndexForLine(markdown: string, line: number): number {
-	const targetIndex = Math.max(0, line - 1);
-	const { dividers } = scanDeck(markdown);
-	let slideIndex = 0;
-
-	for (const divider of dividers) {
-		if (divider.lineIndex >= targetIndex) {
-			break;
-		}
-
-		slideIndex += 1;
-	}
-
-	return slideIndex;
-}
-
 /** Maps a zero-based slide index to a one-based source line, clamped to the deck. */
 export function getLineForSlideIndex(markdown: string, slideIndex: number): number {
 	const { contentLineIndex, dividers, lineCount } = scanDeck(markdown);

@@ -568,6 +568,23 @@ test("preserves emoji characters across collaborative edits", async () => {
 	equal((await call("read_presentation", args)).structuredContent.content, content);
 });
 
+test("accepts the revision of a CRLF deck and edits it as LF", async () => {
+	const args = { projectId: "training", fileId: "windows.md" };
+	await storage.saveDocumentContent("project/training/windows.md", "# A\r\n\r\nB\r\n");
+	const read = (await call("read_presentation", args)).structuredContent;
+	equal(read.content, "# A\n\nB\n");
+	const edited = await call("edit_presentation", {
+		...args,
+		content: "# A\r\n\r\nC\r\n",
+		expectedRevision: read.revision,
+	});
+	ok(!edited.isError);
+	const reread = (await call("read_presentation", args)).structuredContent;
+	equal(reread.content, "# A\n\nC\n");
+	equal(reread.revision, edited.structuredContent.revision);
+	equal(await storage.getDocumentContent("project/training/windows.md"), "# A\n\nC\n");
+});
+
 test("reads and edits Unicode and upper-case Markdown names that list_files returns", async () => {
 	for (const fileId of ["Einführung.md", "intro (v2).md", "Slides.MD"]) {
 		await storage.saveDocumentContent(`project/training/${fileId}`, "# Before");

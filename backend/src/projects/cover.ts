@@ -6,7 +6,13 @@ import { getCurrentDocumentContent } from "../collab/document-content.ts";
 import { renderMarkdownForSlides } from "../collab/marp-render.ts";
 import { GotenbergBusyError, withCoverRenderSlot } from "../helpers/gotenberg.ts";
 import { logger } from "../helpers/logger.ts";
-import { getDeckFiles, getProjectFileStats, readCoverCache, writeCoverCache } from "./storage.ts";
+import {
+	getDeckFiles,
+	getProjectFileStats,
+	isMarkdownFileId,
+	readCoverCache,
+	writeCoverCache,
+} from "./storage.ts";
 
 const MAX_COVERS = 64;
 const MAX_IMAGE_BYTES = 512 * 1024;
@@ -122,7 +128,7 @@ async function loadCover(projectId: string): Promise<Cover | undefined> {
 	const files = await getDeckFiles(projectId);
 	const deck =
 		files.find((file) => file.id === DEFAULT_DECK_FILE && file.type === "markdown") ??
-		files.find((file) => file.type === "markdown");
+		files.find((file) => file.type === "markdown" && isMarkdownFileId(file.id));
 	if (!deck) {
 		return;
 	}

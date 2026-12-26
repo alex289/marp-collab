@@ -1,7 +1,8 @@
 import type { Diagnostic } from "@codemirror/lint";
 import { Text } from "@codemirror/state";
 import { BUILTIN_TRANSITIONS, parseTransitionDirective } from "../../lib/marp-transition.ts";
-import { resolveProjectFilePath } from "../../lib/project-file-path.ts";
+import { resolveIncludePath } from "../../../../shared/markdown-include.ts";
+import { parseDirectiveComment } from "../../lib/directive-comment.ts";
 import { closesFence, getFence, scanDeck, type Fence } from "../../lib/slide-count.ts";
 import type { ProjectTheme } from "../../lib/project-themes.ts";
 
@@ -95,10 +96,11 @@ const KNOWN_COMMENT_DIRECTIVES = [
 	"style",
 ];
 
-const MARP_COLLAB_COMMENT_KEYS = new Set(["presenter", "demo", "section", "@include"]);
+const MARP_COLLAB_COMMENT_KEYS = new Set(["presenter", "demo", "section"]);
 const KEYFRAME_TRANSITION_REGEX =
 	/@keyframes\s+marp-(?:(?:outgoing|incoming)-)?transition-(?:backward-)?([\w-]+)/g;
 
+/** Assumes lengths that differ by at most the allowed distance, so long text cannot stall it. */
 function levenshtein(a: string, b: string): number {
 	const left = a.toLowerCase();
 	const right = b.toLowerCase();
@@ -131,6 +133,9 @@ function findClosestMatch(
 	let best: string | null = null;
 	let bestDistance = maxDistance + 1;
 	for (const candidate of candidates) {
+		if (Math.abs(input.length - candidate.length) > maxDistance) {
+			continue;
+		}
 		const distance = levenshtein(input, candidate);
 		if (distance < bestDistance) {
 			bestDistance = distance;
@@ -251,7 +256,7 @@ export function findMarpDiagnostics(
 			if (/^\s*#/.test(line.text) || /^\s+/.test(line.text)) {
 				continue;
 			}
-			const match = /^([a-zA-Z][\w-]*)(\s*:\s*)(.*)$/.exec(line.text);
+			const match = /^([a-zA-Z][\w-]*)(\s*:\s*)([^]*)$/.exec(line.text);
 			if (!match) {
 				continue;
 			}
@@ -323,50 +328,45 @@ export function findMarpDiagnostics(
 			continue;
 		}
 
-		const includeMatch = /^(\s*<!--\s*@include:\s*)(.*?)(\s*-->\s*)$/.exec(line.text);
-		if (includeMatch) {
-			const rawPath = includeMatch[2].trim();
-			const pathStart = line.from + includeMatch[1].length;
-			const pathEnd = pathStart + includeMatch[2].trimEnd().length;
-			const resolvedPath = rawPath ? resolveProjectFilePath(config.documentId, rawPath) : "";
+		const comment = parseDirectiveComment(line.text);
+		if (!comment) {
+			continue;
+		}
+		const { underscore, key, value } = comment;
+		const valueStart = line.from + comment.valueFrom;
+		const valueEnd = valueStart + value.length;
+
+		if (key === "@include") {
+			const resolvedPath = resolveIncludePath(config.documentId, value);
 			if (!resolvedPath || !config.projectFileIds.has(resolvedPath)) {
 				diagnostics.push({
-					from: pathStart,
-					to: Math.max(pathStart + 1, pathEnd),
+					from: valueStart,
+					to: Math.max(valueStart + 1, valueEnd),
 					severity: "warning",
 					source: "Marp Collab",
-					message: `Included file not found in project: ${resolvedPath || rawPath}`,
+					message: `Included file not found in project: ${resolvedPath || value}`,
 				});
-			} else if (!resolvedPath.toLowerCase().endsWith(".md")) {
+			} else if (!/\.(?:md|markdown)$/i.test(resolvedPath)) {
 				diagnostics.push({
-					from: pathStart,
-					to: Math.max(pathStart + 1, pathEnd),
+					from: valueStart,
+					to: Math.max(valueStart + 1, valueEnd),
 					severity: "warning",
 					source: "Marp Collab",
-					message: `Includes must target a Markdown (.md) file: ${resolvedPath}`,
+					message: `Includes must target a Markdown file: ${resolvedPath}`,
 				});
 			}
 			continue;
 		}
 
-		const directiveComment = /^(\s*<!--\s*)(_?)([a-zA-Z][\w-]*)(\s*:\s*)(.*?)(\s*-->\s*)$/.exec(
-			line.text,
-		);
-		if (!directiveComment) {
-			continue;
-		}
-		const [, prefix, underscore, key, separator, rawValue] = directiveComment;
 		const lowerKey = key.toLowerCase();
 		if (MARP_COLLAB_COMMENT_KEYS.has(lowerKey)) {
 			continue;
 		}
 
-		const keyStart = line.from + prefix.length + underscore.length;
+		const keyStart = line.from + comment.keyFrom;
 		if (knownCommentSet.has(key)) {
-			const valueStart = keyStart + key.length + separator.length;
-			const trimmedValue = rawValue.trimEnd();
-			if (trimmedValue.length > 0) {
-				validateDirectiveValue(key, trimmedValue, valueStart, valueStart + trimmedValue.length);
+			if (value) {
+				validateDirectiveValue(key, value, valueStart, valueEnd);
 			}
 			continue;
 		}
@@ -406,17 +406,14 @@ export function toCodeMirrorDiagnostics(items: MarpDiagnosticItem[]): Diagnostic
 			? [
 					{
 						name: item.fix.name,
-						apply(view) {
+						// CodeMirror maps these offsets through edits made since linting; the fix's own go stale.
+						apply(view, from, to) {
 							if (view.state.readOnly || !item.fix) {
 								return;
 							}
-							view.dispatch({
-								changes: {
-									from: item.fix.from,
-									to: item.fix.to,
-									insert: item.fix.insert,
-								},
-							});
+							const { insert } = item.fix;
+							const isInsertion = item.fix.from === item.fix.to;
+							view.dispatch({ changes: { from: isInsertion ? to : from, to, insert } });
 						},
 					},
 				]

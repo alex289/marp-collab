@@ -244,3 +244,10 @@ test("maps expanded @include slides back to source outline headings via sourceLi
 		],
 	);
 });
+
+test("removes only closing heading hashes that follow whitespace", () => {
+	assert.deepEqual(
+		parseMarkdownOutline("# A ##  \n\n# C#\n\n# #\n\n# B ## x").map((item) => item.text),
+		["A", "C#", "#", "B ## x"],
+	);
+});

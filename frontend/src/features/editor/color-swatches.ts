@@ -123,9 +123,10 @@ function findMarkdownColors(doc: Text): ColorMatch[] {
 			continue;
 		}
 
-		const styleOpen = /<style\b[^>]*>/i.exec(line.text);
-		if (styleOpen) {
-			const afterOpen = styleOpen.index + styleOpen[0].length;
+		const styleStart = line.text.search(/<style\b/i);
+		const styleTagEnd = styleStart === -1 ? -1 : line.text.indexOf(">", styleStart);
+		if (styleTagEnd !== -1) {
+			const afterOpen = styleTagEnd + 1;
 			const closeIdx = line.text.slice(afterOpen).search(/<\/style\s*>/i);
 			if (closeIdx !== -1) {
 				collectColorsInSpan(
@@ -184,6 +185,8 @@ export function findColorMatches(doc: Text, kind: "markdown" | "css"): ColorMatc
 	return kind === "css" ? findCssColors(doc.toString()) : findMarkdownColors(doc);
 }
 
+const renderedSwatches = new WeakMap<HTMLElement, ColorSwatchWidget>();
+
 class ColorSwatchWidget extends WidgetType {
 	readonly from: number;
 	readonly to: number;
@@ -210,38 +213,52 @@ class ColorSwatchWidget extends WidgetType {
 	toDOM(view: EditorView): HTMLElement {
 		const wrapper = document.createElement("span");
 		wrapper.className = "cm-color-swatch";
-		wrapper.style.backgroundColor = this.color;
-		wrapper.title = this.readOnly ? this.color : `Pick color (${this.color})`;
 
 		if (!this.readOnly) {
 			const input = document.createElement("input");
 			input.type = "color";
 			input.className = "cm-color-swatch-input";
-			input.value = toPickerHex(this.color);
-			input.setAttribute("aria-label", `Change color ${this.color}`);
-			let currentFrom = this.from;
-			let currentTo = this.to;
-			let expected = this.color;
-
 			input.addEventListener("input", () => {
-				if (view.state.readOnly) {
-					return;
-				}
-				const nextColor = input.value;
-				if (view.state.doc.sliceString(currentFrom, currentTo) !== expected) {
+				const swatch = renderedSwatches.get(wrapper);
+				if (
+					view.state.readOnly ||
+					!swatch ||
+					view.state.doc.sliceString(swatch.from, swatch.to) !== swatch.color
+				) {
 					return;
 				}
 				view.dispatch({
-					changes: { from: currentFrom, to: currentTo, insert: nextColor },
+					changes: { from: swatch.from, to: swatch.to, insert: input.value },
 				});
-				currentTo = currentFrom + nextColor.length;
-				expected = nextColor;
-				wrapper.style.backgroundColor = nextColor;
 			});
 			wrapper.appendChild(input);
 		}
 
+		this.render(wrapper);
 		return wrapper;
+	}
+
+	/** The browser closes an open color picker when its input leaves the page. */
+	updateDOM(wrapper: HTMLElement): boolean {
+		if (this.readOnly === Boolean(wrapper.querySelector("input"))) {
+			return false;
+		}
+		this.render(wrapper);
+		return true;
+	}
+
+	private render(wrapper: HTMLElement): void {
+		renderedSwatches.set(wrapper, this);
+		wrapper.style.backgroundColor = this.color;
+		wrapper.title = this.readOnly ? this.color : `Pick color (${this.color})`;
+		const input = wrapper.querySelector("input");
+		if (input) {
+			input.setAttribute("aria-label", `Change color ${this.color}`);
+			const pickerColor = toPickerHex(this.color);
+			if (input.value !== pickerColor) {
+				input.value = pickerColor;
+			}
+		}
 	}
 
 	ignoreEvent(): boolean {

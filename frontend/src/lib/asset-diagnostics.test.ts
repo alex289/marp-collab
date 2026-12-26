@@ -3,6 +3,21 @@ import { describe, test } from "node:test";
 import { findMissingAssetReferences } from "./asset-diagnostics.ts";
 
 describe("findMissingAssetReferences", () => {
+	test("matches each HTML image with its own source", () => {
+		const html = '<img alt="a"><img data-src="lazy.png" src="a>b.png"><img alt=x src=c.png>';
+
+		assert.deepEqual(
+			findMissingAssetReferences(html, "deck.md", "markdown", new Set()).map((missing) => [
+				missing.resolvedPath,
+				html.slice(missing.from, missing.to),
+			]),
+			[
+				["a>b.png", "a>b.png"],
+				["c.png", "c.png"],
+			],
+		);
+	});
+
 	test("finds missing inline, reference-style, and HTML Markdown images", () => {
 		const markdown = [
 			"![existing](../assets/logo.png)",

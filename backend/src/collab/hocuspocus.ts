@@ -82,6 +82,8 @@ export class CollabAccessDenials {
 
 export type CollabConnectionContext = Partial<CollabContext> & {
 	accessDenials?: CollabAccessDenials;
+	/** Set only by server-side writes that hold `beginProjectWrite`, which a Git sync waits for. */
+	admittedWrite?: true;
 };
 
 function isAuthenticated(
@@ -283,9 +285,15 @@ export const collabServer = new Hocuspocus({
 	async afterUnloadDocument({ documentName }) {
 		forgetAwarenessClients(documentName);
 	},
-	async onLoadDocument({ documentName }: { documentName: string }) {
+	async onLoadDocument({
+		documentName,
+		context,
+	}: {
+		documentName: string;
+		context: CollabConnectionContext;
+	}) {
 		// A connection authenticated just before a sync started must not load pre-sync content.
-		if (isSyncingProjectDocument(documentName)) {
+		if (!context.admittedWrite && isSyncingProjectDocument(documentName)) {
 			throw gitSyncRejection();
 		}
 		try {

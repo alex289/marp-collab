@@ -109,10 +109,10 @@ export function parseSlidePresenterComments(comments: readonly string[]): SlideP
 			continue;
 		}
 
-		const match = /^presenter\s*:\s*(.+)$/i.exec(comment);
-		const presenterName = match?.[1]?.trim();
+		const presenterKey = /^presenter\s*:/i.exec(comment)?.[0];
+		const presenterName = presenterKey && comment.slice(presenterKey.length).trim();
 
-		if (presenterName) {
+		if (presenterName && !/[\n\r]/.test(presenterName)) {
 			presenter ??= presenterName;
 			continue;
 		}

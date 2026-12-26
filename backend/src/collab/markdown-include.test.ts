@@ -24,6 +24,12 @@ test("expands relative nested includes, strips frontmatter and maps source lines
 	deepEqual(mapping, [1, 2, 2, 2, 3]);
 });
 
+test("follows CRLF fences and does not treat inline code as a fence", () => {
+	equal(hasMarkdownIncludes(["```", "code", "```", include("a.md")].join("\r\n")), true);
+	equal(hasMarkdownIncludes(["```", include("a.md"), "```"].join("\r\n")), false);
+	equal(hasMarkdownIncludes(`\`\`\`inline\`\`\`\n${include("a.md")}`), true);
+});
+
 test("rejects invalid paths and extensions without reading files", async () => {
 	for (const path of [
 		"../../outside.md",

@@ -7,6 +7,7 @@ import {
 	prepareMarpTheme,
 	rewriteMarpImages,
 } from "../../../shared/marp-dialect.ts";
+import { replaceCssUrls, splitUrlSuffix } from "../../../shared/css-urls.ts";
 import { TAILWIND_DIRECTIVE, type SlideTailwind } from "../../../shared/slide-tailwind.ts";
 import type { TailwindCatalog } from "../features/editor/completions.ts";
 import type { SlideSource } from "./slide-blocks.ts";
@@ -121,6 +122,14 @@ async function importTailwindCatalog() {
 
 export const loadTailwindCatalog = () => (tailwindCatalog ??= importTailwindCatalog());
 
+function projectAssetUrl(projectId: string, fileId: string, src: string, query: string): string {
+	if (/^(?:https?:\/\/|data:|\/\/|#)/i.test(src)) {
+		return src;
+	}
+	const { path, fragment } = splitUrlSuffix(src);
+	return `${projectFilesUrl(projectId)}/${resolveProjectFilePath(fileId, path)}${query}${fragment}`;
+}
+
 export function rewriteCssUrls(
 	css: string,
 	projectId: string,
@@ -129,14 +138,7 @@ export function rewriteCssUrls(
 	assetVersion = 0,
 ): string {
 	const query = assetQuery(assetVersion, assetToken);
-	// `(` is excluded from the target so runs of `url(url(…` scan in linear time.
-	return css.replace(
-		/url\(\s*(['"]?)(?!https?:\/\/|data:|\/\/|#)([^'"\s()]+)\1\s*\)/gi,
-		(_match, quote: string, src: string) => {
-			const resolved = resolveProjectFilePath(fileId, src);
-			return `url(${quote}${projectFilesUrl(projectId)}/${resolved}${query}${quote})`;
-		},
-	);
+	return replaceCssUrls(css, (src) => projectAssetUrl(projectId, fileId, src, query));
 }
 
 export function createMarpRenderer(projectId: string) {
@@ -199,13 +201,7 @@ export function createMarpRenderer(projectId: string) {
 			compileTailwind = getSlideTailwindCompiler(),
 		) {
 			const query = assetQuery(assetVersion, assetToken);
-			rewriteImageSrc = (src) => {
-				if (/^(https?:\/\/|data:|\/\/)/.test(src)) {
-					return src;
-				}
-				const resolved = resolveProjectFilePath(fileId ?? "", src);
-				return `${projectFilesUrl(projectId)}/${resolved}${query}`;
-			};
+			rewriteImageSrc = (src) => projectAssetUrl(projectId, fileId ?? "", src, query);
 			marp.tailwindEnabled = false;
 			try {
 				const rendered = marp.renderWithSourceMap(markdown);
