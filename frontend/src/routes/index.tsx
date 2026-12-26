@@ -1,4 +1,4 @@
-import { isMacPlatform } from "@/lib/utils";
+import { cn, isMacPlatform } from "@/lib/utils";
 import { LibraryFeature, StarButton } from "@/components/library-feature";
 import { readLibrary, saveLibrary, type Library } from "@/lib/library";
 
@@ -76,6 +76,7 @@ const sortSelectItems = [
 
 function RootComponent() {
 	const { folder: requestedFolderId } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const [search, setSearch] = useState<{ folderId?: string; query: string }>({ query: "" });
 	const { session } = Route.useRouteContext();
 	const userId = session?.user.id ?? "";
@@ -110,6 +111,7 @@ function RootComponent() {
 	const scope = folder ? "all" : filter;
 	const folderPath = folder ? getFolderPath(folder.id, foldersById) : [];
 	const ancestors = [{ id: null, name: "All presentations" }, ...folderPath.slice(0, -1)];
+	const parentFolder = folder ? ancestors[ancestors.length - 1] : undefined;
 	const query = search.folderId === folder?.id ? search.query : "";
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	const hasQuery = normalizedQuery.length > 0;
@@ -227,7 +229,7 @@ function RootComponent() {
 	}
 
 	return (
-		<div className="min-h-svh bg-card lg:grid lg:grid-cols-[244px_minmax(0,1fr)]">
+		<div className="min-h-svh bg-card lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
 			<aside className="flex flex-col border-b bg-background lg:sticky lg:top-0 lg:h-svh lg:border-r lg:border-b-0">
 				<div className="lg:order-last">
 					<Navbar />
@@ -252,49 +254,61 @@ function RootComponent() {
 							onChange={(event) => setSearch({ folderId: folder?.id, query: event.target.value })}
 							placeholder={folder ? "Search folder" : "Search presentations"}
 							aria-label="Search presentations"
-							className="h-9 bg-card pl-9 pr-11 shadow-xs"
+							className={cn("h-9 bg-card pl-9 shadow-xs", !hasQuery && "lg:pr-18")}
 						/>
-						<kbd className="pointer-events-none absolute top-2 right-2 hidden rounded border bg-background px-1 text-[10px] text-muted-foreground lg:block">
-							{isMacPlatform() ? "⌘" : "Ctrl "}K
-						</kbd>
+						{!hasQuery && (
+							<kbd
+								aria-hidden="true"
+								className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 items-center gap-1 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-muted-foreground lg:inline-flex"
+							>
+								<span>{isMacPlatform() ? "⌘" : "Ctrl"}</span>
+								<span className="text-muted-foreground/60">+</span>
+								<span>K</span>
+							</kbd>
+						)}
 					</div>
 
-					{!folder && (
-						<nav aria-label="Library" className="flex gap-1 lg:flex-col">
-							{(
-								[
-									["all", "All presentations", Presentation],
-									["starred", "Starred", Star],
-									["shared", "Shared with me", UsersRound],
-								] as const
-							).map(([key, label, Icon]) => (
-								<button
-									type="button"
-									key={key}
-									aria-pressed={scope === key}
-									onClick={() => {
-										setFilter(key);
-										setSearch({ query: "" });
-									}}
-									className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-medium text-muted-foreground hover:bg-accent aria-pressed:bg-primary/10 aria-pressed:text-primary lg:justify-start lg:gap-2 lg:px-3 lg:text-sm dark:aria-pressed:text-sky-300"
-								>
-									<Icon className="hidden size-4 sm:block" />
-									{label}
-								</button>
-							))}
-						</nav>
-					)}
-					{visibleFolders.length > 0 && (
+					<nav aria-label="Library" className="flex gap-1 lg:flex-col">
+						{(
+							[
+								["all", "All presentations", Presentation],
+								["starred", "Starred", Star],
+								["shared", "Shared with me", UsersRound],
+							] as const
+						).map(([key, label, Icon]) => (
+							<button
+								type="button"
+								key={key}
+								aria-pressed={!folder && scope === key}
+								onClick={() => {
+									setFilter(key);
+									setSearch({ query: "" });
+									if (folder) {
+										void navigate({ search: { folder: undefined } });
+									}
+								}}
+								className="flex flex-1 items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-medium text-muted-foreground hover:bg-accent aria-pressed:bg-primary/10 aria-pressed:text-primary lg:justify-start lg:gap-2 lg:px-3 lg:text-sm dark:aria-pressed:text-sky-300"
+							>
+								<Icon className="hidden size-4 shrink-0 sm:block" />
+								{label}
+							</button>
+						))}
+					</nav>
+					{(folder || visibleFolders.length > 0) && (
 						<ProjectFolderList
 							folders={visibleFolders}
 							allFolders={foldersById}
+							currentFolder={folder}
+							parentFolder={parentFolder}
 							showLocation={hasQuery}
 							presentationCounts={presentationCounts}
 							getDropTargetProps={getDropTargetProps}
 						/>
 					)}
 
-					<div className="mt-auto hidden lg:block">{!folder && <ConnectAiAssistantDialog />}</div>
+					<div className="mt-auto hidden lg:block">
+						<ConnectAiAssistantDialog />
+					</div>
 				</div>
 			</aside>
 			<div className="flex min-w-0 flex-col">
@@ -531,7 +545,7 @@ function ProjectCard({
 				{...dragProps}
 				className="absolute inset-0 z-10 rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none [&[draggable=true]:active]:cursor-grabbing"
 			/>
-			<PresentationCover projectId={project.id} name={project.name} />
+			<PresentationCover projectId={project.id} name={project.name} className="rounded-b-none" />
 			{owned && (
 				<div className="absolute top-2 right-2 z-20 rounded-lg border bg-card p-1 shadow-sm transition-opacity pointer-fine:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
 					<ProjectOverviewActions {...owned} />

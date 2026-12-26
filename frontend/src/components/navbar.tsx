@@ -78,7 +78,10 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 				to="/"
 				search={{ folder: breadcrumb?.folderId }}
 				aria-label={breadcrumb ? "Back to presentations" : "Marp Collab"}
-				className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+				className={cn(
+					"flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
+					!breadcrumb && "lg:hidden",
+				)}
 			>
 				{breadcrumb && <ChevronLeft className="size-4" />}
 				<img src="/logo.svg" alt="" className="size-5" />
@@ -122,12 +125,19 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					) : null}
 				</nav>
 			) : (
-				<span className="flex-1 truncate text-sm font-medium">{user.name}</span>
+				<span title={user.name} className="flex-1 truncate text-sm font-medium lg:pl-1.5">
+					{user.name}
+				</span>
 			)}
 
 			<div className="flex items-center gap-1 justify-self-end">
 				{actions}
-				<div className="hidden items-center gap-1 sm:flex sm:border-l sm:pl-2">
+				<div
+					className={cn(
+						"hidden items-center gap-1 sm:flex sm:border-l sm:pl-2",
+						!breadcrumb && "lg:gap-0.5 lg:border-l-0 lg:pl-0",
+					)}
+				>
 					<HelpDialog />
 					<ModeToggle />
 

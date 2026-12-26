@@ -320,10 +320,14 @@ test.describe("Dashboard", () => {
 		});
 
 		const parentBreadcrumb = navigation.getByRole("link", { name: parent, exact: true });
+		await expect(page.getByRole("link", { name: `Up to ${parent}`, exact: true })).toBeVisible();
 		await projectLink.dragTo(parentBreadcrumb);
 		await expect(projectLink).toHaveCount(0);
-		await parentBreadcrumb.click();
+		await page.getByRole("link", { name: `Up to ${parent}`, exact: true }).click();
 		await expect(projectLink).toBeVisible();
+		await expect(
+			page.getByRole("link", { name: "Up to All presentations", exact: true }),
+		).toBeVisible();
 		await page.getByRole("button", { name: `Move ${project}`, exact: true }).click();
 		await page.getByRole("combobox", { name: "Destination folder" }).click();
 		await expect(page.getByRole("option")).toHaveText([
@@ -331,6 +335,10 @@ test.describe("Dashboard", () => {
 			parent,
 			`${parent} / ${child}`,
 		]);
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Escape");
+		await page.getByRole("button", { name: "All presentations", exact: true }).click();
+		await expect(page.getByRole("link", { name: parent, exact: true })).toBeVisible();
 	});
 
 	test("organizes presentations with folders", async ({ page }) => {

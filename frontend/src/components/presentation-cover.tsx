@@ -25,7 +25,15 @@ const covers = [
 // A single tab should request at most one new thumbnail at a time.
 let pending = Promise.resolve();
 
-export function PresentationCover({ projectId, name }: { projectId: string; name: string }) {
+export function PresentationCover({
+	projectId,
+	name,
+	className,
+}: {
+	projectId: string;
+	name: string;
+	className?: string;
+}) {
 	const [paper, motif] = covers[projectId.charCodeAt(0) % covers.length];
 	const ref = useRef<HTMLDivElement>(null);
 	const [src, setSrc] = useState<string>();
@@ -93,7 +101,10 @@ export function PresentationCover({ projectId, name }: { projectId: string; name
 		<div
 			ref={ref}
 			aria-hidden="true"
-			className="@container grid aspect-video place-items-center overflow-hidden rounded-[inherit] bg-muted"
+			className={cn(
+				"@container grid aspect-video place-items-center overflow-hidden rounded-[inherit] bg-muted",
+				className,
+			)}
 		>
 			{src ? (
 				<img src={src} alt="" draggable={false} className="size-full object-contain" />
