@@ -2,4 +2,4 @@
 "marp-collab": minor
 ---
 
-Switch between Write, Split and Preview without losing your place in the editor. Jump to a slide or file with Ctrl/⌘ K and see the current slide highlighted in the preview.
+Add Quick find (Ctrl/⌘ K) to jump to slides or files from the editor, show numbered slide dividers at `---` markers, and highlight the current slide in the live preview.

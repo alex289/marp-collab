@@ -711,9 +711,7 @@ test.describe("Editor page — file management", () => {
 });
 
 test.describe("Editor: content editing", () => {
-	test("keeps the selection while switching layouts and jumping between slides", async ({
-		page,
-	}) => {
+	test("shows slide dividers and jumps between slides with quick find", async ({ page }) => {
 		await openNewPresentation(page, "Alpine field notes");
 		const editor = page.locator(".cm-content");
 		const preview = page.frameLocator('iframe[title="Marp preview"]');
@@ -724,39 +722,25 @@ test.describe("Editor: content editing", () => {
 		);
 		await expect(editor.locator(".cm-slide-divider")).toHaveCount(1);
 		await expect(preview.locator("[data-current-slide]")).toContainText("High meadow");
-		await page.getByRole("button", { name: "Write", exact: true }).click();
-		await expect(page.locator('iframe[title="Marp preview"]')).toBeHidden();
-		await page.getByRole("button", { name: "Previous slide" }).click();
-		await expect(page.locator(".cm-activeLine")).toContainText("The route");
-		await page.getByRole("button", { name: "Preview", exact: true }).click();
-		await expect(editor).toBeHidden();
-		await expect(preview.locator("[data-current-slide]")).toContainText("The route");
-		await page.getByRole("button", { name: "Split", exact: true }).click();
-		await expect(page.locator(".cm-activeLine")).toContainText("The route");
 		await editor.focus();
 		await page.keyboard.press("ControlOrMeta+k");
 		const quickFind = page.getByRole("combobox", { name: "Find a slide or file" });
 		await expect(quickFind).toBeFocused();
+		await quickFind.fill("route");
+		await page.keyboard.press("Enter");
+		await expect(page.locator(".cm-activeLine")).toContainText("The route");
+		await expect(preview.locator("[data-current-slide]")).toContainText("The route");
+		await page.getByRole("button", { name: "Quick find", exact: true }).click();
+		await expect(quickFind).toBeFocused();
 		await quickFind.fill("meadow");
 		await page.keyboard.press("Enter");
 		await expect(preview.locator("[data-current-slide]")).toContainText("High meadow");
-		await expect(page.getByText("Slide 2 / 2", { exact: true })).toBeVisible();
 		await page.getByRole("button", { name: /^Slides \(/ }).click();
 		await expect(
 			page
 				.frameLocator('iframe[title="Slide overview"]')
 				.getByRole("button", { name: "Jump to slide 2", exact: true }),
-		).toBeVisible();
-		await test.info().attach("Workspace layouts", {
-			body: await page.screenshot({ animations: "disabled" }),
-			contentType: "image/png",
-		});
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.getByRole("button", { name: "Write", exact: true }).click();
-		await expect(editor).toBeVisible();
-		await page.getByRole("button", { name: "Preview", exact: true }).click();
-		await expect(editor).toBeHidden();
-		await expect(preview.locator("[data-current-slide]")).toContainText("High meadow");
+		).toHaveAttribute("aria-current", "true");
 	});
 
 	test("expands includes, refreshes their content and navigates all included slides", async ({
@@ -796,8 +780,10 @@ test.describe("Editor: content editing", () => {
 		await expect(page.getByRole("button", { name: "Add slide" })).toHaveCount(0);
 		await overview.getByRole("button", { name: "Jump to slide 3", exact: true }).click();
 		await expect(editor.locator(".cm-activeLine")).toContainText("<!-- @include: part.md -->");
-		await expect(page.getByText("Slide 3 / 3", { exact: true })).toBeVisible();
-		await page.getByRole("button", { name: "Previous slide", exact: true }).click();
+		await expect(
+			overview.getByRole("button", { name: "Jump to slide 3", exact: true }),
+		).toHaveAttribute("aria-current", "true");
+		await overview.getByRole("button", { name: "Jump to slide 2", exact: true }).click();
 		await expect(
 			overview.getByRole("button", { name: "Jump to slide 2", exact: true }),
 		).toHaveAttribute("aria-current", "true");

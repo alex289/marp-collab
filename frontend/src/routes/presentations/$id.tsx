@@ -13,7 +13,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { WorkspaceToolbar, type WorkspaceLayout } from "@/components/workspace-toolbar";
+import { QuickFindDialog } from "@/components/quick-find-dialog";
 import { FileSidebar } from "@/components/file-sidebar";
 import { ProjectGitControls } from "@/components/project-git-setting";
 import {
@@ -252,11 +252,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const navigate = Route.useNavigate();
 	const presenceUser = usePresenceUser(session?.user ?? null);
 	const { project, readOnly, folderId } = Route.useLoaderData();
-	const [layout, setLayout] = useState<WorkspaceLayout>("split");
-	const revealEditor = useCallback(
-		() => setLayout((value) => (value === "preview" ? "split" : value)),
-		[],
-	);
 	const [selectedFile, setSelectedFile] = useState<DeckFile | null>(null);
 	const [filesChangedRevision, setFilesChangedRevision] = useState(0);
 	const [collabRevision, setCollabRevision] = useState(0);
@@ -275,17 +270,10 @@ function PresentationWorkspace({ id }: { id: string }) {
 			}
 		},
 	);
-	const openFile = useCallback(
-		(file: DeckFile) => {
-			revealEditor();
-			setSelectedFile(file);
-		},
-		[revealEditor],
-	);
 	const projectFiles = useProjectFilesWorkspace({
 		projectId: id,
 		selectedFile,
-		onSelectFile: openFile,
+		onSelectFile: setSelectedFile,
 		presenceAwareness: projectPresenceAwareness,
 		currentUserId: presenceUser.userId,
 	});
@@ -623,7 +611,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 	function jumpToSlide(index: number) {
 		const line = sourceLines[index];
 		if (line !== undefined) {
-			editorPaneRef.current?.jumpToLine(line, layout !== "preview");
+			editorPaneRef.current?.jumpToLine(line);
 			if (hasIncludes) {
 				setTarget({ index, file: selectedFile?.id ?? null, line });
 			}
@@ -649,7 +637,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 
 	const handleSelectSearchMatch = useCallback(
 		(fileId: string, match: TextSearchMatch) => {
-			revealEditor();
 			if (fileId === selectedFile?.id) {
 				editorPaneRef.current?.jumpToOffset(match.startOffset);
 				return;
@@ -661,7 +648,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 				setPendingSearchJump({ fileId, offset: match.startOffset });
 			}
 		},
-		[files, selectedFile?.id, revealEditor],
+		[files, selectedFile?.id],
 	);
 
 	if (pendingSearchJump && selectedFile?.id && selectedFile.id !== pendingSearchJump.fileId) {
@@ -691,7 +678,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 
 	const jumpToUserCursor = useCallback(
 		(userId: string) => {
-			revealEditor();
 			const doc = collab.yText?.doc;
 			if (!collab.awareness || !collab.yText || !doc) {
 				return false;
@@ -726,7 +712,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 
 			return false;
 		},
-		[collab.awareness, collab.yText, revealEditor],
+		[collab.awareness, collab.yText],
 	);
 
 	const handleParticipantClick = useCallback(
@@ -1646,6 +1632,13 @@ function PresentationWorkspace({ id }: { id: string }) {
 				}}
 				actions={
 					<>
+						<QuickFindDialog
+							lines={sourceLines.length ? slideLines : []}
+							headings={navigationHeadings}
+							files={files}
+							onSlide={jumpToSlide}
+							onFile={setSelectedFile}
+						/>
 						<ProjectGitControls
 							projectId={id}
 							canWrite={!readOnly}
@@ -1665,23 +1658,11 @@ function PresentationWorkspace({ id }: { id: string }) {
 					</>
 				}
 			/>
-			<WorkspaceToolbar
-				layout={layout}
-				onLayout={setLayout}
-				current={activeSlide}
-				lines={sourceLines.length ? slideLines : []}
-				headings={navigationHeadings}
-				files={files}
-				onSlide={jumpToSlide}
-				onFile={openFile}
-			/>
 			<main
 				ref={mainRef}
 				className={cn(
-					"grid min-h-0 flex-1 grid-cols-1 overflow-hidden",
-					layout === "split"
-						? "max-lg:grid-rows-[auto_minmax(0,3fr)_minmax(0,2fr)] lg:grid-cols-[var(--sidebar-col)_0px_minmax(0,1fr)_0px_var(--preview-col)]"
-						: "max-lg:grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[var(--sidebar-col)_0px_minmax(0,1fr)]",
+					"grid min-h-0 flex-1 grid-cols-1 overflow-hidden max-lg:grid-rows-[auto_minmax(0,3fr)_minmax(0,2fr)]",
+					"lg:grid-cols-[var(--sidebar-col)_0px_minmax(0,1fr)_0px_var(--preview-col)]",
 				)}
 				style={
 					{
@@ -1715,10 +1696,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 							items={outlineItems}
 							isMarkdown={isMarkdownDeckFile(selectedFile)}
 							presenterUsers={presenterUsers}
-							onSelectLine={(line) => {
-								revealEditor();
-								editorPaneRef.current?.jumpToLine(line);
-							}}
+							onSelectLine={(line) => editorPaneRef.current?.jumpToLine(line)}
 						/>
 					}
 					slidesPanel={
@@ -1748,7 +1726,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 
 				<Suspense>
 					<EditorPane
-						hidden={layout === "preview"}
 						ref={editorPaneRef}
 						label={selectedFile?.label ?? null}
 						fileId={selectedFile?.id ?? null}
@@ -1765,34 +1742,30 @@ function PresentationWorkspace({ id }: { id: string }) {
 						onCursorLineChange={setCursorLine}
 					/>
 				</Suspense>
-				{layout === "split" && (
-					<PaneResizeHandle
-						label="Resize preview"
-						onResize={resizePreview}
-						onNudge={nudgePreview}
-						onReset={() => setPreviewWidth(null)}
+
+				<PaneResizeHandle
+					label="Resize preview"
+					onResize={resizePreview}
+					onNudge={nudgePreview}
+					onReset={() => setPreviewWidth(null)}
+				/>
+
+				<Suspense>
+					<PreviewPane
+						slides={slides}
+						label={previewFile?.label ?? null}
+						projectId={id}
+						selectedFileId={previewFile?.id ?? null}
+						followSlideIndex={activeSlide ?? followSlideIndex}
+						onSlideDoubleClick={(index) => {
+							if (!isEditingPreviewFile) {
+								return;
+							}
+
+							jumpToSlide(index);
+						}}
 					/>
-				)}
-
-				<div className="min-h-0 min-w-0" hidden={layout === "write"}>
-					<Suspense>
-						<PreviewPane
-							slides={slides}
-							label={previewFile?.label ?? null}
-							projectId={id}
-							selectedFileId={previewFile?.id ?? null}
-							followSlideIndex={layout === "write" ? null : (activeSlide ?? followSlideIndex)}
-							onSlideDoubleClick={(index) => {
-								if (!isEditingPreviewFile) {
-									return;
-								}
-
-								revealEditor();
-								jumpToSlide(index);
-							}}
-						/>
-					</Suspense>
-				</div>
+				</Suspense>
 			</main>
 		</div>
 	);

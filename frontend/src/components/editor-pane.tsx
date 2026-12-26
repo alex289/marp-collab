@@ -41,7 +41,6 @@ import {
 import { marpMarkdown } from "@/features/editor/language";
 
 type EditorPaneProps = {
-	hidden: boolean;
 	label: string | null;
 	fileId: string | null;
 	slideStarts?: readonly number[];
@@ -324,7 +323,6 @@ const editorTheme = EditorView.theme({
 
 export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function EditorPane(
 	{
-		hidden,
 		label,
 		fileId,
 		slideStarts,
@@ -696,7 +694,6 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 
 	return (
 		<Card
-			hidden={hidden}
 			className={
 				isFocused
 					? "fixed inset-4 z-50 flex min-h-0 flex-col gap-0 overflow-hidden rounded-lg bg-card py-0 shadow-lg ring-1 ring-border"

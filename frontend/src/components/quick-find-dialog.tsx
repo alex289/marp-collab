@@ -1,33 +1,15 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import {
-	ChevronLeft,
-	ChevronRight,
-	Columns2,
-	Eye,
-	FileText,
-	Layers,
-	PencilLine,
-	Search,
-} from "lucide-react";
+import { FileText, Layers, Search } from "lucide-react";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Input } from "./ui/input";
-import { Kbd } from "./ui/kbd";
-import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import type { DeckFile } from "@/lib/types";
 import { isEditableDeckFile } from "@/lib/file-types";
 import { isMacPlatform } from "@/lib/utils";
 import type { OutlineItem } from "@/lib/outline";
 
-const layouts = [
-	{ value: "write", label: "Write", icon: PencilLine },
-	{ value: "split", label: "Split", icon: Columns2 },
-	{ value: "preview", label: "Preview", icon: Eye },
-] as const;
-export type WorkspaceLayout = (typeof layouts)[number]["value"];
-
-type NavigationProps = {
+type QuickFindProps = {
 	files: DeckFile[];
 	headings: OutlineItem[];
 	lines: number[];
@@ -48,21 +30,19 @@ function slideTitles(lines: number[], headings: OutlineItem[]) {
 	return titles;
 }
 
-function QuickFind({ files, headings, lines, onSlide, onFile }: NavigationProps) {
+function QuickFindList({ files, headings, lines, onSlide, onFile }: QuickFindProps) {
 	const [query, setQuery] = useState("");
 	const [selected, setSelected] = useState(0);
 	const highlighted = useRef<HTMLButtonElement>(null);
 	const normalized = query.trim().toLowerCase();
 	const choices = [
-		...slideTitles(lines, headings).map((title, index) => {
-			return {
-				id: `slide-${index}`,
-				icon: Layers,
-				label: title || `Slide ${index + 1}`,
-				detail: title ? `Slide ${index + 1}` : "",
-				run: () => onSlide(index),
-			};
-		}),
+		...slideTitles(lines, headings).map((title, index) => ({
+			id: `slide-${index}`,
+			icon: Layers,
+			label: title || `Slide ${index + 1}`,
+			detail: title ? `Slide ${index + 1}` : "",
+			run: () => onSlide(index),
+		})),
 		...files.filter(isEditableDeckFile).map((file) => ({
 			id: `file-${file.id}`,
 			icon: FileText,
@@ -140,103 +120,46 @@ function QuickFind({ files, headings, lines, onSlide, onFile }: NavigationProps)
 	);
 }
 
-export function WorkspaceToolbar({
-	layout,
-	onLayout,
-	current,
-	...navigation
-}: NavigationProps & {
-	layout: WorkspaceLayout;
-	onLayout: (layout: WorkspaceLayout) => void;
-	current: number | null;
-}) {
+export function QuickFindDialog(navigation: QuickFindProps) {
 	const [open, setOpen] = useState(false);
 	useHotkey("Mod+K", () => setOpen(true), { enabled: !open, ignoreInputs: false });
-	const count = navigation.lines.length;
+
 	return (
-		<div className="flex shrink-0 items-center justify-between gap-1 border-b bg-card px-2 py-1.5 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-4">
-			<div className="flex items-center gap-1">
-				<Dialog open={open} onOpenChange={setOpen}>
-					<DialogTrigger
-						render={
-							<Button
-								variant="ghost"
-								aria-label="Quick find"
-								className="gap-2 text-muted-foreground"
-							>
-								<Search />
-								<span className="hidden sm:inline">Quick find</span>
-								<Kbd className="hidden sm:inline-flex">{isMacPlatform() ? "⌘" : "Ctrl "}K</Kbd>
-							</Button>
-						}
-					/>
-					<DialogContent className="sm:max-w-md">
-						<QuickFind
-							{...navigation}
-							onSlide={(index) => {
-								setOpen(false);
-								navigation.onSlide(index);
-							}}
-							onFile={(file) => {
-								setOpen(false);
-								navigation.onFile(file);
-							}}
-						/>
-					</DialogContent>
-				</Dialog>
-			</div>
-			<ToggleGroup
-				aria-label="Workspace layout"
-				className="bg-muted p-0.5"
-				value={[layout]}
-				onValueChange={(values) => {
-					const next = layouts.find((item) => item.value === values[0]);
-					if (next) {
-						onLayout(next.value);
-					}
-				}}
-			>
-				{layouts.map(({ value, label, icon: Icon }) => (
-					<ToggleGroupItem
-						key={value}
-						value={value}
-						title={label}
-						aria-label={label}
-						className="gap-1.5 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+		<Dialog open={open} onOpenChange={setOpen}>
+			<DialogTrigger
+				render={
+					<Button
+						variant="outline"
+						size="sm"
+						aria-label="Quick find"
+						className="gap-2 bg-card/60 px-2.5 text-muted-foreground hover:text-foreground"
 					>
-						<Icon />
-						<span className="hidden min-[500px]:inline">{label}</span>
-					</ToggleGroupItem>
-				))}
-			</ToggleGroup>
-			<div className="flex items-center justify-end gap-1">
-				{current !== null && count > 0 && (
-					<>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label="Previous slide"
-							disabled={current === 0}
-							onClick={() => navigation.onSlide(current - 1)}
+						<Search className="size-3.5" />
+						<span className="hidden md:inline">Quick find</span>
+						<kbd
+							aria-hidden="true"
+							className="hidden items-center gap-1 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-muted-foreground md:inline-flex"
 						>
-							<ChevronLeft />
-						</Button>
-						<span className="text-xs whitespace-nowrap tabular-nums">
-							<span className="hidden sm:inline">Slide </span>
-							{current + 1} / {count}
-						</span>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label="Next slide"
-							disabled={current + 1 >= count}
-							onClick={() => navigation.onSlide(current + 1)}
-						>
-							<ChevronRight />
-						</Button>
-					</>
-				)}
-			</div>
-		</div>
+							<span>{isMacPlatform() ? "⌘" : "Ctrl"}</span>
+							<span className="text-muted-foreground/60">+</span>
+							<span>K</span>
+						</kbd>
+					</Button>
+				}
+			/>
+			<DialogContent className="sm:max-w-md">
+				<QuickFindList
+					{...navigation}
+					onSlide={(index) => {
+						setOpen(false);
+						navigation.onSlide(index);
+					}}
+					onFile={(file) => {
+						setOpen(false);
+						navigation.onFile(file);
+					}}
+				/>
+			</DialogContent>
+		</Dialog>
 	);
 }
