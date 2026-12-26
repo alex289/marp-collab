@@ -17,6 +17,51 @@ export function loadAuthIpAddressConfig(env: NodeJS.ProcessEnv = process.env) {
 	};
 }
 
+function parseList(value: string | undefined) {
+	return (value ?? "")
+		.split(",")
+		.map((entry) => entry.trim().toLowerCase())
+		.filter(Boolean);
+}
+
+export function loadSignupPolicy(env: NodeJS.ProcessEnv = process.env) {
+	return {
+		disabled: env.AUTH_DISABLE_SIGNUP?.trim().toLowerCase() === "true",
+		allowedEmails: new Set(parseList(env.AUTH_ALLOWED_EMAILS)),
+		allowedDomains: new Set(
+			parseList(env.AUTH_ALLOWED_EMAIL_DOMAINS)
+				.map((domain) => domain.replace(/^@/, "").trim())
+				.filter(Boolean),
+		),
+	};
+}
+
+export type SignupPolicy = ReturnType<typeof loadSignupPolicy>;
+
+/** Returns the domain of a well-formed address, or undefined unless it has exactly one `@`. */
+function parseEmailDomain(email: string) {
+	return /^[^\s@]+@([^\s@]+)$/.exec(email)?.[1];
+}
+
+export function checkSignup(policy: SignupPolicy, email: string | null | undefined) {
+	const normalizedEmail = email?.trim().toLowerCase() ?? "";
+	const emailDomain = parseEmailDomain(normalizedEmail);
+
+	if (policy.disabled) {
+		return { allowed: false, reason: "signup_disabled", emailDomain } as const;
+	}
+	if (policy.allowedEmails.size === 0 && policy.allowedDomains.size === 0) {
+		return { allowed: true } as const;
+	}
+	if (!emailDomain) {
+		return { allowed: false, reason: "malformed_email", emailDomain } as const;
+	}
+	if (policy.allowedEmails.has(normalizedEmail) || policy.allowedDomains.has(emailDomain)) {
+		return { allowed: true } as const;
+	}
+	return { allowed: false, reason: "email_not_allowed", emailDomain } as const;
+}
+
 function parseEnvName(envName: string) {
 	const parts = envName.substring(envBaseName.length).split("_");
 	const providerId = parts[0].toLowerCase();
