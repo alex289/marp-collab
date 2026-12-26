@@ -80,6 +80,20 @@ At least one OAuth provider must be configured. Each provider is identified by a
 
 If Better Auth reports that discovery left no usable authorization endpoint or token exchange, check `AUTH_PROVIDER_<n>_DISCOVERY_URL` from inside the app container. It should return HTTP 200 with the provider's OIDC metadata JSON, including `authorization_endpoint` and `token_endpoint`. Verify that the container can resolve the hostname and reach it over HTTPS, and that the discovery route is accessible without login. The login page can still show the configured provider while discovery is unavailable.
 
+#### Restricting sign-ups
+
+By default, anyone who can sign in with a configured provider gets an account. Use these settings to limit who can create one:
+
+| Variable                     | Default | Description                                                                                                                     |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_DISABLE_SIGNUP`        | `false` | Set to `true` to block all new accounts. Takes precedence over the allowlists.                                                  |
+| `AUTH_ALLOWED_EMAILS`        | —       | Comma-separated email addresses that may sign up.                                                                               |
+| `AUTH_ALLOWED_EMAIL_DOMAINS` | —       | Comma-separated email domains that may sign up (e.g. `example.com`). Subdomains are not included and must be listed separately. |
+
+If either allowlist is set, a new user must match at least one entry in either list. Matching ignores case. Existing users can always sign in, so these settings do not remove access from accounts that already exist.
+
+The allowlists rely on the email address reported by the OAuth provider, so only use them with providers that verify email addresses.
+
 #### Reverse proxy
 
 For per-client auth rate limits, keep the app port behind your reverse proxy and have the proxy overwrite the client IP header with the verified client address. Better Auth reads `X-Forwarded-For` by default and expects a single IP. If your proxy sets a different header, such as `X-Real-IP`, set `AUTH_IP_ADDRESS_HEADER` to that header name.
