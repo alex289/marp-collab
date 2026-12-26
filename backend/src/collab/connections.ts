@@ -104,6 +104,10 @@ export function closeProjectCollaboratorConnections(projectId: string, userId: s
 	);
 }
 
+export function closeUserConnections(userId: string): number {
+	return closeSockets((socket) => socket.userId === userId);
+}
+
 export function closeSessionConnections(sessionIds: Iterable<string>): number {
 	const ended = new Set(sessionIds);
 	if (ended.size === 0) {

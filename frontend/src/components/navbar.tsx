@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut, ShieldUser } from "lucide-react";
 import { toast } from "sonner";
 import { signOut, useSession } from "@/lib/auth-client";
 import { forgetSession } from "@/lib/session";
@@ -77,6 +77,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	if (!user) {
 		return null;
 	}
+	const isAdmin = user.role === "admin";
 	return (
 		<header
 			className={cn(
@@ -148,6 +149,24 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 						!breadcrumb && "lg:gap-0.5 lg:border-l-0 lg:pl-0",
 					)}
 				>
+					{isAdmin && (
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										nativeButton={false}
+										render={<Link to="/admin" />}
+										aria-label="Admin"
+									>
+										<ShieldUser />
+									</Button>
+								}
+							/>
+							<TooltipContent>Admin</TooltipContent>
+						</Tooltip>
+					)}
 					<HelpDialog />
 					<ModeToggle />
 
@@ -192,6 +211,12 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 							<DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
 						</DropdownMenuGroup>
 						<DropdownMenuSeparator />
+						{isAdmin && (
+							<DropdownMenuItem render={<Link to="/admin" />}>
+								<ShieldUser />
+								Admin
+							</DropdownMenuItem>
+						)}
 						<DropdownMenuItem disabled={busy} onClick={() => void onLogout()}>
 							<LogOut />
 							Logout

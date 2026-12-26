@@ -80,6 +80,16 @@ At least one OAuth provider must be configured. Each provider is identified by a
 
 If Better Auth reports that discovery left no usable authorization endpoint or token exchange, check `AUTH_PROVIDER_<n>_DISCOVERY_URL` from inside the app container. It should return HTTP 200 with the provider's OIDC metadata JSON, including `authorization_endpoint` and `token_endpoint`. Verify that the container can resolve the hostname and reach it over HTTPS, and that the discovery route is accessible without login. The login page can still show the configured provider while discovery is unavailable.
 
+#### Administrators
+
+Administrators can open the admin panel at `/admin` to see all users, presentations and storage use, promote or demote administrators, delete users, and transfer presentations to another owner.
+
+| Variable       | Default | Description                                                                                                                                                             |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_EMAILS` | —       | Comma-separated, case-insensitive list of email addresses. Matching users become administrators when the server starts, and new users when they sign in the first time. |
+
+Removing an address does not demote the user; use the admin panel for that. A listed user who was demoted becomes an administrator again on the next start. The email address comes from your OAuth provider, so only list addresses if every configured provider verifies them.
+
 #### Reverse proxy
 
 For per-client auth rate limits, keep the app port behind your reverse proxy and have the proxy overwrite the client IP header with the verified client address. Better Auth reads `X-Forwarded-For` by default and expects a single IP. If your proxy sets a different header, such as `X-Real-IP`, set `AUTH_IP_ADDRESS_HEADER` to that header name.

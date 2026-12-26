@@ -6,6 +6,7 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { MCP_SCOPES, mcpResource } from "./mcp/config.ts";
 import { getAuthProviders, loadAuthIpAddressConfig } from "./auth/config.ts";
+import { roleForNewUser } from "./auth/admin-emails.ts";
 import { closeSessionConnections } from "./collab/connections.ts";
 
 const allowDynamicClientRegistration = process.env.MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION === "true";
@@ -23,6 +24,12 @@ export const auth = betterAuth({
 		},
 	},
 	databaseHooks: {
+		user: {
+			create: {
+				// oxlint-disable-next-line require-await
+				before: async (user) => ({ data: { role: roleForNewUser(user.email) } }),
+			},
+		},
 		session: {
 			delete: {
 				// Sign-out and session revocation must also end open collab connections, which are
@@ -55,7 +62,14 @@ export const auth = betterAuth({
 		enabled: false,
 	},
 	user: {
-		additionalFields: {},
+		additionalFields: {
+			role: {
+				type: "string",
+				defaultValue: "user",
+				// Without this, anyone could make themselves an admin through the auth endpoints.
+				input: false,
+			},
+		},
 	},
 	plugins: [
 		jwt({ disableSettingJwtHeader: true }),

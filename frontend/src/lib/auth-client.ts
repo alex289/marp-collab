@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react";
-import { lastLoginMethodClient } from "better-auth/client/plugins";
+import { inferAdditionalFields, lastLoginMethodClient } from "better-auth/client/plugins";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { clearPresentationCoverCache } from "@/components/presentation-cover";
 
@@ -7,6 +7,7 @@ export const authClient = createAuthClient({
 	basePath: "/api/v1/auth",
 	plugins: [
 		oauthProviderClient(),
+		inferAdditionalFields({ user: { role: { type: "string", input: false } } }),
 		lastLoginMethodClient({ cookieName: "marp-collab.last_used_login_method" }),
 	],
 });
