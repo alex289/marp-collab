@@ -38,9 +38,12 @@ import {
 	createEditorCompletionSource,
 	type EditorCompletionConfig,
 } from "@/features/editor/completions";
+import { createEditorEnhancements, setFocusDimming } from "@/features/editor/enhancements";
+import { findMarpDiagnostics, toCodeMirrorDiagnostics } from "@/features/editor/marp-diagnostics";
 import { marpMarkdown } from "@/features/editor/language";
 
 type EditorPaneProps = {
+	projectId?: string | null;
 	label: string | null;
 	fileId: string | null;
 	slideStarts?: readonly number[];
@@ -53,6 +56,8 @@ type EditorPaneProps = {
 	undoManager: Y.UndoManager | null;
 	readOnly: boolean;
 	onUploadImages?: (files: File[]) => Promise<MarkdownImageUploadResult>;
+	onOpenFile?: (fileId: string) => void;
+	onPreviewImage?: (fileId: string) => void;
 	initialPosition?: { file: string; line: number };
 	onCursorLineChange?: (line: number) => void;
 };
@@ -324,6 +329,7 @@ const editorTheme = EditorView.theme({
 
 export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function EditorPane(
 	{
+		projectId = null,
 		label,
 		fileId,
 		slideStarts,
@@ -336,6 +342,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		undoManager,
 		readOnly,
 		onUploadImages,
+		onOpenFile,
+		onPreviewImage,
 		initialPosition,
 		onCursorLineChange,
 	},
@@ -352,6 +360,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	const [isFormatting, setIsFormatting] = useState(false);
 	const handleFormatRef = useRef<() => void>(() => undefined);
 	const uploadImagesRef = useRef(onUploadImages);
+	const onOpenFileRef = useRef(onOpenFile);
+	const onPreviewImageRef = useRef(onPreviewImage);
+	const projectIdRef = useRef(projectId);
+	const isFocusedRef = useRef(isFocused);
 	const { resolvedTheme } = useTheme();
 
 	const fileKind = useMemo(() => {
@@ -437,12 +449,26 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	}, [slideStarts]);
 
 	useEffect(() => {
+		onOpenFileRef.current = onOpenFile;
+		onPreviewImageRef.current = onPreviewImage;
+		projectIdRef.current = projectId;
+	}, [onOpenFile, onPreviewImage, projectId]);
+
+	useEffect(() => {
 		projectFileIdsRef.current = projectFileIds;
 		const view = viewRef.current;
 		if (view) {
 			forceLinting(view);
 		}
-	}, [projectFileIds]);
+	}, [projectFileIds, themeNames, projectThemes]);
+
+	useEffect(() => {
+		isFocusedRef.current = isFocused;
+		const view = viewRef.current;
+		if (view && fileKind === "Markdown") {
+			view.dispatch({ effects: setFocusDimming.of(isFocused) });
+		}
+	}, [isFocused, fileKind]);
 
 	useEffect(() => {
 		if (!mountRef.current || !fileId || !yText || !awareness || !undoManager) {
@@ -454,11 +480,13 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		const completionSource = createEditorCompletionSource(() => completionConfigRef.current);
 		const languageExtension = documentKind === "css" ? css() : marpMarkdown();
 		const assetReferenceLinter = linter((view) => {
+			const docText = view.state.doc.toString();
+			const projectFilesSet = new Set(projectFileIdsRef.current);
 			const diagnostics: Diagnostic[] = findMissingAssetReferences(
-				view.state.doc.toString(),
+				docText,
 				fileId,
 				documentKind,
-				new Set(projectFileIdsRef.current),
+				projectFilesSet,
 			).map((reference) => ({
 				from: reference.from,
 				to: reference.to,
@@ -466,8 +494,31 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				source: "Project files",
 				message: `File not found in project: ${reference.resolvedPath}`,
 			}));
+
+			if (documentKind === "markdown") {
+				diagnostics.push(
+					...toCodeMirrorDiagnostics(
+						findMarpDiagnostics(docText, {
+							documentId: fileId,
+							projectFileIds: projectFilesSet,
+							themeNames: completionConfigRef.current.themeNames,
+							projectThemes: completionConfigRef.current.projectThemes,
+						}),
+					),
+				);
+			}
+
 			return diagnostics;
 		});
+		const editorEnhancements = createEditorEnhancements(documentKind, () => ({
+			projectId: projectIdRef.current,
+			documentId: fileId,
+			fileKind: documentKind,
+			projectFileIds: new Set(projectFileIdsRef.current),
+			projectThemes: completionConfigRef.current.projectThemes,
+			onOpenFile: (targetFileId) => onOpenFileRef.current?.(targetFileId),
+			onPreviewImage: (targetFileId) => onPreviewImageRef.current?.(targetFileId),
+		}));
 		const uploadAndInsertImages = async (
 			view: EditorView,
 			imageFiles: File[],
@@ -612,6 +663,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				EditorState.readOnly.of(readOnly),
 				EditorView.editable.of(!readOnly),
 				imageInputExtension,
+				...editorEnhancements,
 				yCollab(yText, awareness, { undoManager }),
 				EditorView.updateListener.of((update) => {
 					if (update.docChanged || update.selectionSet) {
@@ -634,6 +686,9 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			view.dispatch({ effects: setSlideStarts.of(slideStartsRef.current) });
 		}
 		viewRef.current = view;
+		if (documentKind === "markdown" && isFocusedRef.current) {
+			view.dispatch({ effects: setFocusDimming.of(true) });
+		}
 		if (position.current?.file === fileId) {
 			const line = Math.min(position.current.line, state.doc.lines);
 			const anchor = state.doc.line(line).from;

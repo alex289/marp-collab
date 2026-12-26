@@ -16,6 +16,7 @@ import {
 } from "react";
 import { QuickFindDialog } from "@/components/quick-find-dialog";
 import { FileSidebar } from "@/components/file-sidebar";
+import { ImagePreviewDialog } from "@/features/project-files/image-preview-dialog";
 import { ProjectGitControls } from "@/components/project-git-setting";
 import {
 	GIT_SYNC_TOAST_ID,
@@ -255,6 +256,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const { project, readOnly, folderId } = Route.useLoaderData();
 	const [quickFindOpen, setQuickFindOpen] = useState(false);
 	const [selectedFile, setSelectedFile] = useState<DeckFile | null>(null);
+	const [previewImageFile, setPreviewImageFile] = useState<DeckFile | null>(null);
 	const [filesChangedRevision, setFilesChangedRevision] = useState(0);
 	const [collabRevision, setCollabRevision] = useState(0);
 
@@ -1774,6 +1776,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 				<Suspense>
 					<EditorPane
 						ref={editorPaneRef}
+						projectId={id}
 						label={selectedFile?.label ?? null}
 						fileId={selectedFile?.id ?? null}
 						slideStarts={hasIncludes ? undefined : outlineSlideContext?.startLines}
@@ -1786,6 +1789,18 @@ function PresentationWorkspace({ id }: { id: string }) {
 						undoManager={collab.undoManager}
 						readOnly={collab.readOnly}
 						onUploadImages={uploadDroppedImages}
+						onOpenFile={(targetFileId) => {
+							const targetFile = files.find((file) => file.id === targetFileId);
+							if (targetFile && isEditableDeckFile(targetFile)) {
+								setSelectedFile(targetFile);
+							}
+						}}
+						onPreviewImage={(targetFileId) => {
+							const targetFile = files.find((file) => file.id === targetFileId);
+							if (targetFile) {
+								setPreviewImageFile(targetFile);
+							}
+						}}
 						initialPosition={resume}
 						onCursorLineChange={setCursorLine}
 					/>
@@ -1815,6 +1830,15 @@ function PresentationWorkspace({ id }: { id: string }) {
 					/>
 				</Suspense>
 			</main>
+			<ImagePreviewDialog
+				workspace={projectFiles}
+				file={previewImageFile}
+				onOpenChange={(open) => {
+					if (!open) {
+						setPreviewImageFile(null);
+					}
+				}}
+			/>
 		</div>
 	);
 }
