@@ -27,15 +27,15 @@ export function isMarkdownDeckFile(file: DeckFile | null | undefined): file is D
 	return file?.type === "markdown" && !isCssDeckFile(file);
 }
 
-export function isImageDeckFile(file: DeckFile | null | undefined): file is DeckFile {
-	if (file?.type !== "asset") {
-		return false;
-	}
-
-	const dotIndex = file.id.lastIndexOf(".");
+export function isImageFileId(fileId: string): boolean {
+	const dotIndex = fileId.lastIndexOf(".");
 	if (dotIndex === -1) {
 		return false;
 	}
 
-	return IMAGE_EXTENSIONS.has(file.id.slice(dotIndex).toLowerCase());
+	return IMAGE_EXTENSIONS.has(fileId.slice(dotIndex).toLowerCase());
+}
+
+export function isImageDeckFile(file: DeckFile | null | undefined): file is DeckFile {
+	return file?.type === "asset" && isImageFileId(file.id);
 }

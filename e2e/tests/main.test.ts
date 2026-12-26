@@ -1237,6 +1237,85 @@ test.describe("Editor: content editing", () => {
 		await expect(lines.nth(5)).toHaveText("After");
 	});
 
+	test("supports formatting shortcuts, swatches, comment styling, focus dimming, snippets, and include navigation", async ({
+		page,
+	}) => {
+		await openNewPresentation(page, "CodeMirror Enhancements Test");
+		await waitForSidebar(page);
+
+		// Create an included deck file so Ctrl/Cmd+Click navigation can open it.
+		await page.getByRole("button", { name: "New file" }).click();
+		await page.getByRole("textbox", { name: "File name" }).fill("part.md");
+		await page.getByRole("button", { name: "Create" }).click();
+		await expect(page.getByRole("dialog")).not.toBeVisible();
+		await page.getByRole("button", { name: "presentation.md", exact: true }).click();
+
+		const editor = page.locator(".cm-content");
+		await expect(editor).toBeVisible({ timeout: 10_000 });
+		await editor.click();
+		await page.keyboard.press("ControlOrMeta+A");
+		await page.keyboard.insertText(
+			[
+				"---",
+				"marp: true",
+				"backgroundColor: #0ea5e9",
+				"pagniate: true",
+				"---",
+				"# First slide",
+				"<!-- presenter: Test User -->",
+				"<!-- Private speaker note -->",
+				"<!-- @include: part.md -->",
+				"",
+				"---",
+				"",
+				"# Second slide",
+				"word",
+			].join("\n"),
+		);
+
+		// Inline color swatch and distinct comment decorations render.
+		await expect(page.locator(".cm-color-swatch")).toHaveCount(1);
+		await expect(page.locator(".cm-marp-comment-presenter")).toHaveCount(1);
+		await expect(page.locator(".cm-marp-speaker-note")).toHaveCount(1);
+		await expect(page.locator(".cm-marp-comment-include")).toHaveCount(1);
+
+		// Marp directive typo triggers a lint warning.
+		await expect(page.locator(".cm-lintRange-warning")).toHaveCount(1, { timeout: 5_000 });
+
+		// Bold shortcut wraps selected word and Mod+Enter inserts a new slide.
+		await page
+			.locator(".cm-line")
+			.filter({ hasText: /^word$/ })
+			.dblclick();
+		await page.keyboard.press("ControlOrMeta+b");
+		await expect(page.locator(".cm-line").filter({ hasText: "**word**" })).toBeVisible();
+		await page.keyboard.press("End");
+		await page.keyboard.press("ControlOrMeta+Enter");
+		await page.keyboard.type("Third slide");
+		await expect(page.locator(".cm-line").filter({ hasText: "# Third slide" })).toBeVisible();
+
+		// Slash snippets offer and insert templates at start of a line.
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("/two-col");
+		const snippetOption = page
+			.locator('.cm-tooltip-autocomplete [role="option"]')
+			.filter({ hasText: "/two-col" });
+		await expect(snippetOption).toBeVisible();
+		await snippetOption.click();
+		await expect(editor).toContainText("grid grid-cols-2 gap-8");
+
+		// Focus mode dims inactive slides and Escape restores them.
+		await page.getByRole("button", { name: "Enter focus mode" }).click();
+		await expect(page.locator(".cm-slide-dimmed").first()).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".cm-slide-dimmed")).toHaveCount(0);
+
+		// Ctrl/Cmd+Click on @include opens the included file.
+		const includeLine = page.locator(".cm-marp-comment-include");
+		await includeLine.click({ position: { x: 140, y: 10 }, modifiers: ["ControlOrMeta"] });
+		await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("part.md");
+	});
+
 	test("fits the live preview slide inside a phone-width preview pane", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await openNewPresentation(page, "Mobile Preview Fit Test");

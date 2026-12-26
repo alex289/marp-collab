@@ -47,6 +47,13 @@ function shortcutGroups(isMac: boolean): { title: string; shortcuts: Shortcut[] 
 			title: "Editor",
 			shortcuts: [
 				{ keys: [["Ctrl", "Space"]], label: "Suggest directives, paths & classes" },
+				{ keys: [["/"]], label: "Insert Marp snippet at start of line" },
+				{ keys: [[mod, "B"]], label: "Bold selection" },
+				{ keys: [[mod, "I"]], label: "Italic selection" },
+				{ keys: [[mod, "E"]], label: "Inline code" },
+				{ keys: [[mod, "Shift", "K"]], label: "Wrap selection as link" },
+				{ keys: [[mod, "Enter"]], label: "Insert new slide" },
+				{ keys: [[mod, "Click"]], label: "Open @include, theme, or image" },
 				{ keys: [["Shift", alt, "F"]], label: "Format document" },
 				{ keys: [[mod, "K"]], label: "Jump to a slide or file" },
 				{ keys: [[mod, "F"]], label: "Find & replace" },

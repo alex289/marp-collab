@@ -1,9 +1,10 @@
-import type {
-	Completion,
-	CompletionContext,
-	CompletionResult,
-	CompletionSection,
-	CompletionSource,
+import {
+	snippetCompletion,
+	type Completion,
+	type CompletionContext,
+	type CompletionResult,
+	type CompletionSection,
+	type CompletionSource,
 } from "@codemirror/autocomplete";
 import type { Text } from "@codemirror/state";
 import { isCssDeckFile, isImageDeckFile, isMarkdownDeckFile } from "../../lib/file-types.ts";
@@ -40,12 +41,13 @@ type DirectiveDefinition = {
 
 const marpSection: CompletionSection = { name: "Marp", rank: 1 };
 const marpCollabSection: CompletionSection = { name: "Marp Collab", rank: 0 };
+const snippetSection: CompletionSection = { name: "Snippets", rank: 0 };
 const projectSection: CompletionSection = { name: "Project", rank: 1 };
 const selectorSection: CompletionSection = { name: "Marp selectors", rank: 1 };
 const htmlSection: CompletionSection = { name: "Marp HTML", rank: 1 };
 const tailwindSection: CompletionSection = { name: "Tailwind", rank: 2 };
 
-const directives: DirectiveDefinition[] = [
+export const MARP_DIRECTIVES: readonly DirectiveDefinition[] = [
 	{
 		name: "marp",
 		detail: "enable Marp",
@@ -292,7 +294,7 @@ function directiveKeyCompletion(context: CompletionContext): CompletionResult | 
 	}
 
 	const options: Completion[] = frontmatter ? [] : [...marpCollabComments];
-	for (const directive of directives) {
+	for (const directive of MARP_DIRECTIVES) {
 		if (!frontmatter && (directive.frontmatterOnly || directive.scope === "global")) {
 			continue;
 		}
@@ -391,7 +393,7 @@ function directiveValueCompletion(
 		return null;
 	}
 	const normalizedName = match[1].replace(/^_/, "");
-	const definition = directives.find((directive) => directive.name === normalizedName);
+	const definition = MARP_DIRECTIVES.find((directive) => directive.name === normalizedName);
 	if (
 		!definition ||
 		(frontmatter && match[1].startsWith("_")) ||
@@ -859,11 +861,111 @@ function cssSelectorCompletion(
 	};
 }
 
+const markdownSnippets: Completion[] = [
+	snippetCompletion("---\n\n# ${Title}\n\n${}", {
+		label: "/slide",
+		detail: "new slide",
+		info: "Inserts a slide divider and heading.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion("![bg right:40%](${image.png})\n\n# ${Heading}\n\n${}", {
+		label: "/bg",
+		detail: "split background image",
+		info: "Inserts a split-screen background image layout.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion(
+		'<div class="grid grid-cols-2 gap-8">\n<div>\n\n${Left column}\n\n</div>\n<div>\n\n${Right column}\n\n</div>\n</div>',
+		{
+			label: "/two-col",
+			detail: "two-column layout",
+			info: "Inserts a two-column Tailwind grid layout.",
+			type: "keyword",
+			section: snippetSection,
+		},
+	),
+	snippetCompletion("<!--\n${Speaker notes}\n-->", {
+		label: "/notes",
+		detail: "speaker notes",
+		info: "Inserts a multi-line speaker notes block.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion("<!-- presenter: ${Name} -->", {
+		label: "/presenter",
+		detail: "slide presenter",
+		info: "Assigns a presenter to this slide.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion("<!-- demo: ${Demo title} -->", {
+		label: "/demo",
+		detail: "live demo marker",
+		info: "Marks this slide as a live demo.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion("<!-- section: ${Section name} -->", {
+		label: "/section",
+		detail: "slide section",
+		info: "Starts a named section in the slide overview.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion("<!-- @include: ${chapters/intro.md} -->", {
+		label: "/include",
+		detail: "include Markdown file",
+		info: "Includes slides from another Markdown file in this project.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+	snippetCompletion("<!-- _transition: ${fade} -->", {
+		label: "/transition",
+		detail: "slide transition",
+		info: "Applies a transition animation to this slide.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+];
+
+const cssSnippets: Completion[] = [
+	snippetCompletion("/* @theme ${custom} */\n@import 'default';\n\nsection {\n  ${}\n}", {
+		label: "/theme",
+		detail: "Marp theme boilerplate",
+		info: "Creates a new Marp CSS theme extending the default theme.",
+		type: "keyword",
+		section: snippetSection,
+	}),
+];
+
+function slashSnippetCompletion(
+	context: CompletionContext,
+	options: Completion[],
+): CompletionResult | null {
+	if (isInsideFrontmatter(context)) {
+		return null;
+	}
+	const line = lineBeforeCursor(context);
+	const match = /^\s*(\/[a-z-]*)$/.exec(line);
+	if (!match) {
+		return null;
+	}
+	const typed = match[1];
+	return {
+		from: context.pos - typed.length,
+		options,
+		validFor: /^\/[a-z-]*$/,
+	};
+}
+
 function markdownCompletion(
 	context: CompletionContext,
 	config: EditorCompletionConfig,
 ): CompletionResult | Promise<CompletionResult> | null {
 	return (
+		slashSnippetCompletion(context, markdownSnippets) ??
 		pathCompletion(config, markdownPathContext(context)) ??
 		htmlClassCompletion(context, config) ??
 		htmlTagCompletion(context) ??
@@ -877,6 +979,7 @@ function cssCompletion(
 	config: EditorCompletionConfig,
 ): CompletionResult | null {
 	return (
+		slashSnippetCompletion(context, cssSnippets) ??
 		pathCompletion(config, cssPathContext(context)) ??
 		cssThemeMarkerCompletion(context, config) ??
 		cssSelectorCompletion(context, config)

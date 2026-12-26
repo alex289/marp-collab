@@ -330,3 +330,26 @@ test("leaves Tailwind out of decks without the directive or a loadable catalog",
 		["lead", "invert", "title-page", "card"],
 	);
 });
+
+test("offers Marp slash snippets at the start of Markdown and CSS lines", () => {
+	const markdown = complete("---\nmarp: true\n---\n/sl");
+	assert.ok(markdown);
+	const labels = markdown.options.map((option) => option.label);
+	assert.ok(labels.includes("/slide"));
+	assert.ok(labels.includes("/two-col"));
+	assert.ok(labels.includes("/bg"));
+
+	const frontmatter = complete("---\n/sl");
+	assert.equal(frontmatter, null);
+
+	const cssResult = complete("/th", {
+		...markdownConfig,
+		fileKind: "css",
+		currentFileId: "theme.css",
+	});
+	assert.ok(cssResult);
+	assert.deepEqual(
+		cssResult.options.map((option) => option.label),
+		["/theme"],
+	);
+});
