@@ -1,7 +1,7 @@
-import { DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
+import { computeMinimalSplice, DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
 import { collabServer } from "./hocuspocus.ts";
 import { getDocumentContent } from "../projects/storage.ts";
-import { loadDocumentState } from "./document-state.ts";
+import { loadDocumentState, persistDocument } from "./document-state.ts";
 
 /** Live edits take precedence over the saved text file. */
 export async function getCurrentDocumentContent(documentName: string): Promise<string | undefined> {
@@ -29,5 +29,28 @@ export async function getCollabDocumentContent(documentName: string): Promise<st
 		return document.getText(DOCUMENT_CONTENT_KEY).toJSON();
 	} finally {
 		document.destroy();
+	}
+}
+
+/**
+ * Replaces the text as an edit. The saved CRDT state wins over the text file, so writing only the
+ * file would be ignored and later overwritten.
+ */
+export async function replaceDocumentContent(documentName: string, content: string): Promise<void> {
+	const connection = await collabServer.openDirectConnection(documentName, {});
+	try {
+		const document = connection.document!;
+		await connection.transact(() => {
+			const text = document.getText(DOCUMENT_CONTENT_KEY);
+			const splice = computeMinimalSplice(text.toJSON(), content);
+			if (splice) {
+				text.delete(splice.index, splice.deleteCount);
+				text.insert(splice.index, splice.insert);
+			}
+		});
+		// Hocuspocus only logs failed stores; persist here so the caller sees the error.
+		await document.saveMutex.runExclusive(() => persistDocument(documentName, document));
+	} finally {
+		await connection.disconnect();
 	}
 }

@@ -96,6 +96,32 @@ describe("Project Content", () => {
 		expectSingleEvent();
 	});
 
+	test("uploading over a deck updates open editors and the next load", async () => {
+		const { collabServer } = collab;
+		collabServer.documents.clear();
+		const name = "project/content-replace/deck.md";
+		const load = () =>
+			collabServer.createDocument(name, new Request("http://localhost"), "socket", {
+				isAuthenticated: true,
+				readOnly: false,
+			});
+		const text = (document: { getText(key: string): { toJSON(): string } }) =>
+			document.getText("content").toJSON();
+
+		await content.saveEditableProjectFile("content-replace", "deck.md", "# First\n");
+		await collabServer.unloadDocument(await load());
+		await content.saveEditableProjectFile("content-replace", "deck.md", "# Second\n");
+		deepEqual(collabServer.documents.has(name), false);
+		deepEqual(await storage.getDocumentContent(name), "# Second\n");
+		deepEqual(text(await load()), "# Second\n");
+
+		const editor = await collabServer.openDirectConnection(name);
+		await content.saveEditableProjectFile("content-replace", "deck.md", "# Third\n");
+		deepEqual(text(editor.document!), "# Third\n");
+		await editor.disconnect();
+		deepEqual(await storage.getDocumentContent(name), "# Third\n");
+	});
+
 	test("renames and moves files and folders with one event only after success", async () => {
 		recordProjectEvents("content-rename");
 		await storage.saveDocumentContent("project/content-rename/slides.md", "# Deck");

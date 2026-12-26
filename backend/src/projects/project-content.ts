@@ -5,12 +5,14 @@ import {
 	flushProjectFileDocument,
 	flushProjectFolderDocuments,
 } from "../collab/project-events.ts";
+import { replaceDocumentContent } from "../collab/document-content.ts";
 import { getFileType } from "../helpers/file-allowlist.ts";
 import { toDocumentName } from "../../../shared/collaboration.ts";
 import {
 	createProjectDir,
 	deleteProjectFile,
 	deleteProjectFolder,
+	documentFileExists,
 	getDeckFiles,
 	moveProjectFile,
 	renameProjectFile,
@@ -64,7 +66,12 @@ export async function saveEditableProjectFile(
 	fileId: string,
 	content: string,
 ): Promise<ProjectContentEntry> {
-	await saveDocumentContent(toDocumentName(projectId, fileId), content);
+	const documentName = toDocumentName(projectId, fileId);
+	if (await documentFileExists(documentName)) {
+		await replaceDocumentContent(documentName, content);
+	} else {
+		await saveDocumentContent(documentName, content);
+	}
 	broadcastFilesChanged(projectId);
 	return editableContentEntry(projectId, fileId);
 }
