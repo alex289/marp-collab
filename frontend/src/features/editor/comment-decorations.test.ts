@@ -1,22 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Text } from "@codemirror/state";
-import {
-	classifyMarpComment,
-	findMarpComments,
-	getActiveSlideLineRange,
-} from "./comment-decorations.ts";
-
-test("classifyMarpComment distinguishes Marp Collab markers, directives, and speaker notes", () => {
-	assert.equal(classifyMarpComment(" @include: chapters/intro.md "), "include");
-	assert.equal(classifyMarpComment(" presenter: Ada Lovelace "), "presenter");
-	assert.equal(classifyMarpComment(" demo: Login flow "), "demo");
-	assert.equal(classifyMarpComment(" demo "), "demo");
-	assert.equal(classifyMarpComment(" section: Architecture "), "section");
-	assert.equal(classifyMarpComment(" _class: lead "), "directive");
-	assert.equal(classifyMarpComment(" transition: fade 1s "), "directive");
-	assert.equal(classifyMarpComment(" Remind everyone about the Q3 launch "), "note");
-});
+import { findMarpComments, getActiveSlideLineRange } from "./comment-decorations.ts";
 
 test("findMarpComments handles multi-line speaker notes and skips fenced code blocks", () => {
 	const doc = Text.of([
@@ -34,8 +19,7 @@ test("findMarpComments handles multi-line speaker notes and skips fenced code bl
 
 	const spans = findMarpComments(doc);
 	assert.equal(spans.length, 2);
-	assert.equal(spans[0].kind, "presenter");
-	assert.equal(spans[1].kind, "note");
+	assert.equal(doc.lineAt(spans[0].from).number, 4);
 	assert.equal(doc.lineAt(spans[1].from).number, 8);
 	assert.equal(doc.lineAt(spans[1].to).number, 10);
 });

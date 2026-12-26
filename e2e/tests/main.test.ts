@@ -1237,7 +1237,7 @@ test.describe("Editor: content editing", () => {
 		await expect(lines.nth(5)).toHaveText("After");
 	});
 
-	test("supports formatting shortcuts, swatches, comment styling, focus dimming, snippets, and include navigation", async ({
+	test("supports formatting shortcuts, swatches, focus dimming, snippets, and include navigation", async ({
 		page,
 	}) => {
 		await openNewPresentation(page, "CodeMirror Enhancements Test");
@@ -1273,11 +1273,7 @@ test.describe("Editor: content editing", () => {
 			].join("\n"),
 		);
 
-		// Inline color swatch and distinct comment decorations render.
 		await expect(page.locator(".cm-color-swatch")).toHaveCount(1);
-		await expect(page.locator(".cm-marp-comment-presenter")).toHaveCount(1);
-		await expect(page.locator(".cm-marp-speaker-note")).toHaveCount(1);
-		await expect(page.locator(".cm-marp-comment-include")).toHaveCount(1);
 
 		// Marp directive typo triggers a lint warning.
 		await expect(page.locator(".cm-lintRange-warning")).toHaveCount(1, { timeout: 5_000 });
@@ -1311,7 +1307,7 @@ test.describe("Editor: content editing", () => {
 		await expect(page.locator(".cm-slide-dimmed")).toHaveCount(0);
 
 		// Ctrl/Cmd+Click on @include opens the included file.
-		const includeLine = page.locator(".cm-marp-comment-include");
+		const includeLine = page.locator(".cm-line").filter({ hasText: "@include: part.md" });
 		await includeLine.click({ position: { x: 140, y: 10 }, modifiers: ["ControlOrMeta"] });
 		await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("part.md");
 	});

@@ -29,7 +29,7 @@ export type DeckFile = {
 };
 
 const dataDir = resolve(process.cwd(), process.env.DATA_PATH ?? "data");
-const presentationsDir = resolve(dataDir, "presentations");
+export const presentationsDir = resolve(dataDir, "presentations");
 
 const projectIdRegex = new RegExp("^[a-zA-Z0-9-]+$");
 function isValidProjectId(projectId: string): boolean {
