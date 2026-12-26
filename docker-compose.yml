@@ -14,10 +14,17 @@ services:
       - ./data:/app/data
     depends_on:
       - gotenberg
+    # A single Git sync may use up to 1.5 GiB on top of the server itself.
+    mem_limit: 2g
+    pids_limit: 256
   gotenberg:
     image: gotenberg/gotenberg:9.4.0-chromium
     container_name: marp-gotenberg
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - CHROMIUM_DENY_PRIVATE_IPS=true
       - WEBHOOK_DENY_PRIVATE_IPS=true

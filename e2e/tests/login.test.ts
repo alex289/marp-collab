@@ -71,6 +71,12 @@ test("does not automatically retry an OAuth callback error", async ({ page }) =>
 	await expect(page).toHaveURL("/login?error=access_denied");
 });
 
+test("explains when the server restricts new sign-ups", async ({ page }) => {
+	await page.goto("/login?error=signup_disabled");
+	await expect(page.getByRole("alert")).toContainText("New account sign-ups are restricted");
+	await expect(page.getByRole("button", { name: "Sign in with Mock" })).toBeVisible();
+});
+
 test("explains when no providers are configured", async ({ page }) => {
 	await page.route("**/auth-providers", (route) => route.fulfill({ json: { providers: [] } }));
 	await page.goto("/login");
