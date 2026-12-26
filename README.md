@@ -59,10 +59,10 @@ All settings are configured via environment variables.
 
 #### Basic
 
-| Variable      | Default | Description                                                                                                                                                                                        |
-| ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `URL`         | —       | Public base URL of the app (e.g. `https://example.com`). Used by Better Auth as the trusted origin. **Required.**                                                                                  |
-| `AUTH_SECRET` | —       | Random secret of at least 32 characters (e.g. `openssl rand -base64 32`) used to sign sessions. The server refuses to start with a shorter or placeholder value outside development. **Required.** |
+| Variable      | Default | Description                                                                                                                                                                                                                           |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `URL`         | —       | Public base URL of the app (e.g. `https://example.com`). Used by Better Auth as the trusted origin. **Required.**                                                                                                                     |
+| `AUTH_SECRET` | —       | Random secret of at least 32 characters (e.g. `openssl rand -base64 32`) used to sign sessions and encrypt stored Git credentials. The server refuses to start with a shorter or placeholder value outside development. **Required.** |
 
 PDF export and MCP slide previews require Gotenberg 9 with Chromium. The Compose files use `gotenberg/gotenberg:9.4.0-chromium`. Update the image tag in your existing Compose file to use the smaller renderer.
 
@@ -70,13 +70,18 @@ Register `${URL}/api/v1/auth/callback/<n>` as the redirect URI with each OAuth p
 
 At least one OAuth provider must be configured. Each provider is identified by a numeric index `<n>` starting at `0`:
 
-| Variable                          | Default                | Description                                                            |
-| --------------------------------- | ---------------------- | ---------------------------------------------------------------------- |
-| `AUTH_PROVIDER_<n>_NAME`          | —                      | Display name shown on the login page. **Required.**                    |
-| `AUTH_PROVIDER_<n>_CLIENT_ID`     | —                      | OAuth client ID. **Required.**                                         |
-| `AUTH_PROVIDER_<n>_CLIENT_SECRET` | —                      | OAuth client secret. **Required.**                                     |
-| `AUTH_PROVIDER_<n>_DISCOVERY_URL` | —                      | OIDC discovery URL (`.well-known/openid-configuration`). **Required.** |
-| `AUTH_PROVIDER_<n>_SCOPES`        | `openid,email,profile` | Comma-separated OAuth scopes.                                          |
+| Variable                              | Default                | Description                                                                                                                                      |
+| ------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AUTH_PROVIDER_<n>_NAME`              | —                      | Display name shown on the login page. **Required.**                                                                                              |
+| `AUTH_PROVIDER_<n>_CLIENT_ID`         | —                      | OAuth client ID. **Required.**                                                                                                                   |
+| `AUTH_PROVIDER_<n>_CLIENT_SECRET`     | —                      | OAuth client secret. **Required.**                                                                                                               |
+| `AUTH_PROVIDER_<n>_DISCOVERY_URL`     | —                      | OIDC discovery URL (`.well-known/openid-configuration`). **Required** unless the authorization and token URLs are set.                           |
+| `AUTH_PROVIDER_<n>_AUTHORIZATION_URL` | _(from discovery)_     | OAuth authorization endpoint. **Required** without a discovery URL.                                                                              |
+| `AUTH_PROVIDER_<n>_TOKEN_URL`         | _(from discovery)_     | OAuth token endpoint. **Required** without a discovery URL.                                                                                      |
+| `AUTH_PROVIDER_<n>_USER_INFO_URL`     | _(from discovery)_     | Endpoint that returns the user's profile. Without a discovery URL, set it unless the provider returns an ID token with `sub` and `email` claims. |
+| `AUTH_PROVIDER_<n>_SCOPES`            | `openid,email,profile` | Comma-separated OAuth scopes.                                                                                                                    |
+
+For providers without OIDC discovery, leave `AUTH_PROVIDER_<n>_DISCOVERY_URL` unset and configure the endpoints manually. If you set both, the manual URLs take precedence over the discovered ones.
 
 If Better Auth reports that discovery left no usable authorization endpoint or token exchange, check `AUTH_PROVIDER_<n>_DISCOVERY_URL` from inside the app container. It should return HTTP 200 with the provider's OIDC metadata JSON, including `authorization_endpoint` and `token_endpoint`. Verify that the container can resolve the hostname and reach it over HTTPS, and that the discovery route is accessible without login. The login page can still show the configured provider while discovery is unavailable.
 
@@ -90,15 +95,42 @@ If the header contains a chain of addresses, set `AUTH_TRUSTED_PROXIES` to a com
 
 These settings are not required to be set, but can be used to customize the app's behavior.
 
-| Variable              | Default            | Description                                                                                                                     |
-| --------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                | `8787`             | Port the HTTP server listens on.                                                                                                |
-| `HOSTNAME`            | _(all interfaces)_ | Hostname/IP to bind the server to.                                                                                              |
-| `NODE_ENV`            | —                  | Set to `development` to enable dev mode (disables static frontend serving).                                                     |
-| `DATA_PATH`           | `./data`           | Directory for the SQLite database and all project files.                                                                        |
-| `MAX_BODY_SIZE_MB`    | `200`              | Maximum request body size in megabytes for file uploads and project imports. Other requests are limited to 1 MB (4 MB for MCP). |
-| `MAX_USER_STORAGE_MB` | `5120`             | Storage quota per user in megabytes, across all projects they own. Uploads, imports and new files beyond it are refused.        |
-| `LOG_LEVEL`           | `info`             | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                 |
+| Variable                                | Default                 | Description                                                                                                                                                      |
+| --------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                  | `8787`                  | Port the HTTP server listens on.                                                                                                                                 |
+| `HOSTNAME`                              | _(all interfaces)_      | Hostname/IP to bind the server to.                                                                                                                               |
+| `NODE_ENV`                              | —                       | Set to `development` to enable dev mode (disables static frontend serving).                                                                                      |
+| `DATA_PATH`                             | `./data`                | Directory for the SQLite database and all project files.                                                                                                         |
+| `MAX_BODY_SIZE_MB`                      | `200`                   | Maximum request body size in megabytes for file uploads and project imports. Other requests are limited to 1 MB (4 MB for MCP).                                  |
+| `MAX_USER_STORAGE_MB`                   | `5120`                  | Storage quota per user in megabytes, across all projects they own. Uploads, imports and new files beyond it are refused.                                         |
+| `LOG_LEVEL`                             | `info`                  | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                                                  |
+| `GOTENBERG_URL`                         | `http://gotenberg:3000` | Base URL of the Gotenberg service that renders PDF exports and slide images. The default matches the bundled Compose service.                                    |
+| `MCP_ALLOW_DYNAMIC_CLIENT_REGISTRATION` | `false`                 | Set to `true` to let unauthenticated MCP clients register themselves. Only needed for clients without Client ID Metadata Document support ([docs](docs/mcp.md)). |
+| `AUTH_RATE_LIMIT_ENABLED`               | `true`                  | Set to `false` to disable rate limiting on the auth endpoints. Any other value keeps it enabled.                                                                 |
+| `BETTER_AUTH_SECRETS`                   | —                       | Versioned secrets for [rotating the auth secret](#rotating-the-auth-secret).                                                                                     |
+
+#### Rotating the auth secret
+
+Set `BETTER_AUTH_SECRETS` to a comma-separated list of `<version>:<secret>` pairs, with the current secret first:
+
+```sh
+BETTER_AUTH_SECRETS=2:<new-secret>,1:<old-secret>
+```
+
+Versions must be unique non-negative integers, and each secret must meet the same requirements as `AUTH_SECRET`. Better Auth uses the first entry to sign sessions and encrypt new data, and the others only to decrypt existing data. Changing the first secret signs users out.
+
+Keep `AUTH_SECRET` set to its existing value. It is still required, and it still encrypts stored Git credentials and signs asset URLs. Changing it makes stored Git credentials unreadable.
+
+#### Custom certificate authorities
+
+If your OAuth provider or Git server uses a certificate from a private CA, mount the CA certificate into the container and configure Node.js to trust it. These standard Node.js variables apply to the server and are also passed to the separate processes that run Git sync:
+
+| Variable              | Default | Description                                                                                       |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `NODE_EXTRA_CA_CERTS` | —       | Path to a PEM file with additional CA certificates to trust.                                      |
+| `NODE_USE_SYSTEM_CA`  | —       | Set to `1` to also trust the CA certificates in the system store.                                 |
+| `SSL_CERT_FILE`       | —       | Overrides the system store's certificate file. On Linux, use it with `NODE_USE_SYSTEM_CA=1`.      |
+| `SSL_CERT_DIR`        | —       | Overrides the system store's certificate directory. On Linux, use it with `NODE_USE_SYSTEM_CA=1`. |
 
 ## Contribute
 
