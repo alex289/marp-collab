@@ -1,5 +1,4 @@
 import {
-	glob,
 	lstat,
 	mkdir,
 	open,
@@ -10,13 +9,14 @@ import {
 	rmdir,
 	stat,
 	writeFile,
+	type FileHandle,
 } from "node:fs/promises";
 import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
-import { ZipArchive } from "archiver";
+import { ZipArchive, type ZipEntryData } from "archiver";
 import { logger } from "../helpers/logger.ts";
 import { getFileType, MARKDOWN_EXTENSIONS } from "../helpers/file-allowlist.ts";
 import { parseProjectDocumentName } from "../../../shared/collaboration.ts";
@@ -102,27 +102,96 @@ export async function getProjectDirectory(projectId: string): Promise<string> {
 	return dir;
 }
 
+const STORE_ONLY_ZIP_EXTENSIONS = new Set([
+	".png",
+	".jpg",
+	".jpeg",
+	".webp",
+	".gif",
+	".avif",
+	".mp4",
+	".webm",
+	".ogv",
+	".mov",
+	".woff2",
+	".woff",
+]);
+
+type WalkedEntry = {
+	relativePath: string;
+	fullPath: string;
+	isDirectory: boolean;
+	isFile: boolean;
+	name: string;
+};
+
+async function walkProjectEntries(projectDir: string): Promise<WalkedEntry[]> {
+	const results: WalkedEntry[] = [];
+
+	async function visit(currentDir: string, prefix: string): Promise<void> {
+		let entries;
+		try {
+			entries = await readdir(currentDir, { withFileTypes: true });
+		} catch (error) {
+			if (isMissingFileError(error)) {
+				return;
+			}
+			throw error;
+		}
+
+		const subdirs: Array<{ dir: string; prefix: string }> = [];
+		for (const entry of entries) {
+			if (entry.name.startsWith(".")) {
+				continue;
+			}
+			const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+			const fullPath = join(currentDir, entry.name);
+			if (entry.isDirectory()) {
+				results.push({
+					relativePath,
+					fullPath,
+					isDirectory: true,
+					isFile: false,
+					name: entry.name,
+				});
+				subdirs.push({ dir: fullPath, prefix: relativePath });
+			} else if (entry.isFile()) {
+				results.push({
+					relativePath,
+					fullPath,
+					isDirectory: false,
+					isFile: true,
+					name: entry.name,
+				});
+			}
+		}
+
+		if (subdirs.length > 0) {
+			await Promise.all(subdirs.map((sub) => visit(sub.dir, sub.prefix)));
+		}
+	}
+
+	await visit(projectDir, "");
+	return results;
+}
+
 export async function getDeckFiles(projectId: string): Promise<DeckFile[]> {
-	const projectDir = await getProjectDirectory(projectId);
-	const entries = await Array.fromAsync(
-		glob("**/*", {
-			cwd: projectDir,
-			withFileTypes: true,
-			exclude: (dirent) => dirent.name.startsWith("."),
-		}),
-	);
+	const projectDir = getProjectDirectoryPath(projectId);
+	const entries = await walkProjectEntries(projectDir);
 
 	return entries
 		.filter(
-			(dirent) =>
-				dirent.isDirectory() || extname(dirent.name).toLowerCase() !== DOCUMENT_STATE_SUFFIX,
+			(entry) => entry.isDirectory || extname(entry.name).toLowerCase() !== DOCUMENT_STATE_SUFFIX,
 		)
-		.map((dirent) => {
-			const id = relative(projectDir, join(dirent.parentPath, dirent.name)).replace(/\\/g, "/");
-			if (dirent.isDirectory()) {
-				return { id, label: id, type: "folder" as const };
+		.map((entry) => {
+			if (entry.isDirectory) {
+				return { id: entry.relativePath, label: entry.relativePath, type: "folder" as const };
 			}
-			return { id, label: id, type: getFileType(id) ?? ("asset" as const) };
+			return {
+				id: entry.relativePath,
+				label: entry.relativePath,
+				type: getFileType(entry.relativePath) ?? ("asset" as const),
+			};
 		})
 		.sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -135,36 +204,47 @@ export type ProjectContentUsage = {
 	fileBytes: Map<string, number>;
 };
 
+const LSTAT_CONCURRENCY = 32;
+
 export async function getProjectContentUsage(projectId: string): Promise<ProjectContentUsage> {
-	const projectDir = await getProjectDirectory(projectId);
+	const projectDir = getProjectDirectoryPath(projectId);
+	const entries = await walkProjectEntries(projectDir);
 	const fileBytes = new Map<string, number>();
 	let totalBytes = 0;
 	let folderCount = 0;
-	for await (const dirent of glob("**/*", {
-		cwd: projectDir,
-		withFileTypes: true,
-		exclude: (entry) => entry.name.startsWith("."),
-	})) {
-		if (dirent.isDirectory()) {
-			folderCount++;
-			continue;
-		}
-		if (!dirent.isFile()) {
-			continue;
-		}
-		const fullPath = join(dirent.parentPath, dirent.name);
-		let size = 0;
-		try {
-			size = (await lstat(fullPath)).size;
-		} catch {
-			// The file disappeared while counting.
-		}
-		totalBytes += size;
-		// Saved collaboration state takes disk space but is not a project entry.
-		if (extname(dirent.name).toLowerCase() !== DOCUMENT_STATE_SUFFIX) {
-			fileBytes.set(relative(projectDir, fullPath).replace(/\\/g, "/"), size);
+	const files: WalkedEntry[] = [];
+
+	for (const entry of entries) {
+		if (entry.isDirectory) {
+			folderCount += 1;
+		} else if (entry.isFile) {
+			files.push(entry);
 		}
 	}
+
+	for (let offset = 0; offset < files.length; offset += LSTAT_CONCURRENCY) {
+		const batch = files.slice(offset, offset + LSTAT_CONCURRENCY);
+		const sizes = await Promise.all(
+			batch.map(async (entry) => {
+				try {
+					return (await lstat(entry.fullPath)).size;
+				} catch {
+					// The file disappeared while counting.
+					return 0;
+				}
+			}),
+		);
+		for (let i = 0; i < batch.length; i += 1) {
+			const entry = batch[i]!;
+			const size = sizes[i]!;
+			totalBytes += size;
+			// Saved collaboration state takes disk space but is not a project entry.
+			if (extname(entry.name).toLowerCase() !== DOCUMENT_STATE_SUFFIX) {
+				fileBytes.set(entry.relativePath, size);
+			}
+		}
+	}
+
 	return { fileCount: fileBytes.size + folderCount, totalBytes, fileBytes };
 }
 
@@ -209,7 +289,7 @@ export async function createProjectZipStream(projectId: string): Promise<Readabl
 
 	await collectEntries("");
 
-	const archive = new ZipArchive({ zlib: { level: 9 } });
+	const archive = new ZipArchive({ zlib: { level: 6 } });
 
 	for (const entry of zipEntries) {
 		if (entry.type === "directory") {
@@ -218,7 +298,11 @@ export async function createProjectZipStream(projectId: string): Promise<Readabl
 		}
 
 		if (entry.fullPath) {
-			archive.file(entry.fullPath, { name: entry.path });
+			const entryData: ZipEntryData = {
+				name: entry.path,
+				store: STORE_ONLY_ZIP_EXTENSIONS.has(extname(entry.path).toLowerCase()),
+			};
+			archive.file(entry.fullPath, entryData);
 		}
 	}
 
@@ -281,7 +365,7 @@ export async function getDocumentBinary(documentName: string): Promise<Uint8Arra
 
 	try {
 		const buf = await readFile(documentStatePath(filePath));
-		return new Uint8Array(buf);
+		return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 	} catch (error) {
 		if (isMissingFileError(error)) {
 			return undefined;
@@ -289,6 +373,15 @@ export async function getDocumentBinary(documentName: string): Promise<Uint8Arra
 
 		throw error;
 	}
+}
+
+export async function getDocumentFileStats(documentName: string): Promise<Stats | undefined> {
+	const filePath = resolveDocumentPath(documentName);
+	if (!filePath) {
+		return undefined;
+	}
+	const info = await getFileStatsSafe(filePath);
+	return info?.isFile() ? info : undefined;
 }
 
 export async function documentFileExists(documentName: string): Promise<boolean> {
@@ -398,7 +491,15 @@ export async function readProjectFile(
 	}
 
 	try {
-		return new Uint8Array(await readFile(filePath));
+		const buf = await readFile(filePath);
+		if (
+			buf.byteOffset === 0 &&
+			buf.byteLength === buf.buffer.byteLength &&
+			buf.buffer instanceof ArrayBuffer
+		) {
+			return new Uint8Array(buf.buffer, 0, buf.byteLength);
+		}
+		return new Uint8Array(buf);
 	} catch (error) {
 		if (isMissingFileError(error)) {
 			return undefined;
@@ -406,6 +507,58 @@ export async function readProjectFile(
 
 		throw error;
 	}
+}
+
+export type OpenedProjectFileHandle = {
+	handle: FileHandle;
+	size: number;
+	mtimeMs: number;
+};
+
+/**
+ * Opens a single file handle and reads its metadata via fstat, so subsequent
+ * streaming reads the exact inode whose size was reported in Content-Length.
+ */
+export async function openProjectFileHandle(
+	projectId: string,
+	fileId: string,
+): Promise<OpenedProjectFileHandle | undefined> {
+	const filePath = resolveProjectFilePath(projectId, fileId);
+	if (!filePath) {
+		return undefined;
+	}
+
+	let handle: FileHandle;
+	try {
+		handle = await open(filePath, "r");
+	} catch {
+		return undefined;
+	}
+
+	try {
+		const fileStat = await handle.stat();
+		if (!fileStat.isFile()) {
+			await handle.close();
+			return undefined;
+		}
+		return {
+			handle,
+			size: fileStat.size,
+			mtimeMs: fileStat.mtimeMs,
+		};
+	} catch {
+		await handle.close().catch(() => undefined);
+		return undefined;
+	}
+}
+
+export function createBoundedProjectFileStream(
+	opened: OpenedProjectFileHandle,
+	range?: { start: number; end: number },
+): Readable {
+	const start = range ? range.start : 0;
+	const end = range ? range.end : opened.size - 1;
+	return opened.handle.createReadStream({ start, end, autoClose: true });
 }
 
 type OpenedProjectFile = {
@@ -516,7 +669,11 @@ export async function saveProjectFile(
 	}
 
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(filePath, data, { flag });
+	if (flag) {
+		await writeFile(filePath, data, { flag });
+		return;
+	}
+	await writeFileAtomically(filePath, data);
 }
 
 export async function saveProjectFileFromStream(

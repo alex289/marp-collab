@@ -5,7 +5,7 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createInsufficientScopeError } from "better-auth/oauth2";
 import { z } from "zod";
 import { auth } from "../auth.ts";
-import { db } from "../db/db.ts";
+import { getUserById } from "../db/models/user.ts";
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES, mcpResource } from "./config.ts";
 import { createPresentationServer, WRITE_TOOL_NAMES } from "./server.ts";
 
@@ -21,10 +21,7 @@ const writeToolCallSchema = z.object({
 const handleMcp = requireMcpAuth(
 	auth,
 	async (request, claims) => {
-		if (
-			typeof claims.sub !== "string" ||
-			!db.prepare("select id from user where id = ?").get(claims.sub)
-		) {
+		if (typeof claims.sub !== "string" || !getUserById(claims.sub)) {
 			return Response.json({ error: "User not found" }, { status: 401 });
 		}
 		const scopes = new Set(typeof claims.scope === "string" ? claims.scope.split(" ") : []);

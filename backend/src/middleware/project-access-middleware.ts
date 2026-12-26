@@ -1,10 +1,12 @@
 import { beginProjectWrite } from "../projects/project-operations.ts";
 import { createMiddleware } from "hono/factory";
-import { getProjectAccess, type ProjectAccess } from "../projects/access-policy.ts";
+import type { Project } from "../db/models/project.ts";
+import { getProjectWithAccess, type ProjectAccess } from "../projects/access-policy.ts";
 import type { HonoVariables } from "../types.ts";
 
 export type ProjectRouteVariables = HonoVariables & {
 	projectAccess: ProjectAccess;
+	project?: Project;
 };
 
 type ProjectRouteEnvironment = {
@@ -20,9 +22,11 @@ export const requireProjectAccess = createMiddleware<ProjectRouteEnvironment>(as
 	// Asset tokens are used for access to project assets from sandboxed iframes
 	if (c.get("assetTokenProjectId") === projectId) {
 		const tokenUserId = c.get("assetTokenUserId");
-		if (!tokenUserId || !getProjectAccess(projectId, tokenUserId)) {
+		const resolved = tokenUserId ? getProjectWithAccess(projectId, tokenUserId) : undefined;
+		if (!resolved) {
 			return c.json({ error: "Project not found or access denied" }, 403);
 		}
+		c.set("project", resolved.project);
 		c.set("projectAccess", { isOwner: false, readOnly: true });
 		await next();
 		return;
@@ -33,12 +37,13 @@ export const requireProjectAccess = createMiddleware<ProjectRouteEnvironment>(as
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 
-	const access = getProjectAccess(projectId, user.id);
-	if (!access) {
+	const resolved = getProjectWithAccess(projectId, user.id);
+	if (!resolved) {
 		return c.json({ error: "Project not found or access denied" }, 403);
 	}
 
-	c.set("projectAccess", access);
+	c.set("project", resolved.project);
+	c.set("projectAccess", resolved.access);
 	await next();
 });
 

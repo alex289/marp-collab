@@ -3,11 +3,13 @@ import { z } from "zod";
 import { documentBelongsToProject, toDocumentName } from "../../../shared/collaboration.ts";
 import { DEFAULT_DECK_FILE } from "../../../shared/project-templates.ts";
 import { getCurrentDocumentContent } from "../collab/document-content.ts";
+import { collabServer } from "../collab/hocuspocus.ts";
 import { renderMarkdownForSlides } from "../collab/marp-render.ts";
 import { GotenbergBusyError, withCoverRenderSlot } from "../helpers/gotenberg.ts";
 import { logger } from "../helpers/logger.ts";
 import {
 	getDeckFiles,
+	getDocumentFileStats,
 	getProjectFileStats,
 	isMarkdownFileId,
 	readCoverCache,
@@ -28,10 +30,13 @@ const metadataSchema = z.object({
 	etag: z.string(),
 });
 
+type DocumentStatSignature = { size: number; mtimeMs: number; ctimeMs: number };
+
 type Cover = { image: ArrayBuffer; etag: string };
 type CachedCover = {
 	sources: string;
 	documents: Map<string, string>;
+	documentStats?: Map<string, DocumentStatSignature | null>;
 	assets: string[];
 	assetKey: string;
 	slideKey: string;
@@ -54,7 +59,11 @@ function imageTag(image: Uint8Array) {
 	return '"' + createHash("sha256").update(image).digest("hex") + '"';
 }
 
-async function restoreCover(projectId: string, deckId: string): Promise<CachedCover | undefined> {
+async function restoreCover(
+	projectId: string,
+	deckId: string,
+	expectedSources: string,
+): Promise<CachedCover | undefined> {
 	try {
 		const saved = await readCoverCache(projectId, MAX_IMAGE_BYTES);
 		if (!saved) {
@@ -63,12 +72,15 @@ async function restoreCover(projectId: string, deckId: string): Promise<CachedCo
 		const { documents, etag, sources, assets, assetKey, slideKey } = metadataSchema.parse(
 			JSON.parse(saved.metadata),
 		);
+		if (sources !== expectedSources) {
+			return;
+		}
 		const hashes = new Map(Object.entries(documents));
 		// A crash between the two atomic writes can leave metadata for an older JPEG.
 		if (
-			imageTag(saved.image) !== etag ||
 			!hashes.has(toDocumentName(projectId, deckId)) ||
-			[...hashes.keys()].some((name) => !documentBelongsToProject(name, projectId))
+			[...hashes.keys()].some((name) => !documentBelongsToProject(name, projectId)) ||
+			imageTag(saved.image) !== etag
 		) {
 			return;
 		}
@@ -88,7 +100,7 @@ async function restoreCover(projectId: string, deckId: string): Promise<CachedCo
 
 async function saveCover(projectId: string, cached: CachedCover) {
 	remember(covers, projectId, cached);
-	const { documents, cover, ...inputs } = cached;
+	const { documents, documentStats: _stats, cover, ...inputs } = cached;
 	const metadata = JSON.stringify({
 		version: 1,
 		...inputs,
@@ -106,19 +118,61 @@ function fingerprint(content: string | undefined) {
 	return content === undefined ? "missing" : createHash("sha256").update(content).digest("hex");
 }
 
-async function documentsUnchanged(documents: Map<string, string>) {
-	for (const [name, hash] of documents) {
-		if (fingerprint(await getCurrentDocumentContent(name)) !== hash) {
-			return false;
-		}
+function sameStat(
+	a: DocumentStatSignature | null | undefined,
+	b: DocumentStatSignature | null,
+): boolean {
+	if (a === undefined) {
+		return false;
 	}
-	return true;
+	if (a === null || b === null) {
+		return a === b;
+	}
+	return a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+}
+
+async function readDocumentStatSignature(name: string): Promise<DocumentStatSignature | null> {
+	const info = await getDocumentFileStats(name);
+	return info ? { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs } : null;
+}
+
+async function documentsUnchanged(cached: CachedCover): Promise<boolean> {
+	const entries = Array.from(cached.documents.entries());
+	const nextStats = cached.documentStats ?? new Map<string, DocumentStatSignature | null>();
+
+	const checks = await Promise.all(
+		entries.map(async ([name, hash]) => {
+			// Live Yjs documents can hold unsaved edits, so always compare their content.
+			if (collabServer.documents.has(name)) {
+				nextStats.delete(name);
+				return fingerprint(await getCurrentDocumentContent(name)) === hash;
+			}
+			const currentStat = await readDocumentStatSignature(name);
+			if (sameStat(nextStats.get(name), currentStat)) {
+				return true;
+			}
+			const content = await getCurrentDocumentContent(name);
+			if (fingerprint(content) !== hash) {
+				return false;
+			}
+			nextStats.set(name, currentStat);
+			return true;
+		}),
+	);
+
+	if (checks.every(Boolean)) {
+		cached.documentStats = nextStats;
+		return true;
+	}
+	return false;
 }
 
 async function assetFingerprint(projectId: string, assets: string[]) {
+	const stats = await Promise.all(assets.map((id) => getProjectFileStats(projectId, id)));
 	const hash = createHash("sha256");
-	for (const id of assets) {
-		const info = await getProjectFileStats(projectId, id);
+	for (let i = 0; i < assets.length; i += 1) {
+		const id = assets[i]!;
+		const info = stats[i];
 		hash.update(JSON.stringify([id, info?.size, info?.mtimeMs, info?.ctimeMs]));
 	}
 	return hash.digest("hex");
@@ -134,10 +188,10 @@ async function loadCover(projectId: string): Promise<Cover | undefined> {
 	}
 	const themes = files.filter(({ id }) => id.toLowerCase().endsWith(".css"));
 	const sources = JSON.stringify([deck.id, ...themes.map(({ id }) => id)]);
-	const cached = covers.get(projectId) ?? (await restoreCover(projectId, deck.id));
+	const cached = covers.get(projectId) ?? (await restoreCover(projectId, deck.id, sources));
 	if (
 		cached?.sources === sources &&
-		(await documentsUnchanged(cached.documents)) &&
+		(await documentsUnchanged(cached)) &&
 		(await assetFingerprint(projectId, cached.assets)) === cached.assetKey
 	) {
 		remember(covers, projectId, cached);
@@ -146,12 +200,25 @@ async function loadCover(projectId: string): Promise<Cover | undefined> {
 
 	return withCoverRenderSlot(async (screenshot) => {
 		// Track exactly the documents Marp reads, including missing includes and live edits.
+		// Stat before reading so a concurrent write can never pair old content with a newer stat.
 		const documents = new Map<string, string>();
-		const rendered = await renderMarkdownForSlides(projectId, deck.id, async (name) => {
-			const content = await getCurrentDocumentContent(name);
-			documents.set(name, fingerprint(content));
-			return content;
-		});
+		const documentStats = new Map<string, DocumentStatSignature | null>();
+		const rendered = await renderMarkdownForSlides(
+			projectId,
+			deck.id,
+			async (name) => {
+				const statSig = collabServer.documents.has(name)
+					? undefined
+					: await readDocumentStatSignature(name);
+				const content = await getCurrentDocumentContent(name);
+				documents.set(name, fingerprint(content));
+				if (statSig !== undefined && !collabServer.documents.has(name)) {
+					documentStats.set(name, statSig);
+				}
+				return content;
+			},
+			{ deckFiles: files, firstSlideOnly: true },
+		);
 		const first = rendered?.slides[0];
 		if (!rendered || !first) {
 			return;
@@ -161,7 +228,7 @@ async function loadCover(projectId: string): Promise<Cover | undefined> {
 			.map(([id]) => id);
 		const assetKey = await assetFingerprint(projectId, assets);
 		const slideKey = createHash("sha256").update(first.html).update(rendered.css).digest("hex");
-		const inputs = { sources, documents, assets, assetKey, slideKey };
+		const inputs = { sources, documents, documentStats, assets, assetKey, slideKey };
 		if (cached?.slideKey === slideKey && cached.assetKey === assetKey) {
 			await saveCover(projectId, { ...inputs, cover: cached.cover });
 			return cached.cover;

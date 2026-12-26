@@ -290,4 +290,33 @@ describe("project Git merge", () => {
 		);
 		equal(await git.resolveRef({ fs, dir, ref: "refs/heads/main" }), before);
 	});
+
+	test("merges distinct files that share a basename without mixing their contents", async () => {
+		const dir = join(tempDir, "same-basename");
+		await git.init({ fs, dir, defaultBranch: "main" });
+		await mkdir(join(dir, "a"));
+		await commitFile(dir, "slides.md", "Root top\nRoot mid\nRoot bottom\n");
+		await commitFile(dir, "a/slides.md", "Nested top\nNested mid\nNested bottom\n");
+		await git.branch({ fs, dir, ref: "remote" });
+
+		await commitFile(dir, "slides.md", "Root top (project)\nRoot mid\nRoot bottom\n");
+		await commitFile(dir, "a/slides.md", "Nested top (project)\nNested mid\nNested bottom\n");
+
+		await git.checkout({ fs, dir, ref: "remote", force: true });
+		await commitFile(dir, "slides.md", "Root top\nRoot mid\nRoot bottom (remote)\n");
+		await commitFile(dir, "a/slides.md", "Nested top\nNested mid\nNested bottom (remote)\n");
+
+		await git.checkout({ fs, dir, ref: "main", force: true });
+		const result = await merge({ dir, ours: "refs/heads/main", theirs: "remote", author });
+
+		deepEqual(result.overlapping, []);
+		equal(
+			await readFile(join(dir, "slides.md"), "utf8"),
+			"Root top (project)\nRoot mid\nRoot bottom (remote)\n",
+		);
+		equal(
+			await readFile(join(dir, "a/slides.md"), "utf8"),
+			"Nested top (project)\nNested mid\nNested bottom (remote)\n",
+		);
+	});
 });

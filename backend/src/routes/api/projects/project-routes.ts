@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import z from "zod";
 import {
 	deleteProject,
-	getProjectById,
 	getProjectsByOwnerId,
 	ProjectFolderNotFoundError,
 	setProjectFolder,
@@ -11,7 +10,7 @@ import {
 } from "../../../db/models/project.ts";
 import { getProjectFoldersByOwnerId } from "../../../db/models/project-folder.ts";
 import { getCollaborationsByUserId } from "../../../db/models/project-collaborator.ts";
-import { getProjectAuthorization } from "../../../projects/access-policy.ts";
+import { getProjectAuthorization, getProjectWithAccess } from "../../../projects/access-policy.ts";
 import { provisionProjectFromTemplate } from "../../../projects/project-provisioning.ts";
 import type { HonoVariables } from "../../../types.ts";
 import {
@@ -79,22 +78,17 @@ app.get("/:projectId", (c) => {
 
 	const { projectId } = c.req.param();
 
-	const authorization = getProjectAuthorization(projectId, user.id, "read");
-	if (!authorization.allowed) {
+	const resolved = getProjectWithAccess(projectId, user.id);
+	if (!resolved) {
 		return c.json({ error: "Project not found or access denied" }, 403);
 	}
-
-	const storedProject = getProjectById(projectId);
-	if (!storedProject) {
-		return c.json({ error: "Project not found" }, 404);
-	}
-	const { folderId, ...project } = storedProject;
+	const { folderId, ...project } = resolved.project;
 
 	return c.json({
 		project,
-		isOwner: authorization.access.isOwner,
-		readOnly: authorization.access.readOnly,
-		folderId: authorization.access.isOwner ? folderId : null,
+		isOwner: resolved.access.isOwner,
+		readOnly: resolved.access.readOnly,
+		folderId: resolved.access.isOwner ? folderId : null,
 	});
 });
 

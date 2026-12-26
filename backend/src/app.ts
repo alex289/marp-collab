@@ -102,25 +102,21 @@ if (!isDev()) {
 	// The shell carries a per-response CSP nonce, so it must not come from the static handler.
 	app.get("/", appShell);
 
-	app.use(
-		"*",
-		serveStatic({
-			root: "./frontend",
-			precompressed: true,
-			onFound: (_path, c) => {
-				const hasExtension = extname(c.req.path) !== "";
-
-				const isServiceWorkerFile = c.req.path === "/sw.js" || c.req.path === "/registerSW.js";
-
-				if (hasExtension && !isServiceWorkerFile) {
-					c.header("Cache-Control", `private, immutable, max-age=86400`);
-				} else {
-					// Revalidate the app shell and service workers so they pick up each deployment's hashed assets.
-					c.header("Cache-Control", "no-cache");
-				}
-			},
-		}),
-	);
+	const staticHandler = serveStatic({
+		root: "./frontend",
+		precompressed: true,
+		onFound: (_path, c) => {
+			if (c.req.path.startsWith("/assets/")) {
+				// Vite content-hashes files under /assets/, so they can be cached long-term.
+				c.header("Cache-Control", "public, max-age=31536000, immutable");
+			} else {
+				// Revalidate unhashed root files and service workers so they pick up each deploy.
+				c.header("Cache-Control", "no-cache");
+			}
+		},
+	});
+	// Skip synchronous filesystem stats for extensionless SPA routes.
+	app.use("*", (c, next) => (extname(c.req.path) !== "" ? staticHandler(c, next) : next()));
 
 	// Client-side routes need the app shell when no static file matches.
 	app.get("*", appShell);

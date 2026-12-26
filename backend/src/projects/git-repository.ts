@@ -54,11 +54,16 @@ async function readRefs(dir: string): Promise<Record<string, string>> {
 }
 
 async function countLooseObjects(dir: string): Promise<number> {
+	const objDir = objectDirectory(dir);
+	const fanouts = (await readdir(objDir).catch(() => [] as string[])).filter((fanout) =>
+		/^[0-9a-f]{2}$/.test(fanout),
+	);
+	const counts = await Promise.all(
+		fanouts.map(async (fanout) => (await readdir(join(objDir, fanout)).catch(() => [])).length),
+	);
 	let count = 0;
-	for (const fanout of await readdir(objectDirectory(dir)).catch(() => [] as string[])) {
-		if (/^[0-9a-f]{2}$/.test(fanout)) {
-			count += (await readdir(join(objectDirectory(dir), fanout)).catch(() => [])).length;
-		}
+	for (const n of counts) {
+		count += n;
 	}
 	return count;
 }
@@ -99,12 +104,13 @@ export async function restoreRepository(
 	dir: string,
 	snapshot: RepositorySnapshot,
 ): Promise<{ repacked: boolean }> {
-	for (const ref of Object.keys(await readRefs(dir))) {
+	const current = await readRefs(dir);
+	for (const ref of Object.keys(current)) {
 		if (!(ref in snapshot.refs)) {
 			await git.deleteRef({ fs, dir, ref });
+			delete current[ref];
 		}
 	}
-	const current = await readRefs(dir);
 	for (const [ref, value] of Object.entries(snapshot.refs)) {
 		if (current[ref] !== value) {
 			const symbolic = !/^[0-9a-f]{40}$/.test(value);

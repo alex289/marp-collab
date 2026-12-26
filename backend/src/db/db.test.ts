@@ -31,7 +31,7 @@ describe("database initialization and migrations", () => {
 
 	test("user_version equals number of applied migrations", () => {
 		const version = db.pragma("user_version", { simple: true });
-		equal(version, 6);
+		equal(version, 7);
 	});
 
 	test("creates all auth tables", () => {
@@ -66,7 +66,14 @@ describe("database initialization and migrations", () => {
 	});
 
 	test("creates expected indexes", () => {
-		for (const idx of ["session_userId_idx", "account_userId_idx", "verification_identifier_idx"]) {
+		for (const idx of [
+			"session_userId_idx",
+			"account_userId_idx",
+			"verification_identifier_idx",
+			"project_ownerId_createdAt_idx",
+			"project_collaborator_userId_createdAt_idx",
+			"project_folder_ownerId_name_idx",
+		]) {
 			const row = db
 				.prepare("select name from sqlite_master where type='index' and name=?")
 				.get(idx);
@@ -84,7 +91,7 @@ describe("database initialization and migrations", () => {
 
 	test("runMigrations is idempotent", () => {
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 6);
+		equal(db.pragma("user_version", { simple: true }), 7);
 	});
 });
 
@@ -98,7 +105,7 @@ test("a failed migration rolls back schema changes and leaves the database retry
 
 		db.exec('drop table "oauthClient"');
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 6);
+		equal(db.pragma("user_version", { simple: true }), 7);
 		ok(db.prepare("select name from sqlite_master where name = 'jwks'").get());
 	} finally {
 		db.close();

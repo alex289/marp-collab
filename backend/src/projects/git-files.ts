@@ -1,4 +1,5 @@
-import { copyFile, lstat, mkdir, readdir, rm, rmdir, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, lstat, mkdir, open, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { getFileType, isEditableExtension } from "../helpers/file-allowlist.ts";
 import {
@@ -36,12 +37,26 @@ async function supportedFiles(dir: string, prefix = ""): Promise<string[]> {
 	return files;
 }
 
+const STAT_CONCURRENCY = 32;
+
+async function statSizes(dir: string, files: string[]): Promise<number[]> {
+	const sizes: number[] = [];
+	for (let offset = 0; offset < files.length; offset += STAT_CONCURRENCY) {
+		const batch = files.slice(offset, offset + STAT_CONCURRENCY);
+		const results = await Promise.all(
+			batch.map(async (path) => (await stat(join(dir, path))).size),
+		);
+		sizes.push(...results);
+	}
+	return sizes;
+}
+
 /** Apply the project import limits, so a Git sync cannot fill the disk either. */
 async function assertWithinLimits(
 	dir: string,
 	files: string[],
 	intoProject: boolean,
-): Promise<number> {
+): Promise<{ total: number; sizes: Map<string, number> }> {
 	if (files.length > MAX_PROJECT_FILE_COUNT) {
 		throw new ProjectGitContentError(
 			`Git sync supports at most ${MAX_PROJECT_FILE_COUNT} files per project`,
@@ -53,10 +68,14 @@ async function assertWithinLimits(
 			folders.add(folder);
 		}
 	}
+	const fileSizes = await statSizes(dir, files);
+	const sizes = new Map<string, number>();
 	let total = 0;
 	let documentsTotal = 0;
-	for (const path of files) {
-		const { size } = await stat(join(dir, path));
+	for (let i = 0; i < files.length; i += 1) {
+		const path = files[i]!;
+		const size = fileSizes[i]!;
+		sizes.set(path, size);
 		if (size > MAX_PROJECT_FILE_BYTES) {
 			throw new ProjectGitContentError(`File exceeds the size limit: ${path}`);
 		}
@@ -80,15 +99,49 @@ async function assertWithinLimits(
 			}
 		}
 	}
-	return total;
+	return { total, sizes };
 }
 
-async function totalSize(dir: string, files: string[]): Promise<number> {
+async function totalSize(
+	dir: string,
+	files: string[],
+): Promise<{ total: number; sizes: Map<string, number> }> {
+	const fileSizes = await statSizes(dir, files);
+	const sizes = new Map<string, number>();
 	let total = 0;
-	for (const path of files) {
-		total += (await stat(join(dir, path))).size;
+	for (let i = 0; i < files.length; i += 1) {
+		const size = fileSizes[i]!;
+		sizes.set(files[i]!, size);
+		total += size;
 	}
-	return total;
+	return { total, sizes };
+}
+
+const COMPARE_CHUNK_BYTES = 64 * 1024;
+
+async function filesHaveSameContent(leftPath: string, rightPath: string): Promise<boolean> {
+	const [left, right] = await Promise.all([open(leftPath, "r"), open(rightPath, "r")]);
+	try {
+		const leftBuf = Buffer.allocUnsafe(COMPARE_CHUNK_BYTES);
+		const rightBuf = Buffer.allocUnsafe(COMPARE_CHUNK_BYTES);
+		while (true) {
+			const [leftRead, rightRead] = await Promise.all([
+				left.read(leftBuf, 0, COMPARE_CHUNK_BYTES, null),
+				right.read(rightBuf, 0, COMPARE_CHUNK_BYTES, null),
+			]);
+			if (leftRead.bytesRead !== rightRead.bytesRead) {
+				return false;
+			}
+			if (leftRead.bytesRead === 0) {
+				return true;
+			}
+			if (leftBuf.compare(rightBuf, 0, rightRead.bytesRead, 0, leftRead.bytesRead) !== 0) {
+				return false;
+			}
+		}
+	} finally {
+		await Promise.all([left.close(), right.close()]);
+	}
 }
 
 async function removeEmptiedParents(root: string, path: string): Promise<void> {
@@ -131,10 +184,14 @@ async function assertNothingInTheWay(
 	files: Iterable<string>,
 	removed: Set<string>,
 ): Promise<void> {
+	const verifiedDirs = new Set<string>();
 	for (const path of files) {
 		const parts = path.split("/");
 		for (let index = 1; index <= parts.length; index++) {
 			const current = parts.slice(0, index).join("/");
+			if (index < parts.length && verifiedDirs.has(current)) {
+				continue;
+			}
 			const stats = await lstat(join(destination, current)).catch(() => null);
 			if (!stats) {
 				break;
@@ -145,6 +202,9 @@ async function assertNothingInTheWay(
 					: stats.isDirectory() && !(await emptiedBy(destination, current, removed));
 			if (blocked) {
 				throw new ProjectGitContentError(`Cannot copy ${path}: ${current} is in the way`);
+			}
+			if (index < parts.length && stats.isDirectory()) {
+				verifiedDirs.add(current);
 			}
 		}
 	}
@@ -165,12 +225,17 @@ export async function syncSupportedFiles(
 		checkStorage?: (incomingBytes: number, replacedBytes: number) => Promise<void>;
 	} = {},
 ): Promise<void> {
-	await mkdir(source, { recursive: true });
-	await mkdir(destination, { recursive: true });
-	const sourceFiles = await supportedFiles(source);
-	const incomingBytes = await assertWithinLimits(source, sourceFiles, intoProject);
-	const destinationFiles = await supportedFiles(destination);
-	await checkStorage?.(incomingBytes, await totalSize(destination, destinationFiles));
+	await Promise.all([mkdir(source, { recursive: true }), mkdir(destination, { recursive: true })]);
+	const [sourceFiles, destinationFiles] = await Promise.all([
+		supportedFiles(source),
+		supportedFiles(destination),
+	]);
+	const [{ total: incomingBytes, sizes: sourceSizes }, { total: replacedBytes, sizes: destSizes }] =
+		await Promise.all([
+			assertWithinLimits(source, sourceFiles, intoProject),
+			totalSize(destination, destinationFiles),
+		]);
+	await checkStorage?.(incomingBytes, replacedBytes);
 	const files = new Set(sourceFiles);
 	const removedFiles = destinationFiles.filter((path) => !files.has(path));
 	const removed = new Set(removedFiles);
@@ -190,8 +255,30 @@ export async function syncSupportedFiles(
 		}
 		await removeEmptiedParents(destination, path);
 	}
+	const createdDirs = new Set<string>();
 	for (const path of files) {
-		await mkdir(dirname(join(destination, path)), { recursive: true });
-		await copyFile(join(source, path), join(destination, path));
+		const sourcePath = join(source, path);
+		const destPath = join(destination, path);
+		// Skip copying unchanged files so .git/index stat caches stay valid across syncs.
+		if (
+			destSizes.get(path) === sourceSizes.get(path) &&
+			(await filesHaveSameContent(sourcePath, destPath))
+		) {
+			continue;
+		}
+		const targetDir = dirname(destPath);
+		if (!createdDirs.has(targetDir)) {
+			await mkdir(targetDir, { recursive: true });
+			createdDirs.add(targetDir);
+		}
+		// Copy via a hidden temp file + rename so concurrent readers on the old inode never see truncation.
+		const tempPath = join(targetDir, `.${randomUUID()}.tmp`);
+		try {
+			await copyFile(sourcePath, tempPath);
+			await rename(tempPath, destPath);
+		} catch (error) {
+			await rm(tempPath, { force: true });
+			throw error;
+		}
 	}
 }

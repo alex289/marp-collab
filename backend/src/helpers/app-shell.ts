@@ -21,28 +21,43 @@ function webSocketOrigin(appUrl: string | undefined): string | undefined {
 	}
 }
 
+const cspPartsCache = new Map<string, { prefix: string; suffix: string }>();
+
+function getCspParts(appUrl: string | undefined): { prefix: string; suffix: string } {
+	const key = appUrl ?? "";
+	let cached = cspPartsCache.get(key);
+	if (!cached) {
+		const connectSrc = ["'self'", webSocketOrigin(appUrl)].filter(Boolean).join(" ");
+		cached = {
+			prefix: "default-src 'self'; script-src 'self' 'nonce-",
+			suffix: [
+				"'",
+				"style-src * 'unsafe-inline'",
+				"img-src * data: blob:",
+				"font-src * data:",
+				"media-src * data: blob:",
+				`connect-src ${connectSrc}`,
+				"frame-src 'self' blob:",
+				"worker-src 'self'",
+				"manifest-src 'self'",
+				"object-src 'none'",
+				"base-uri 'none'",
+				"form-action 'self'",
+				"frame-ancestors 'self'",
+			].join("; "),
+		};
+		cspPartsCache.set(key, cached);
+	}
+	return cached;
+}
+
 /**
  * Slide previews are `srcdoc` iframes that inherit this policy, so slide content may load images,
  * fonts and styles from anywhere; only scripts are restricted.
  */
 export function buildContentSecurityPolicy(nonce: string, appUrl: string | undefined): string {
-	const connectSrc = ["'self'", webSocketOrigin(appUrl)].filter(Boolean).join(" ");
-	return [
-		"default-src 'self'",
-		`script-src 'self' 'nonce-${nonce}'`,
-		"style-src * 'unsafe-inline'",
-		"img-src * data: blob:",
-		"font-src * data:",
-		"media-src * data: blob:",
-		`connect-src ${connectSrc}`,
-		"frame-src 'self' blob:",
-		"worker-src 'self'",
-		"manifest-src 'self'",
-		"object-src 'none'",
-		"base-uri 'none'",
-		"form-action 'self'",
-		"frame-ancestors 'self'",
-	].join("; ");
+	const { prefix, suffix } = getCspParts(appUrl);
+	return `${prefix}${nonce}${suffix}`;
 }
 
 export function createCspNonce(): string {

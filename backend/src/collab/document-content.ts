@@ -4,7 +4,7 @@ import {
 	normalizeLineEndings,
 } from "../../../shared/collaboration.ts";
 import { collabServer } from "./hocuspocus.ts";
-import { getDocumentContent } from "../projects/storage.ts";
+import { documentFileExists, getDocumentContent } from "../projects/storage.ts";
 import { loadDocumentState, persistDocument } from "./document-state.ts";
 
 /** Live edits take precedence over the saved text file. */
@@ -21,13 +21,18 @@ export async function getCollabDocumentContent(documentName: string): Promise<st
 	if (live) {
 		return live.getText(DOCUMENT_CONTENT_KEY).toJSON();
 	}
-	const content = await getDocumentContent(documentName);
-	if (content === undefined) {
+	// Check existence alongside .yjs load so we avoid reading and discarding the text file when .yjs exists.
+	const [exists, document] = await Promise.all([
+		documentFileExists(documentName),
+		loadDocumentState(documentName),
+	]);
+	if (!exists) {
+		document?.destroy();
 		return undefined;
 	}
-	const document = await loadDocumentState(documentName);
 	if (!document) {
-		return normalizeLineEndings(content);
+		const content = await getDocumentContent(documentName);
+		return content === undefined ? undefined : normalizeLineEndings(content);
 	}
 	try {
 		return document.getText(DOCUMENT_CONTENT_KEY).toJSON();

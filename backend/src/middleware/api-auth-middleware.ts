@@ -51,7 +51,14 @@ export const apiAuthMiddleware = createMiddleware<{ Variables: HonoVariables }>(
 		return next();
 	}
 
-	const session = await auth.api.getSession({ headers: c.req.raw.headers });
+	const { headers, response: session } = await auth.api.getSession({
+		headers: c.req.raw.headers,
+		returnHeaders: true,
+	});
+	// Forward Better Auth cookie refreshes (including session_data cookieCache) to the client.
+	for (const cookie of headers.getSetCookie()) {
+		c.header("Set-Cookie", cookie, { append: true });
+	}
 	if (!session) {
 		return c.json({ error: "Unauthorized" }, 401);
 	}

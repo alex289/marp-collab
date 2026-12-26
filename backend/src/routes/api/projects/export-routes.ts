@@ -5,20 +5,29 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { renderMarkdownForPdf } from "../../../collab/marp-render.ts";
-import { getProjectById } from "../../../db/models/project.ts";
 import {
 	GotenbergBusyError,
 	RenderAssetsTooLargeError,
 	renderPdfViaGotenberg,
 } from "../../../helpers/gotenberg.ts";
 import { logger } from "../../../helpers/logger.ts";
-import { getProjectAuthorization } from "../../../projects/access-policy.ts";
+import { getProjectWithAccess } from "../../../projects/access-policy.ts";
 import { createProjectZipStream, isMarkdownFileId } from "../../../projects/storage.ts";
-import type { HonoVariables } from "../../../types.ts";
+import type { ProjectRouteVariables } from "../../../middleware/project-access-middleware.ts";
 
-const app = new Hono<{ Variables: HonoVariables }>();
+const app = new Hono<{ Variables: ProjectRouteVariables }>();
 
-const acquireCoverRead = createConcurrencyLimit(12, 4);
+const acquireCoverRead = createConcurrencyLimit(24, 8);
+
+function matchesEtag(ifNoneMatch: string | undefined, etag: string): boolean {
+	if (!ifNoneMatch) {
+		return false;
+	}
+	return ifNoneMatch.split(",").some((candidate) => {
+		const trimmed = candidate.trim();
+		return trimmed === "*" || trimmed === etag || trimmed === `W/${etag}`;
+	});
+}
 
 app.get("/:projectId/cover", async (c) => {
 	const user = c.get("user");
@@ -37,10 +46,11 @@ app.get("/:projectId/cover", async (c) => {
 		}
 		c.header("Cache-Control", "private, no-cache");
 		c.header("ETag", cover.etag);
-		if (c.req.header("If-None-Match") === cover.etag) {
+		if (matchesEtag(c.req.header("If-None-Match"), cover.etag)) {
 			return c.body(null, 304);
 		}
 		c.header("Content-Type", "image/jpeg");
+		c.header("Content-Length", String(cover.image.byteLength));
 		return c.body(cover.image);
 	} catch (error) {
 		if (error instanceof GotenbergBusyError) {
@@ -61,13 +71,8 @@ app.get("/:projectId/export.zip", async (c) => {
 
 	const { projectId } = c.req.param();
 
-	const project = getProjectById(projectId);
+	const project = c.get("project") ?? getProjectWithAccess(projectId, user.id)?.project;
 	if (!project) {
-		return c.json({ error: "Project not found" }, 404);
-	}
-
-	const authorization = getProjectAuthorization(projectId, user.id, "read");
-	if (!authorization.allowed) {
 		return c.json({ error: "Project not found or access denied" }, 403);
 	}
 
@@ -97,13 +102,8 @@ app.get("/:projectId/export/pdf/:fileId{.+}", async (c) => {
 	const projectId = c.req.param("projectId");
 	const fileId = c.req.param("fileId");
 
-	const project = getProjectById(projectId);
+	const project = c.get("project") ?? getProjectWithAccess(projectId, user.id)?.project;
 	if (!project) {
-		return c.json({ error: "Project not found" }, 404);
-	}
-
-	const authorization = getProjectAuthorization(projectId, user.id, "read");
-	if (!authorization.allowed) {
 		return c.json({ error: "Project not found or access denied" }, 403);
 	}
 

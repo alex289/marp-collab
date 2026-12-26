@@ -24,9 +24,10 @@ import {
 	saveEditableProjectFile,
 } from "../../../projects/project-content.ts";
 import {
+	createBoundedProjectFileStream,
 	isMarkdownFileId,
 	isValidProjectFileLocation,
-	openProjectFile,
+	openProjectFileHandle,
 } from "../../../projects/storage.ts";
 import {
 	MAX_EDITABLE_FILE_BYTES,
@@ -81,6 +82,45 @@ function isNameTaken(error: unknown): boolean {
 
 const NAME_TAKEN = { error: "A file or folder with this name already exists" };
 
+function parseByteRange(
+	header: string,
+	size: number,
+): { start: number; end: number } | "unsatisfiable" | null {
+	const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+	if (!match) {
+		return null;
+	}
+	const [, rawStart, rawEnd] = match;
+	if (!rawStart && !rawEnd) {
+		return null;
+	}
+	if (size === 0) {
+		return "unsatisfiable";
+	}
+	let start: number;
+	let end: number;
+	if (!rawStart) {
+		const suffixLength = Number(rawEnd);
+		if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+			return "unsatisfiable";
+		}
+		start = Math.max(0, size - suffixLength);
+		end = size - 1;
+	} else {
+		start = Number(rawStart);
+		end = rawEnd ? Number(rawEnd) : size - 1;
+		if (
+			!Number.isSafeInteger(start) ||
+			!Number.isSafeInteger(end) ||
+			start >= size ||
+			start > end
+		) {
+			return "unsatisfiable";
+		}
+		end = Math.min(end, size - 1);
+	}
+	return { start, end };
+}
 function isFresh(ifNoneMatch: string | undefined, etag: string): boolean {
 	if (!ifNoneMatch) {
 		return false;
@@ -89,6 +129,26 @@ function isFresh(ifNoneMatch: string | undefined, etag: string): boolean {
 	return ifNoneMatch
 		.split(",")
 		.some((candidate) => candidate.trim() === etag || candidate.trim() === "*");
+}
+
+function isIfRangeSatisfied(ifRange: string | undefined, mtimeSeconds: number): boolean {
+	if (!ifRange) {
+		return true;
+	}
+	const trimmed = ifRange.trim();
+	// RFC 9110 §13.1.5: weak ETags never match If-Range, and our file ETags are weak.
+	if (trimmed.startsWith('"') || trimmed.startsWith("W/")) {
+		return false;
+	}
+	const parsed = Date.parse(trimmed);
+	return Number.isFinite(parsed) && Math.floor(parsed / 1000) === mtimeSeconds;
+}
+function isNotModifiedSince(ifModifiedSince: string | undefined, mtimeSeconds: number): boolean {
+	if (!ifModifiedSince) {
+		return false;
+	}
+	const parsed = Date.parse(ifModifiedSince);
+	return Number.isFinite(parsed) && Math.floor(parsed / 1000) >= mtimeSeconds;
 }
 
 app.get("/:projectId/files", async (c) => {
@@ -246,18 +306,19 @@ app.get("/:projectId/files/:fileId{.+}", async (c) => {
 		return c.text(content);
 	}
 
-	const file = await openProjectFile(projectId, fileId);
+	const file = await openProjectFileHandle(projectId, fileId);
 	if (!file) {
 		return c.json({ error: "File not found" }, 404);
 	}
 
-	const readStream = file.stream;
+	const mtimeSeconds = Math.floor(file.mtimeMs / 1000);
 	const etag = `W/"${file.size.toString(16)}-${Math.floor(file.mtimeMs).toString(16)}"`;
 
 	c.header("Content-Type", getMimeType(fileId));
 	c.header("Content-Disposition", "attachment");
 	c.header("ETag", etag);
-	c.header("Last-Modified", new Date(Math.floor(file.mtimeMs / 1000) * 1000).toUTCString());
+	c.header("Last-Modified", new Date(mtimeSeconds * 1000).toUTCString());
+	c.header("Accept-Ranges", "bytes");
 	// Rendered URLs get a new version when the file list changes. Caching each version
 	// avoids downloads when an iframe rebuilds. Unversioned URLs revalidate via ETag.
 	c.header("Cache-Control", c.req.query("v") ? "private, max-age=300" : "no-cache");
@@ -267,16 +328,57 @@ app.get("/:projectId/files/:fileId{.+}", async (c) => {
 	// Font requests use CORS, so opaque-origin iframes need this header as well.
 	c.header("Access-Control-Allow-Origin", "*");
 
-	if (isFresh(c.req.header("if-none-match"), etag)) {
-		readStream.destroy();
+	const ifNoneMatch = c.req.header("if-none-match");
+	if (
+		isFresh(ifNoneMatch, etag) ||
+		(!ifNoneMatch && isNotModifiedSince(c.req.header("if-modified-since"), mtimeSeconds))
+	) {
+		await file.handle.close();
 		return c.body(null, 304);
 	}
 
+	const rangeHeader = c.req.header("range");
+	const honorRange =
+		Boolean(rangeHeader) && isIfRangeSatisfied(c.req.header("if-range"), mtimeSeconds);
+	const range = honorRange && rangeHeader ? parseByteRange(rangeHeader, file.size) : null;
+	if (range === "unsatisfiable") {
+		await file.handle.close();
+		c.header("Content-Range", `bytes */${file.size}`);
+		return c.body(null, 416);
+	}
+
+	if (file.size === 0) {
+		await file.handle.close();
+		c.header("Content-Length", "0");
+		return c.body(null, 200);
+	}
+
+	if (range) {
+		c.status(206);
+		c.header("Content-Range", `bytes ${range.start}-${range.end}/${file.size}`);
+		c.header("Content-Length", String(range.end - range.start + 1));
+	} else {
+		c.header("Content-Length", String(file.size));
+	}
+
+	// Hono runs HEAD through GET and discards the body stream, so close the handle here.
+	if (c.req.method === "HEAD") {
+		await file.handle.close();
+		return c.body(null);
+	}
+
+	const readStream = createBoundedProjectFileStream(file, range ?? undefined);
 	return stream(c, async (s) => {
 		s.onAbort(() => {
 			readStream.destroy();
 		});
-		await s.pipe(Readable.toWeb(readStream) as ReadableStream);
+		try {
+			await s.pipe(Readable.toWeb(readStream) as ReadableStream);
+		} finally {
+			if (!readStream.destroyed) {
+				readStream.destroy();
+			}
+		}
 	});
 });
 

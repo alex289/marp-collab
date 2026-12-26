@@ -1,6 +1,6 @@
 import { db } from "../db.ts";
 
-type Project = {
+export type Project = {
 	id: string;
 	name: string;
 	createdAt: Date;
@@ -26,12 +26,33 @@ function rowToProject(row: ProjectRow): Project {
 	};
 }
 
+type ProjectWithAccessRow = ProjectRow & {
+	collaboratorReadOnly: number | null;
+};
+
 const preparedStatements = {
 	getProjectById: db.prepare(`
 		select id, name, createdAt, updatedAt, ownerId, folderId
 		from project
 		where id = ?
     `),
+	getProjectWithCollaboratorRole: db.prepare(`
+		select p.id, p.name, p.createdAt, p.updatedAt, p.ownerId, p.folderId,
+			pc.readOnly as collaboratorReadOnly
+		from project p
+		left join project_collaborator pc on pc.projectId = p.id and pc.userId = ?
+		where p.id = ?
+	`),
+	getProjectOwnerId: db.prepare(`
+		select ownerId
+		from project
+		where id = ?
+	`),
+	getProjectIdsByOwnerId: db.prepare(`
+		select id
+		from project
+		where ownerId = ?
+	`),
 	getProjectsByOwnerId: db.prepare(`
 		select id, name, createdAt, updatedAt, ownerId, folderId
 		from project
@@ -76,6 +97,35 @@ export function getProjectById(projectId: string): Project | undefined {
 		return undefined;
 	}
 	return rowToProject(row);
+}
+
+export function getProjectWithCollaboratorRole(
+	projectId: string,
+	userId: string,
+): { project: Project; collaboratorReadOnly: boolean | null } | undefined {
+	const row = preparedStatements.getProjectWithCollaboratorRole.get(userId, projectId) as
+		| ProjectWithAccessRow
+		| undefined;
+	if (!row) {
+		return undefined;
+	}
+	const { collaboratorReadOnly, ...projectRow } = row;
+	return {
+		project: rowToProject(projectRow),
+		collaboratorReadOnly: collaboratorReadOnly === null ? null : collaboratorReadOnly === 1,
+	};
+}
+
+export function getProjectOwnerId(projectId: string): string | undefined {
+	const row = preparedStatements.getProjectOwnerId.get(projectId) as
+		| { ownerId: string }
+		| undefined;
+	return row?.ownerId;
+}
+
+export function getProjectIdsByOwnerId(ownerId: string): string[] {
+	const rows = preparedStatements.getProjectIdsByOwnerId.all(ownerId) as Array<{ id: string }>;
+	return rows.map((row) => row.id);
 }
 
 export function getProjectsByOwnerId(ownerId: string): Project[] {
