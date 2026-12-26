@@ -17,12 +17,31 @@ import {
 } from "@tanstack/react-router";
 import { HomeIcon, ServerCrashIcon, WifiOffIcon } from "lucide-react";
 
+type Session = typeof authClient.$Infer.Session;
+
+let lastSession: Session | null = null;
+
+/** Every navigation checks the session, so a failed request must not end one that was valid. */
+async function loadSession(): Promise<Session | null> {
+	try {
+		const { data, error } = await authClient.getSession();
+		if (!error || error.status === 401 || error.status === 403) {
+			lastSession = data;
+		}
+	} catch (error) {
+		if (!lastSession) {
+			throw error;
+		}
+	}
+	return lastSession;
+}
+
 export const Route = createRootRoute({
 	head: () => ({
 		meta: [{ title: "Marp Collab" }],
 	}),
 	beforeLoad: async ({ location }) => {
-		const { data: session } = await authClient.getSession();
+		const session = await loadSession();
 
 		if (!session && location.pathname !== "/login") {
 			throw redirect({
@@ -89,44 +108,63 @@ function RootWrapper() {
 function RootComponent() {
 	const isUserOffline = useIsUserOffline();
 	const { isBackendUnreachable, isBackendUnhealthy } = useHealthCheck();
-	const isPresentationMode = useRouterState({
-		select: (state) => {
-			const search = state.location.search as { mode?: unknown };
-			return search.mode === "present" || search.mode === "viewer";
+	const view = useRouterState({
+		select: ({ location }) => {
+			const { mode } = location.search as { mode?: unknown };
+			if (mode === "present" || mode === "viewer") {
+				return "presentation";
+			}
+			return location.pathname.startsWith("/presentations/") ? "editor" : "page";
 		},
 	});
 
 	useAuthSync();
 
-	if (isUserOffline && !isPresentationMode) {
+	const problem = isUserOffline
+		? {
+				icon: WifiOffIcon,
+				title: "You are offline",
+				description: "Check your internet connection and try again",
+			}
+		: isBackendUnreachable || isBackendUnhealthy
+			? {
+					icon: ServerCrashIcon,
+					title: "Server unavailable",
+					description: isBackendUnreachable
+						? "The server is currently unreachable. Check your connection and try again."
+						: "The server is currently experiencing issues. Try again later.",
+				}
+			: null;
+
+	if (problem && view === "page") {
 		return (
 			<div className="flex items-center justify-center min-h-screen p-6">
 				<div className="text-center">
-					<WifiOffIcon className="mx-auto mb-4 text-muted-foreground" size={48} />
-					<h1 className="text-xl font-medium">You are offline</h1>
+					<problem.icon className="mx-auto mb-4 text-muted-foreground" size={48} />
+					<h1 className="text-xl font-medium">{problem.title}</h1>
 					<p className="text-sm text-balance max-w-md mx-auto mt-2 text-muted-foreground">
-						Check your internet connection and try again
+						{problem.description}
 					</p>
 				</div>
 			</div>
 		);
 	}
 
-	if ((isBackendUnreachable || isBackendUnhealthy) && !isPresentationMode) {
-		return (
-			<div className="flex items-center justify-center min-h-screen p-6">
-				<div className="text-center">
-					<ServerCrashIcon className="mx-auto mb-4 text-muted-foreground" size={48} />
-					<h1 className="text-xl font-medium">Server unavailable</h1>
-					<p className="text-sm text-balance max-w-md mx-auto mt-2 text-muted-foreground">
-						{isBackendUnreachable
-							? "The server is currently unreachable. Check your connection and try again."
-							: "The server is currently experiencing issues. Try again later."}
-					</p>
+	return (
+		<>
+			{/* Unmounting the editor would discard unsent edits and the undo history. */}
+			<Outlet />
+			{problem && view === "editor" && (
+				<div
+					role="status"
+					className="pointer-events-none fixed inset-x-0 bottom-12 z-50 flex justify-center px-4"
+				>
+					<span className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm shadow-md">
+						<problem.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+						{problem.title}. Reconnecting…
+					</span>
 				</div>
-			</div>
-		);
-	}
-
-	return <Outlet />;
+			)}
+		</>
+	);
 }
