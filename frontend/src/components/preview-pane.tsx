@@ -158,8 +158,8 @@ const staticSrcDoc = `<!doctype html>
         updateSlides(e.data.html);
         markCurrentSlide();
         if (e.data.scrollToTop) {
-          window.scrollTo(0, 0);
-          zoom = 1;
+          resetZoom();
+          return;
         }
         applyZoom();
       }

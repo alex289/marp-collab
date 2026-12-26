@@ -125,7 +125,13 @@ export function useProjectRendering({
 					return css === null ? current.filter((known) => known.id === id) : [{ id, css }];
 				});
 				const fromEditor = current.find((theme) => theme.id === activeStylesheetId.current);
-				return fromEditor ? upsertProjectTheme(fromFiles, fromEditor) : fromFiles;
+				const next = fromEditor ? upsertProjectTheme(fromFiles, fromEditor) : fromFiles;
+				const unchanged =
+					next.length === current.length &&
+					next.every(
+						({ id, css }, index) => id === current[index].id && css === current[index].css,
+					);
+				return unchanged ? current : next;
 			});
 			if (loadedThemes.some((theme) => theme?.css === null)) {
 				retryTimer = setTimeout(() => void loadThemes(), THEME_RETRY_DELAY_MS);
