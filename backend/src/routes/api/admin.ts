@@ -3,7 +3,7 @@ import z from "zod";
 import { listProjectsWithUsage, transferProjectOwnership } from "../../admin/projects.ts";
 import { changeUserRole, deleteUserWithProjects, listUsersWithUsage } from "../../admin/users.ts";
 import { USER_ROLES } from "../../db/models/user.ts";
-import { logger } from "../../helpers/logger.ts";
+import { auditLog } from "../../helpers/audit-log.ts";
 import { requireAdmin } from "../../middleware/require-admin-middleware.ts";
 import type { HonoVariables } from "../../types.ts";
 
@@ -61,7 +61,14 @@ app.patch("/users/:userId/role", async (c) => {
 		const { status, error } = userFailures[result.reason];
 		return c.json({ error }, status);
 	}
-	logger.info({ actorId, userId, role }, "Admin changed a user's role");
+	auditLog({
+		event: "admin.user.role_changed",
+		outcome: "success",
+		actorUserId: actorId,
+		targetType: "user",
+		targetId: userId,
+		detail: { role },
+	});
 	return c.json({ success: true });
 });
 
@@ -76,7 +83,13 @@ app.delete("/users/:userId", async (c) => {
 		const { status, error } = userFailures[result.reason];
 		return c.json({ error }, status);
 	}
-	logger.info({ actorId, userId }, "Admin deleted a user");
+	auditLog({
+		event: "admin.user.deleted",
+		outcome: "success",
+		actorUserId: actorId,
+		targetType: "user",
+		targetId: userId,
+	});
 	return c.json({ success: true });
 });
 
@@ -94,10 +107,17 @@ app.post("/projects/:projectId/transfer", async (c) => {
 		const { status, error } = transferFailures[result.reason];
 		return c.json({ error }, status);
 	}
-	logger.info(
-		{ actorId: c.get("user")!.id, projectId, newOwnerId: parsed.data.newOwnerId },
-		"Admin transferred a project",
-	);
+	auditLog({
+		event: "admin.project.transferred",
+		outcome: "success",
+		actorUserId: c.get("user")!.id,
+		targetType: "project",
+		targetId: projectId,
+		detail: {
+			newOwnerId: parsed.data.newOwnerId,
+			previousOwnerKept: parsed.data.keepPreviousOwnerAsCollaborator,
+		},
+	});
 	return c.json({ success: true });
 });
 

@@ -16,6 +16,9 @@ export type AuditEventName =
 	| "project.git.connected"
 	| "project.git.updated"
 	| "project.git.disconnected"
+	| "admin.user.role_changed"
+	| "admin.user.deleted"
+	| "admin.project.transferred"
 	| "mcp.consent.granted"
 	| "mcp.consent.denied"
 	| "mcp.access_denied"
@@ -35,6 +38,7 @@ export type AuditEvent = {
 const REVOCATIONS: ReadonlySet<AuditEventName> = new Set([
 	"auth.session.revoked",
 	"project.collaborator.removed",
+	"admin.user.deleted",
 ]);
 const MAX_VALUE_LENGTH = 512;
 

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { Document } from "@hocuspocus/server";
 import type { Database } from "better-sqlite3";
 import { Hono } from "hono";
+import { captureAuditEvents } from "../../helpers/capture-audit-events.ts";
 import type { HonoVariables } from "../../types.ts";
 
 const secret = "admin-routes-test-secret";
@@ -246,6 +247,48 @@ test("changes roles and validates the request", async () => {
 	equal((await request("/users/member/role", "PATCH")).status, 400);
 	equal((await request("/users/nobody/role", "PATCH", { role: "admin" })).status, 404);
 	equal(roleOf("member"), "user");
+});
+
+test("audits successful changes only", async (t) => {
+	await insertProject("audited");
+	const events = captureAuditEvents(t);
+
+	equal((await request("/users/nobody/role", "PATCH", { role: "admin" })).status, 404);
+	equal((await request("/users/admin", "DELETE")).status, 400);
+	equal((await request("/users/member/role", "PATCH", { role: "admin" })).status, 200);
+	const transfer = { newOwnerId: "member" };
+	equal((await request("/projects/audited/transfer", "POST", transfer)).status, 200);
+	equal((await request("/users/owner", "DELETE")).status, 200);
+
+	const common = { audit: true, outcome: "success", actorUserId: "admin" };
+	deepEqual(
+		events.filter(({ event }) => String(event).startsWith("admin.")),
+		[
+			{
+				...common,
+				level: "info",
+				event: "admin.user.role_changed",
+				targetType: "user",
+				targetId: "member",
+				detail: { role: "admin" },
+			},
+			{
+				...common,
+				level: "info",
+				event: "admin.project.transferred",
+				targetType: "project",
+				targetId: "audited",
+				detail: { newOwnerId: "member", previousOwnerKept: false },
+			},
+			{
+				...common,
+				level: "warn",
+				event: "admin.user.deleted",
+				targetType: "user",
+				targetId: "owner",
+			},
+		],
+	);
 });
 
 test("administrators cannot demote or delete themselves", async () => {
