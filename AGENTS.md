@@ -1,51 +1,52 @@
-# Repository Guidelines
+# MarpCollab
 
-## Project Structure & Module Organization
+Realtime collaborative editor for Marp presentations. pnpm workspace on Node >= 24.
 
-This is a pnpm workspace for a collaborative Marp editor. Main app code lives in `frontend/` and `backend/`; Playwright coverage is in `e2e/`; shared demo/presentation material is in `presentation/`; personal notes are in `journal/`.
+- `backend/`: Hono API, Hocuspocus/Yjs collaboration, Better Auth, SQLite, MCP server
+- `frontend/`: React, Vite, TanStack Router, CodeMirror, Tailwind, SWR
+- `shared/`: code used by both, imported by relative path (not a workspace package)
+- `e2e/`: Playwright tests
+- `docs/`: user and operator docs. Update them when behavior or configuration changes.
 
-- `frontend/src/`: React 19, Vite, TanStack Router, CodeMirror, shadcn-style UI components, hooks, and route files.
-- `backend/src/`: Hono API, Better Auth configuration, Yjs/Hocuspocus collaboration code, SQLite models, migrations, and helpers.
-- `e2e/tests/`: browser integration and security-oriented tests. Setup state is created by `auth.setup.ts`.
+## Commands
 
-## Build, Test, and Development Commands
+Run from the repo root.
 
-Use Node `>=24` and pnpm `12.18.0`.
+```sh
+pnpm dev                                          # needs backend/.env, see backend/.env.example
+node --test backend/src/path/to/file.test.ts      # one unit test file, also works for frontend/
+pnpm --filter e2e test tests/main.test.ts -g "name" # one e2e test; builds and starts Docker
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build # what CI runs, plus e2e
+pnpm format
+```
 
-- `pnpm install`: install workspace dependencies.
-- `pnpm dev`: run frontend and backend dev servers in parallel.
-- `pnpm build`: build all workspace packages.
-- `pnpm typecheck`: run TypeScript checks for each package.
-- `pnpm lint`: run type-aware Oxlint with warnings denied.
-- `pnpm format` / `pnpm format:check`: write or verify Oxfmt formatting.
-- `pnpm --filter backend test`: run backend unit tests with Node's built-in test runner.
-- `pnpm --filter e2e test`: run Playwright tests; this starts the Docker e2e stack from `e2e/docker-compose.e2e.yml`.
+While iterating, run only the affected tests. Run the CI commands once before finishing.
 
-For local manual startup, copy `backend/.env.example` to `backend/.env`, then run `pnpm --filter backend dev` and `pnpm --filter frontend dev`.
+## Code style
 
-## Coding Style & Naming Conventions
+- ESM TypeScript that Node runs directly: include the `.ts` extension in relative imports, and avoid syntax that needs compiling, such as enums and parameter properties.
+- Frontend modules covered by unit tests must not import through the `@/` alias at runtime, because Node can't resolve it.
+- `frontend/src/components/ui/` is shadcn on Base UI, not Radix: compose with the `render` prop, not `asChild`.
+- Kebab-case file names. Unit tests sit next to the code as `*.test.ts`.
+- Lint rejects `console`, `TODO`/`FIXME` comments, `.then()` chains and `if` without braces. Log with `backend/src/helpers/logger.ts`.
+- Comment only what the code can't say: a non-obvious reason, an external constraint, or an invariant that is easy to break. One or two lines, no narration of the change or its history. Remove comments that no longer help.
 
-Write TypeScript as ESM. Follow the existing tab-indented style and let Oxfmt make final formatting decisions. Use kebab-case for route/component filenames such as `file-sidebar.tsx`, and prefer named exports for reusable helpers. Keep backend modules grouped by domain: routes in `backend/src/routes/`, database code in `backend/src/db/`, and collaboration logic in `backend/src/collab/`.
+## Invariants
 
-### Comments
+- **Access:** `backend/src/projects/access-policy.ts` decides who can access a project. REST routes use the `requireProject*` middleware; MCP tools and collab connections must enforce the same rules.
+- **File content:** each editable file is stored as text plus a `.yjs` state file, and the Yjs state wins on load. Never write only the text file. Read and write through `backend/src/projects/project-content.ts` and `backend/src/collab/document-content.ts`, which include live edits.
+- **Project writes:** hold write admission from `backend/src/projects/project-operations.ts` (`withProjectWrite`, or `requireProjectWriteAccess` in routes) so writes can't race a Git sync.
+- **File tree changes** must call `broadcastFilesChanged`, or open clients show stale files.
+- **REST and MCP** expose the same operations. Put shared logic in `backend/src/projects/`, not in a route or tool.
+- **Migrations** in `backend/src/db/migrations/` are applied by position. Append new ones to `index.ts`; never edit, reorder or remove existing ones.
+- **Security-sensitive changes** (auth, access checks, uploads, `backend/src/helpers/file-allowlist.ts`) need tests, and security-relevant events go through `backend/src/helpers/audit-log.ts`.
+- Unit tests that touch the database or storage must set `DATA_PATH` to a temp directory before dynamically importing backend modules.
 
-Write a comment only when the code can't say it: a non-obvious reason, a constraint from a library or protocol, or an invariant a later change could easily break (such as a security check). Name things well instead of explaining them.
+Never edit `frontend/src/routeTree.gen.ts`; the Vite plugin generates it from `frontend/src/routes/`.
 
-- Don't restate what the code does, narrate the change, or describe review history ("now", "previously", "fixed").
-- Keep comments to a line or two. Put longer reasoning, trade-offs and test notes in the commit message or PR description.
-- Tests rarely need comments; a descriptive test name usually says enough.
-- When touching code, remove comments that no longer add anything.
+## Commits and pull requests
 
-## Testing Guidelines
-
-Place backend unit tests next to the code under test as `*.test.ts`. Keep Playwright specs in `e2e/tests/*.test.ts`; use `*.setup.ts` only for test state setup. Run `pnpm typecheck`, `pnpm lint`, and the relevant test command before opening a PR.
-
-## Commit & Pull Request Guidelines
-
-Recent history uses Conventional Commits such as `feat: Add danger zone` and `fix: Formatting`. Keep subjects imperative and scoped to one change. PRs should include a short summary, test results, linked issues when applicable, and screenshots or screen recordings for visible UI changes.
-
-Add a changeset under `.changeset/` for changelog-worthy changes, such as user-facing features, bug fixes, and changes to self-hosting configuration. Target the `marp-collab` package and describe what users or operators will notice.
-
-## Security & Configuration Tips
-
-Do not commit `.env` files, local databases, Playwright auth state, or generated build output. Treat uploaded file handling and project authorization paths as security-sensitive; update or add tests when changing `backend/src/helpers/file-allowlist.ts`, `backend/src/helpers/project-auth.ts`, or auth-related routes.
+- Conventional Commits with a capitalized, imperative subject: `feat(backend): Add session list`.
+- User- or operator-facing changes need a changeset in `.changeset/` for the `marp-collab` package, written for the people who will notice the change.
+- New environment variables also go in `backend/.env.example` and `docs/configuration.md` or `docs/authentication.md`.
+- Include screenshots in PRs with visible UI changes.
