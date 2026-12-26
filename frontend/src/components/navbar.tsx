@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleUserRound, EllipsisVertical, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { signOut, useSession } from "@/lib/auth-client";
 import { forgetSession } from "@/lib/session";
@@ -15,6 +15,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { AccountDialog } from "./dialog/account-dialog";
 import { HelpDialog } from "./dialog/help-dialog";
 import { ModeToggle } from "./mode-toggle";
 import { useTheme } from "./theme-provider";
@@ -53,6 +54,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	const { setTheme } = useTheme();
 
 	const [busy, setBusy] = useState(false);
+	const [accountOpen, setAccountOpen] = useState(false);
 
 	const onLogout = async () => {
 		setBusy(true);
@@ -158,6 +160,23 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 									type="button"
 									variant="ghost"
 									size="icon-sm"
+									onClick={() => setAccountOpen(true)}
+									aria-label="Account"
+								>
+									<CircleUserRound />
+								</Button>
+							}
+						/>
+						<TooltipContent>Account</TooltipContent>
+					</Tooltip>
+
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-sm"
 									onClick={onLogout}
 									disabled={busy}
 									aria-label="Logout"
@@ -192,6 +211,10 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 							<DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
 						</DropdownMenuGroup>
 						<DropdownMenuSeparator />
+						<DropdownMenuItem onClick={() => setAccountOpen(true)}>
+							<CircleUserRound />
+							Account
+						</DropdownMenuItem>
 						<DropdownMenuItem disabled={busy} onClick={() => void onLogout()}>
 							<LogOut />
 							Logout
@@ -199,6 +222,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
+			<AccountDialog open={accountOpen} onOpenChange={setAccountOpen} email={user.email} />
 		</header>
 	);
 }
