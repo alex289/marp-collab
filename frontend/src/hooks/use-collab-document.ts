@@ -8,8 +8,8 @@ import { toast } from "sonner";
 import type { Awareness } from "y-protocols/awareness.js";
 import * as Y from "yjs";
 import { API_URL } from "@/lib/config";
-import { getUserColor } from "@/lib/presenter-comments";
 import type { PresenceUser, SessionUser } from "@/lib/types";
+import { getUserColor } from "@/lib/user-avatar";
 import {
 	DOCUMENT_CONTENT_KEY,
 	GIT_SYNC_REJECTION_REASON,
@@ -71,10 +71,11 @@ export const usePresenceUser = (sessionUser: SessionUser | null): PresenceUser =
 		if (!id) {
 			return { userId: "", userName: "", color: "#0ea5e9", image: null };
 		}
+		const userName = name || email || "";
 		return {
 			userId: id,
-			userName: name || email || "",
-			color: getUserColor(id),
+			userName,
+			color: getUserColor(userName),
 			image: image ?? null,
 		};
 	}, [id, email, name, image]);

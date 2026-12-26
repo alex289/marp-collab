@@ -1,20 +1,13 @@
 import type { Awareness } from "y-protocols/awareness.js";
-import {
-	Avatar,
-	AvatarFallback,
-	AvatarGroup,
-	AvatarGroupCount,
-	AvatarImage,
-} from "@/components/ui/avatar";
+import { AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getInitials } from "@/lib/utils";
+import { UserAvatar } from "@/components/user-avatar";
 import { useAwarenessSnapshot } from "@/hooks/use-awareness-snapshot";
 import { parsePresenceParticipant } from "@/features/project-files/project-file-presence";
 
 type Participant = {
 	id: string;
 	name: string;
-	color: string;
 	image: string | null;
 };
 
@@ -28,7 +21,7 @@ function participantsEqual(prev: Participant[], next: Participant[]): boolean {
 	for (let i = 0; i < prev.length; i += 1) {
 		const a = prev[i]!;
 		const b = next[i]!;
-		if (a.id !== b.id || a.name !== b.name || a.color !== b.color || a.image !== b.image) {
+		if (a.id !== b.id || a.name !== b.name || a.image !== b.image) {
 			return false;
 		}
 	}
@@ -72,14 +65,17 @@ export const PresenceAvatars = ({
 	const label = `${participants.length} online`;
 
 	return (
-		<AvatarGroup className="mr-1" aria-label={label}>
+		<AvatarGroup className="mr-1 -space-x-0.5" aria-label={label}>
 			{visibleParticipants.map((participant) => (
 				<Tooltip key={participant.id}>
 					<TooltipTrigger
 						render={
-							<Avatar
+							<UserAvatar
+								name={participant.name}
+								image={participant.image}
+								imageAlt={participant.name}
 								size="sm"
-								className={`ring-1 ring-background after:border-0 ${onParticipantClick ? "cursor-pointer" : ""}`}
+								className={`ring-1 ring-background ${onParticipantClick ? "cursor-pointer" : ""}`}
 								render={
 									onParticipantClick ? (
 										<button
@@ -89,17 +85,7 @@ export const PresenceAvatars = ({
 										/>
 									) : undefined
 								}
-							>
-								{participant.image ? (
-									<AvatarImage src={participant.image} alt={participant.name} />
-								) : null}
-								<AvatarFallback
-									className="text-white"
-									style={{ backgroundColor: participant.color }}
-								>
-									{getInitials(participant.name)}
-								</AvatarFallback>
-							</Avatar>
+							/>
 						}
 					/>
 					<TooltipContent>{participant.name}</TooltipContent>

@@ -3,12 +3,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ShieldMinusIcon, ShieldPlusIcon, ShieldUserIcon, Trash2Icon } from "lucide-react";
 import { DataTable, type DataTableFeatures } from "@/components/data-table";
 import { StorageMeter } from "@/components/storage-meter";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAdminMutation, type AdminUser } from "@/lib/admin";
 import { formatProjectDate } from "@/lib/project-list";
-import { getInitials } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 
 type UserColumn = ColumnDef<DataTableFeatures, AdminUser>;
@@ -20,11 +19,7 @@ function createColumns(currentUserId: string): UserColumn[] {
 			header: "Name",
 			cell: ({ row: { original: user } }) => (
 				<div className="flex items-center gap-3">
-					<Avatar aria-hidden="true" className="size-9">
-						<AvatarFallback className="bg-muted text-xs font-medium text-muted-foreground">
-							{getInitials(user.name).slice(0, 2)}
-						</AvatarFallback>
-					</Avatar>
+					<UserAvatar name={user.name} aria-hidden="true" />
 					<div>
 						<div className="flex items-center gap-2 text-sm font-medium">
 							{user.name}

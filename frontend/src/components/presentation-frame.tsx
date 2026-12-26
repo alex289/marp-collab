@@ -8,12 +8,12 @@ import { SLIDE_FRAME_CONTENT_SCRIPT } from "@/lib/slide-frame-content";
 import { getSectionMarkerSlides } from "@/lib/slide-blocks";
 import { useEffect, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
 import builtinTransitionKeyframes from "@/lib/marp-transition-keyframes.css?raw";
-import { ArrowRightIcon, LaptopIcon, Mic2Icon } from "lucide-react";
+import { ArrowRightIcon, LaptopIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoControls } from "@/components/demo-controls";
+import { UserAvatar } from "@/components/user-avatar";
 import { withCspNonce } from "@/lib/csp-nonce";
 import {
 	findPresenterImage,
@@ -842,17 +842,12 @@ export function PresentationFrame({
 						<Card aria-label="Presenter" aria-live="polite" className="shrink-0 py-0">
 							<CardContent className="p-4">
 								<div className="flex items-center gap-3">
-									<Avatar size="lg">
-										{activePresenterImage && (
-											<AvatarImage
-												src={activePresenterImage}
-												alt={`${activeComments.presenter} avatar`}
-											/>
-										)}
-										<AvatarFallback className="bg-primary text-primary-foreground">
-											<Mic2Icon className="size-5" aria-hidden />
-										</AvatarFallback>
-									</Avatar>
+									<UserAvatar
+										name={activeComments.presenter}
+										image={activePresenterImage}
+										imageAlt={`${activeComments.presenter} avatar`}
+										size="lg"
+									/>
 									<div className="min-w-0">
 										<p className="text-xs text-muted-foreground">Now presenting</p>
 										<p className="truncate text-lg font-medium">{activeComments.presenter}</p>

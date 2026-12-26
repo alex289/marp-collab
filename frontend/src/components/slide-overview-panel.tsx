@@ -112,7 +112,7 @@ const staticSrcDoc = `<!doctype html>
         badge.setAttribute('role', 'img');
         badge.setAttribute('aria-label', 'Presenter: ' + presenter.name);
         badge.setAttribute('data-index', String(index));
-        badge.style.backgroundColor = presenter.color;
+        badge.style.backgroundImage = presenter.background;
 
         var srText = document.createElement('span');
         srText.className = 'sr-only';
@@ -925,7 +925,7 @@ export const SlideOverviewPanel = ({
         border-radius: 9999px;
         overflow: hidden;
         color: #fff;
-        font-size: 9px;
+        font-size: 11px;
         font-weight: 600;
         line-height: 1;
         cursor: pointer;
