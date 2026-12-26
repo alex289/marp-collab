@@ -2,6 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, EllipsisVertical, LogOut } from "lucide-react";
 import { signOut, useSession } from "@/lib/auth-client";
+import { forgetSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -56,6 +57,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 		setBusy(true);
 		try {
 			await signOut();
+			forgetSession();
 			await router.navigate({ href: "/login?autoSignIn=false" });
 			await refetch();
 			await router.invalidate();

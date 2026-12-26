@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthSync } from "@/hooks/use-auth-sync";
 import { useHealthCheck } from "@/hooks/use-health-check";
 import useIsUserOffline from "@/hooks/use-is-user-offline";
-import { authClient } from "@/lib/auth-client";
+import { loadSession } from "@/lib/session";
 import {
 	HeadContent,
 	Outlet,
@@ -16,25 +16,6 @@ import {
 	type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { HomeIcon, ServerCrashIcon, WifiOffIcon } from "lucide-react";
-
-type Session = typeof authClient.$Infer.Session;
-
-let lastSession: Session | null = null;
-
-/** Every navigation checks the session, so a failed request must not end one that was valid. */
-async function loadSession(): Promise<Session | null> {
-	try {
-		const { data, error } = await authClient.getSession();
-		if (!error || error.status === 401 || error.status === 403) {
-			lastSession = data;
-		}
-	} catch (error) {
-		if (!lastSession) {
-			throw error;
-		}
-	}
-	return lastSession;
-}
 
 export const Route = createRootRoute({
 	head: () => ({
