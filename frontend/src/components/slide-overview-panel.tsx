@@ -402,9 +402,10 @@ const staticSrcDoc = `<!doctype html>
           if (e.clientY < 48) window.scrollBy(0, -14);
           else if (e.clientY > window.innerHeight - 48) window.scrollBy(0, 14);
 
-          // Include auto-scroll in the pointer offset so the lifted slide stays under the cursor.
+          // Read slide geometry before writing the lifted transform to avoid forced reflow.
+          var nextSlot = slotFromPoint(e.clientY);
           liftDragged(e.clientY - pressY + (window.scrollY - pressScrollY));
-          paintDropSlot(slotFromPoint(e.clientY));
+          paintDropSlot(nextSlot);
         },
         { passive: false }
       );
@@ -467,6 +468,8 @@ const staticSrcDoc = `<!doctype html>
       window.addEventListener('keydown', forwardKey);
       window.addEventListener('keyup', forwardKey);
 
+      var lastOverviewCss = null;
+
       function handlePortMessage(e) {
         if (!e.data) return;
 
@@ -477,7 +480,10 @@ const staticSrcDoc = `<!doctype html>
           canReorder = e.data.canReorder;
           activeIndex = e.data.activeIndex;
           selected = e.data.selected;
-          document.getElementById('overview-styles').textContent = e.data.css;
+          if (typeof e.data.css === 'string' && e.data.css !== lastOverviewCss) {
+            lastOverviewCss = e.data.css;
+            document.getElementById('overview-styles').textContent = e.data.css;
+          }
           document.body.classList.toggle('can-reorder', canReorder);
           build(e.data.html, e.data.sections, e.data.presenters);
           paintActive();
@@ -526,6 +532,7 @@ export const SlideOverviewPanel = ({
 	const iframeRef = useRef<HTMLIFrameElement>(null);
 	const revision = useRef(0);
 	const lastSentPresentersKey = useRef("");
+	const lastSentCssRef = useRef<{ load: number; css: string } | null>(null);
 	const [selection, setSelection] = useState<{
 		key: string;
 		indices: number[];
@@ -805,18 +812,7 @@ export const SlideOverviewPanel = ({
 		} = frameState.current;
 		lastSentPresentersKey.current = presentersKey;
 
-		port.current.postMessage({
-			type: "overview-update",
-			revision: ++revision.current,
-			activeIndex: frameActiveIndex,
-			selected: frameSelected,
-			presenters,
-			canReorder: editable,
-			sections: Object.fromEntries(
-				sections.filter(({ name }) => name).map((section) => [section.start, section]),
-			),
-			html: rendered.html,
-			css: `
+		const fullCss = `
       html, body {
         margin: 0;
         min-height: 100%;
@@ -973,7 +969,25 @@ export const SlideOverviewPanel = ({
       body.can-reorder .thumb-label { cursor: grab; touch-action: none; }
       body.can-reorder .thumb-presenter { cursor: grab; }
       body.is-dragging, body.is-dragging .thumb-label, body.is-dragging .thumb-presenter { cursor: grabbing; }
-    `,
+    `;
+		const shouldSendCss =
+			lastSentCssRef.current?.load !== load || lastSentCssRef.current.css !== fullCss;
+		if (shouldSendCss) {
+			lastSentCssRef.current = { load, css: fullCss };
+		}
+
+		port.current.postMessage({
+			type: "overview-update",
+			revision: ++revision.current,
+			activeIndex: frameActiveIndex,
+			selected: frameSelected,
+			presenters,
+			canReorder: editable,
+			sections: Object.fromEntries(
+				sections.filter(({ name }) => name).map((section) => [section.start, section]),
+			),
+			html: rendered.html,
+			...(shouldSendCss ? { css: fullCss } : {}),
 		});
 	}, [load, rendered, resolvedTheme, editable, sections, port]);
 

@@ -20,11 +20,6 @@ type MatchPreviewSegments = {
 	after: string;
 };
 
-type LineSpan = {
-	startOffset: number;
-	endOffset: number;
-};
-
 const MAX_LINE_PREVIEW_LENGTH = 240;
 const MAX_LINE_PREVIEW_LEADING = 80;
 const MAX_LINE_PREVIEW_TRAILING = 120;
@@ -84,32 +79,14 @@ function buildLinePreview(
 	};
 }
 
-function getLineSpans(content: string): LineSpan[] {
-	const lines: LineSpan[] = [];
-	let lineStart = 0;
-	let offset = 0;
-
-	while (offset < content.length) {
-		const char = content[offset];
-
-		if (char === "\r" || char === "\n") {
-			lines.push({ startOffset: lineStart, endOffset: offset });
-
-			if (char === "\r" && content[offset + 1] === "\n") {
-				offset += 2;
-			} else {
-				offset += 1;
-			}
-
-			lineStart = offset;
-			continue;
+function findLineEnd(content: string, from: number): number {
+	for (let i = from; i < content.length; i += 1) {
+		const code = content.charCodeAt(i);
+		if (code === 10 || code === 13) {
+			return i;
 		}
-
-		offset += 1;
 	}
-
-	lines.push({ startOffset: lineStart, endOffset: content.length });
-	return lines;
+	return content.length;
 }
 
 export function findTextMatches(
@@ -127,25 +104,45 @@ export function findTextMatches(
 	}
 
 	const matches: TextSearchMatch[] = [];
-	const lines = getLineSpans(content);
 	const pattern = matchPattern(query, caseSensitive);
-	let lineIndex = 0;
+
+	// Advance line tracking lazily only up to each match, avoiding O(N) line-span
+	// allocations on non-matching files or early `maxMatches` exits.
+	let lineNumber = 1;
+	let lineStart = 0;
+	let scanOffset = 0;
+	let cachedLineStart = -1;
+	let cachedLineText = "";
 
 	for (const { 0: matchedText, index: startOffset } of content.matchAll(pattern)) {
-		while (lineIndex < lines.length - 1 && startOffset >= lines[lineIndex + 1].startOffset) {
-			lineIndex += 1;
+		while (scanOffset < startOffset) {
+			const code = content.charCodeAt(scanOffset);
+			if (code === 10) {
+				lineNumber += 1;
+				scanOffset += 1;
+				lineStart = scanOffset;
+			} else if (code === 13) {
+				lineNumber += 1;
+				scanOffset += content.charCodeAt(scanOffset + 1) === 10 ? 2 : 1;
+				lineStart = scanOffset;
+			} else {
+				scanOffset += 1;
+			}
 		}
 
-		const line = lines[lineIndex];
-		const columnIndex = startOffset - line.startOffset;
-		const lineText = content.slice(line.startOffset, line.endOffset);
+		if (cachedLineStart !== lineStart) {
+			cachedLineStart = lineStart;
+			cachedLineText = content.slice(lineStart, findLineEnd(content, lineStart));
+		}
+
+		const columnIndex = startOffset - lineStart;
 		const { linePreview, previewOffset } = buildLinePreview(
-			lineText,
+			cachedLineText,
 			columnIndex,
 			matchedText.length,
 		);
 		matches.push({
-			line: lineIndex + 1,
+			line: lineNumber,
 			column: columnIndex + 1,
 			startOffset,
 			endOffset: startOffset + matchedText.length,

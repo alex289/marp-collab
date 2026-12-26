@@ -4,9 +4,11 @@ import {
 	type DecorationSet,
 	EditorView,
 	ViewPlugin,
+	type ViewUpdate,
 	WidgetType,
 } from "@codemirror/view";
-import { closesFence, getFence, scanDeck, type Fence } from "../../lib/slide-count.ts";
+import { closesFence, getFence, type Fence } from "../../lib/slide-count.ts";
+import { scanDocDeck } from "./deck-scan-cache.ts";
 
 export type ColorMatch = {
 	from: number;
@@ -54,26 +56,26 @@ function collectColorsInSpan(text: string, baseOffset: number, matches: ColorMat
 	}
 }
 
+const STYLE_ATTR_REGEX = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
 function findCssColors(source: string): ColorMatch[] {
 	const matches: ColorMatch[] = [];
-	let index = 0;
 	let segmentStart = 0;
 
-	while (index < source.length) {
-		if (source[index] === "/" && source[index + 1] === "*") {
-			if (index > segmentStart) {
-				collectColorsInSpan(source.slice(segmentStart, index), segmentStart, matches);
-			}
-			const end = source.indexOf("*/", index + 2);
-			index = end === -1 ? source.length : end + 2;
-			segmentStart = index;
-			continue;
+	while (segmentStart < source.length) {
+		const commentStart = source.indexOf("/*", segmentStart);
+		if (commentStart === -1) {
+			collectColorsInSpan(source.slice(segmentStart), segmentStart, matches);
+			break;
 		}
-		index += 1;
-	}
-
-	if (segmentStart < source.length) {
-		collectColorsInSpan(source.slice(segmentStart), segmentStart, matches);
+		if (commentStart > segmentStart) {
+			collectColorsInSpan(source.slice(segmentStart, commentStart), segmentStart, matches);
+		}
+		const commentEnd = source.indexOf("*/", commentStart + 2);
+		if (commentEnd === -1) {
+			break;
+		}
+		segmentStart = commentEnd + 2;
 	}
 
 	return matches;
@@ -81,8 +83,7 @@ function findCssColors(source: string): ColorMatch[] {
 
 function findMarkdownColors(doc: Text): ColorMatch[] {
 	const matches: ColorMatch[] = [];
-	const source = doc.toString();
-	const scan = scanDeck(source);
+	const scan = scanDocDeck(doc);
 
 	for (let lineNumber = 1; lineNumber <= scan.contentLineIndex; lineNumber += 1) {
 		const line = doc.line(lineNumber);
@@ -97,15 +98,16 @@ function findMarkdownColors(doc: Text): ColorMatch[] {
 
 	for (let lineNumber = scan.contentLineIndex + 1; lineNumber <= doc.lines; lineNumber += 1) {
 		const line = doc.line(lineNumber);
+		const text = line.text;
 
 		if (!inComment && !inStyleTag) {
 			if (fence) {
-				if (closesFence(line.text, fence)) {
+				if (closesFence(text, fence)) {
 					fence = null;
 				}
 				continue;
 			}
-			const nextFence = getFence(line.text);
+			const nextFence = getFence(text);
 			if (nextFence) {
 				fence = nextFence;
 				continue;
@@ -113,76 +115,90 @@ function findMarkdownColors(doc: Text): ColorMatch[] {
 		}
 
 		if (inStyleTag) {
-			const closeIdx = line.text.search(/<\/style\s*>/i);
+			const closeIdx = text.search(/<\/style\s*>/i);
 			if (closeIdx !== -1) {
-				collectColorsInSpan(line.text.slice(0, closeIdx), line.from, matches);
+				collectColorsInSpan(text.slice(0, closeIdx), line.from, matches);
 				inStyleTag = false;
 			} else {
-				collectColorsInSpan(line.text, line.from, matches);
+				collectColorsInSpan(text, line.from, matches);
 			}
 			continue;
 		}
 
-		const styleStart = line.text.search(/<style\b/i);
-		const styleTagEnd = styleStart === -1 ? -1 : line.text.indexOf(">", styleStart);
-		if (styleTagEnd !== -1) {
-			const afterOpen = styleTagEnd + 1;
-			const closeIdx = line.text.slice(afterOpen).search(/<\/style\s*>/i);
-			if (closeIdx !== -1) {
-				collectColorsInSpan(
-					line.text.slice(afterOpen, afterOpen + closeIdx),
-					line.from + afterOpen,
-					matches,
-				);
-			} else {
-				collectColorsInSpan(line.text.slice(afterOpen), line.from + afterOpen, matches);
-				inStyleTag = true;
+		if (text.includes("<")) {
+			const styleStart = text.search(/<style\b/i);
+			const styleTagEnd = styleStart === -1 ? -1 : text.indexOf(">", styleStart);
+			if (styleTagEnd !== -1) {
+				const afterOpen = styleTagEnd + 1;
+				const closeIdx = text.slice(afterOpen).search(/<\/style\s*>/i);
+				if (closeIdx !== -1) {
+					collectColorsInSpan(
+						text.slice(afterOpen, afterOpen + closeIdx),
+						line.from + afterOpen,
+						matches,
+					);
+				} else {
+					collectColorsInSpan(text.slice(afterOpen), line.from + afterOpen, matches);
+					inStyleTag = true;
+				}
+				continue;
 			}
-			continue;
 		}
 
 		if (inComment) {
-			const closeIdx = line.text.indexOf("-->");
+			const closeIdx = text.indexOf("-->");
 			if (closeIdx !== -1) {
-				collectColorsInSpan(line.text.slice(0, closeIdx), line.from, matches);
+				collectColorsInSpan(text.slice(0, closeIdx), line.from, matches);
 				inComment = false;
 			} else {
-				collectColorsInSpan(line.text, line.from, matches);
+				collectColorsInSpan(text, line.from, matches);
 			}
 			continue;
 		}
 
-		const commentOpen = line.text.indexOf("<!--");
+		const commentOpen = text.indexOf("<!--");
 		if (commentOpen !== -1) {
-			const closeIdx = line.text.indexOf("-->", commentOpen + 4);
+			const closeIdx = text.indexOf("-->", commentOpen + 4);
 			if (closeIdx !== -1) {
-				const body = line.text.slice(commentOpen + 4, closeIdx);
+				const body = text.slice(commentOpen + 4, closeIdx);
 				if (/_?(?:color|backgroundColor)\s*:/i.test(body)) {
 					collectColorsInSpan(body, line.from + commentOpen + 4, matches);
 				}
 			} else {
-				collectColorsInSpan(line.text.slice(commentOpen + 4), line.from + commentOpen + 4, matches);
+				collectColorsInSpan(text.slice(commentOpen + 4), line.from + commentOpen + 4, matches);
 				inComment = true;
 			}
 			continue;
 		}
 
-		const styleAttrRegex = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-		for (const attr of line.text.matchAll(styleAttrRegex)) {
-			const inner = attr[1] ?? attr[2] ?? "";
-			if (!inner || attr.index === undefined) {
-				continue;
+		if (text.includes("style") || text.includes("STYLE")) {
+			STYLE_ATTR_REGEX.lastIndex = 0;
+			for (const attr of text.matchAll(STYLE_ATTR_REGEX)) {
+				const inner = attr[1] ?? attr[2] ?? "";
+				if (!inner || attr.index === undefined) {
+					continue;
+				}
+				const innerOffset = attr.index + attr[0].indexOf(inner);
+				collectColorsInSpan(inner, line.from + innerOffset, matches);
 			}
-			const innerOffset = attr.index + attr[0].indexOf(inner);
-			collectColorsInSpan(inner, line.from + innerOffset, matches);
 		}
 	}
 
 	return matches;
 }
 
+const cssColorCache = new WeakMap<Text, ColorMatch[]>();
+const markdownColorCache = new WeakMap<Text, ColorMatch[]>();
+
 export function findColorMatches(doc: Text, kind: "markdown" | "css"): ColorMatch[] {
-	return kind === "css" ? findCssColors(doc.toString()) : findMarkdownColors(doc);
+	const cache = kind === "css" ? cssColorCache : markdownColorCache;
+	const cached = cache.get(doc);
+	if (cached) {
+		return cached;
+	}
+	const matches = kind === "css" ? findCssColors(doc.toString()) : findMarkdownColors(doc);
+	cache.set(doc, matches);
+	return matches;
 }
 
 const renderedSwatches = new WeakMap<HTMLElement, ColorSwatchWidget>();
@@ -266,25 +282,64 @@ class ColorSwatchWidget extends WidgetType {
 	}
 }
 
+const colorSupportCache = new Map<string, boolean>();
+const MAX_COLOR_SUPPORT_CACHE = 512;
+
+function isSupportedCssColor(value: string): boolean {
+	if (typeof CSS === "undefined" || typeof CSS.supports !== "function") {
+		return true;
+	}
+	const cached = colorSupportCache.get(value);
+	if (cached !== undefined) {
+		return cached;
+	}
+	const supported = CSS.supports("color", value);
+	if (colorSupportCache.size >= MAX_COLOR_SUPPORT_CACHE) {
+		colorSupportCache.clear();
+	}
+	colorSupportCache.set(value, supported);
+	return supported;
+}
+
 function buildColorDecorations(view: EditorView, kind: "markdown" | "css"): DecorationSet {
-	const builder = new RangeSetBuilder<Decoration>();
 	const matches = findColorMatches(view.state.doc, kind);
+	if (matches.length === 0) {
+		return Decoration.none;
+	}
+
+	const builder = new RangeSetBuilder<Decoration>();
 	const readOnly = view.state.readOnly;
 
-	for (const match of matches) {
-		if (typeof CSS !== "undefined" && typeof CSS.supports === "function") {
-			if (!CSS.supports("color", match.value)) {
-				continue;
+	for (const { from: rangeFrom, to: rangeTo } of view.visibleRanges) {
+		// Binary search for first match with match.from >= rangeFrom.
+		let lo = 0;
+		let hi = matches.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (matches[mid]!.from < rangeFrom) {
+				lo = mid + 1;
+			} else {
+				hi = mid;
 			}
 		}
-		builder.add(
-			match.from,
-			match.from,
-			Decoration.widget({
-				widget: new ColorSwatchWidget(match.from, match.to, match.value, readOnly),
-				side: -1,
-			}),
-		);
+
+		for (let i = lo; i < matches.length; i += 1) {
+			const match = matches[i]!;
+			if (match.from > rangeTo) {
+				break;
+			}
+			if (!isSupportedCssColor(match.value)) {
+				continue;
+			}
+			builder.add(
+				match.from,
+				match.from,
+				Decoration.widget({
+					widget: new ColorSwatchWidget(match.from, match.to, match.value, readOnly),
+					side: -1,
+				}),
+			);
+		}
 	}
 
 	return builder.finish();
@@ -297,8 +352,12 @@ export function colorSwatchesExtension(kind: "markdown" | "css"): Extension {
 			constructor(view: EditorView) {
 				this.decorations = buildColorDecorations(view, kind);
 			}
-			update(update: { docChanged: boolean; view: EditorView }) {
-				if (update.docChanged) {
+			update(update: ViewUpdate) {
+				if (
+					update.docChanged ||
+					update.viewportChanged ||
+					update.startState.readOnly !== update.state.readOnly
+				) {
 					this.decorations = buildColorDecorations(update.view, kind);
 				}
 			}

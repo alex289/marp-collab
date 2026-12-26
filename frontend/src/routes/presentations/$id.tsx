@@ -6,6 +6,7 @@ import * as Y from "yjs";
 import { toast } from "sonner";
 import {
 	lazy,
+	startTransition,
 	Suspense,
 	useCallback,
 	useEffect,
@@ -389,15 +390,21 @@ function PresentationWorkspace({ id }: { id: string }) {
 	});
 
 	useEffect(() => {
-		localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
+		const timer = window.setTimeout(() => {
+			localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
+		}, 250);
+		return () => window.clearTimeout(timer);
 	}, [sidebarWidth]);
 
 	useEffect(() => {
-		if (previewWidth === null) {
-			localStorage.removeItem(PREVIEW_WIDTH_STORAGE_KEY);
-		} else {
-			localStorage.setItem(PREVIEW_WIDTH_STORAGE_KEY, String(previewWidth));
-		}
+		const timer = window.setTimeout(() => {
+			if (previewWidth === null) {
+				localStorage.removeItem(PREVIEW_WIDTH_STORAGE_KEY);
+			} else {
+				localStorage.setItem(PREVIEW_WIDTH_STORAGE_KEY, String(previewWidth));
+			}
+		}, 250);
+		return () => window.clearTimeout(timer);
 	}, [previewWidth]);
 
 	const resizeSidebar = useCallback((clientX: number) => {
@@ -495,8 +502,11 @@ function PresentationWorkspace({ id }: { id: string }) {
 	// Render with includes expanded. The editor and its cursor keep the original source.
 	const included = useIncludedMarkdown(markdown, id, previewFile?.id ?? null);
 	const renderedMarkdown = included.markdown;
-	const hasIncludes = hasMarkdownIncludes(markdown);
-	const expandedLine = included.sourceLines.indexOf(cursorLine) + 1;
+	const hasIncludes = useMemo(() => hasMarkdownIncludes(markdown), [markdown]);
+	const expandedLine = useMemo(
+		() => included.sourceLines.indexOf(cursorLine) + 1,
+		[included.sourceLines, cursorLine],
+	);
 
 	// Adjust state during render instead of in effects to avoid an extra commit.
 	const nextSelectedFile = resolveSelectedFile(
@@ -529,22 +539,41 @@ function PresentationWorkspace({ id }: { id: string }) {
 			return;
 		}
 
-		const sync = () => {
+		const publish = () => {
+			// oxlint-disable-next-line no-base-to-string
+			const next = syncedYText.toString();
+			startTransition(() => {
+				setMarkdown(next);
+			});
+		};
+
+		let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+		let maxWaitTimer: ReturnType<typeof setTimeout> | undefined;
+		const flush = () => {
+			clearTimeout(debounceTimer);
+			clearTimeout(maxWaitTimer);
+			debounceTimer = undefined;
+			maxWaitTimer = undefined;
+			publish();
+		};
+		const scheduleSync = () => {
+			clearTimeout(debounceTimer);
+			debounceTimer = setTimeout(flush, 50);
+			if (maxWaitTimer === undefined) {
+				maxWaitTimer = setTimeout(flush, 150);
+			}
+		};
+		// Publish initial document contents immediately so the first preview renders without delay.
+		const syncInitial = () => {
 			// oxlint-disable-next-line no-base-to-string
 			setMarkdown(syncedYText.toString());
 		};
-
-		let frame: number;
-		const scheduleSync = () => {
-			cancelAnimationFrame(frame);
-			// Publish after the Yjs transaction so typing cannot nest React updates.
-			frame = requestAnimationFrame(sync);
-		};
-		sync();
+		syncInitial();
 		syncedYText.observe(scheduleSync);
 
 		return () => {
-			cancelAnimationFrame(frame);
+			clearTimeout(debounceTimer);
+			clearTimeout(maxWaitTimer);
 			syncedYText.unobserve(scheduleSync);
 		};
 	}, [syncedYText, selectedFile]);
@@ -570,6 +599,30 @@ function PresentationWorkspace({ id }: { id: string }) {
 		? Math.max(0, slideLines.filter((line) => line <= (expandedLine || cursorLine)).length - 1)
 		: null;
 
+	const pendingVisitRef = useRef<{
+		userId: string;
+		visit: Parameters<typeof rememberVisit>[1];
+	} | null>(null);
+	const visitTimerRef = useRef<number | undefined>(undefined);
+
+	useEffect(() => {
+		const flushPendingVisit = () => {
+			window.clearTimeout(visitTimerRef.current);
+			visitTimerRef.current = undefined;
+			const pending = pendingVisitRef.current;
+			if (!pending) {
+				return;
+			}
+			pendingVisitRef.current = null;
+			rememberVisit(pending.userId, pending.visit);
+		};
+		window.addEventListener("pagehide", flushPendingVisit);
+		return () => {
+			window.removeEventListener("pagehide", flushPendingVisit);
+			flushPendingVisit();
+		};
+	}, []);
+
 	useEffect(() => {
 		if (
 			!userId ||
@@ -581,14 +634,27 @@ function PresentationWorkspace({ id }: { id: string }) {
 		) {
 			return;
 		}
-		rememberVisit(userId, {
-			id,
-			file: selectedFile.id,
-			line: cursorLine,
-			slide: followSlideIndex + 1,
-			total: slideCount,
-			opened: Date.now(),
-		});
+		pendingVisitRef.current = {
+			userId,
+			visit: {
+				id,
+				file: selectedFile.id,
+				line: cursorLine,
+				slide: followSlideIndex + 1,
+				total: slideCount,
+				opened: Date.now(),
+			},
+		};
+		window.clearTimeout(visitTimerRef.current);
+		visitTimerRef.current = window.setTimeout(() => {
+			visitTimerRef.current = undefined;
+			const pending = pendingVisitRef.current;
+			if (!pending) {
+				return;
+			}
+			pendingVisitRef.current = null;
+			rememberVisit(pending.userId, pending.visit);
+		}, 500);
 	}, [
 		userId,
 		id,

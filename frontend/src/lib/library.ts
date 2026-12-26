@@ -1,11 +1,13 @@
-import { z } from "zod";
+import { z } from "zod/v4-mini";
+
+const positiveInt = z.int().check(z.positive());
 
 const visit = z.object({
 	id: z.string(),
 	file: z.string(),
-	line: z.int().positive(),
-	slide: z.int().positive(),
-	total: z.int().positive(),
+	line: positiveInt,
+	slide: positiveInt,
+	total: positiveInt,
 	opened: z.number(),
 });
 export type Visit = z.infer<typeof visit>;

@@ -13,6 +13,7 @@ import type { DeckFile } from "../../lib/types.ts";
 import type { ProjectTheme } from "../../lib/project-themes.ts";
 import { defaultMarpThemeName } from "../../../../shared/marp-dialect.ts";
 import { MARP_ALLOWED_HTML_TAGS } from "../../lib/marp-html.ts";
+import { findMarpComments } from "./comment-decorations.ts";
 import { BUILTIN_TRANSITIONS } from "../../lib/marp-transition.ts";
 
 export type EditorCompletionConfig = {
@@ -185,6 +186,8 @@ function unique(values: string[]): string[] {
 	return Array.from(new Set(values));
 }
 
+const themeClassNamesCache = new WeakMap<ProjectTheme, string[]>();
+
 export function extractThemeClassNames(css: string): string[] {
 	const classes: string[] = [];
 	const scannableCss = maskCssCommentsAndStrings(css);
@@ -213,11 +216,20 @@ export function extractThemeClassNames(css: string): string[] {
 	return unique(classes);
 }
 
+function getCachedThemeClassNames(theme: ProjectTheme): string[] {
+	let cached = themeClassNamesCache.get(theme);
+	if (!cached) {
+		cached = extractThemeClassNames(theme.css);
+		themeClassNamesCache.set(theme, cached);
+	}
+	return cached;
+}
+
 function allThemeClassNames(config: EditorCompletionConfig): string[] {
 	return unique([
 		"lead",
 		"invert",
-		...config.projectThemes.flatMap((theme) => extractThemeClassNames(theme.css)),
+		...config.projectThemes.flatMap((theme) => getCachedThemeClassNames(theme)),
 	]);
 }
 
@@ -569,21 +581,39 @@ function htmlClassCompletion(
 	return classCompletion(context, config, /\S*$/.exec(match[1] ?? "")?.[0] ?? "");
 }
 
-const tailwindFrontmatterRegex = /^---\r?\n([\s\S]*?)\r?\n---/;
-const tailwindDirectiveLineRegex = /^tailwind\s*:\s*(["']?)true\1\s*$/m;
+const tailwindDirectiveLineRegex = /^tailwind\s*:\s*(["']?)true\1\s*$/;
 const tailwindDirectiveCommentRegex = /<!--\s*tailwind\s*:\s*(["']?)true\1\s*-->/;
 const tailwindDocs = new WeakMap<Text, boolean>();
 
 function isTailwindEnabled(doc: Text): boolean {
 	let enabled = tailwindDocs.get(doc);
-	if (enabled === undefined) {
-		const source = doc.toString();
-		const frontmatter = tailwindFrontmatterRegex.exec(source)?.[1];
-		enabled =
-			(frontmatter !== undefined && tailwindDirectiveLineRegex.test(frontmatter)) ||
-			tailwindDirectiveCommentRegex.test(source);
-		tailwindDocs.set(doc, enabled);
+	if (enabled !== undefined) {
+		return enabled;
 	}
+	enabled = false;
+	if (doc.lines > 1 && doc.line(1).text.trim() === "---") {
+		const iter = doc.iterLines(2);
+		while (!iter.next().done) {
+			const line = iter.value;
+			const trimmed = line.trim();
+			if (trimmed === "---" || trimmed === "...") {
+				break;
+			}
+			if (tailwindDirectiveLineRegex.test(line)) {
+				enabled = true;
+				break;
+			}
+		}
+	}
+	if (!enabled) {
+		for (const span of findMarpComments(doc)) {
+			if (tailwindDirectiveCommentRegex.test(doc.sliceString(span.from, span.to))) {
+				enabled = true;
+				break;
+			}
+		}
+	}
+	tailwindDocs.set(doc, enabled);
 	return enabled;
 }
 
@@ -706,16 +736,16 @@ function isInsideMarkdownFence(context: CompletionContext): boolean {
 }
 
 function htmlTagCompletion(context: CompletionContext): CompletionResult | null {
+	const match = /<([A-Za-z][\w-]*)?$/.exec(lineBeforeCursor(context));
+	if (!match) {
+		return null;
+	}
+
 	const beforeCursor = context.state.sliceDoc(0, context.pos);
 	if (
 		beforeCursor.lastIndexOf("<!--") > beforeCursor.lastIndexOf("-->") ||
 		isInsideMarkdownFence(context)
 	) {
-		return null;
-	}
-
-	const match = /<([A-Za-z][\w-]*)?$/.exec(lineBeforeCursor(context));
-	if (!match) {
 		return null;
 	}
 
@@ -759,87 +789,104 @@ function cssThemeMarkerCompletion(
 }
 
 function cssBraceDepth(source: string): number {
-	const scannableCss = maskCssCommentsAndStrings(source);
 	let depth = 0;
-	for (const char of scannableCss) {
-		if (char === "{") {
-			depth += 1;
+	let index = 0;
+	const len = source.length;
+	while (index < len) {
+		const ch = source.charCodeAt(index);
+		if (ch === 47 && index + 1 < len && source.charCodeAt(index + 1) === 42) {
+			const end = source.indexOf("*/", index + 2);
+			index = end === -1 ? len : end + 2;
+			continue;
 		}
-		if (char === "}") {
+		if (ch === 34 || ch === 39) {
+			index += 1;
+			while (index < len) {
+				const cur = source.charCodeAt(index);
+				if (cur === 92) {
+					index += 2;
+					continue;
+				}
+				index += 1;
+				if (cur === ch) {
+					break;
+				}
+			}
+			continue;
+		}
+		if (ch === 123) {
+			depth += 1;
+		} else if (ch === 125) {
 			depth = Math.max(0, depth - 1);
 		}
+		index += 1;
 	}
 	return depth;
 }
 
 function maskCssCommentsAndStrings(source: string): string {
-	const masked = source.split("");
-	const mask = (index: number) => {
-		if (masked[index] !== "\n" && masked[index] !== "\r") {
-			masked[index] = " ";
-		}
-	};
-
+	const parts: string[] = [];
+	const len = source.length;
+	let segmentStart = 0;
 	let index = 0;
-	while (index < source.length) {
-		if (source[index] === "/" && source[index + 1] === "*") {
-			mask(index);
-			mask(index + 1);
-			index += 2;
-			while (index < source.length) {
-				const closesComment = source[index] === "*" && source[index + 1] === "/";
-				mask(index);
-				if (closesComment) {
-					mask(index + 1);
-					index += 2;
-					break;
-				}
-				index += 1;
+
+	while (index < len) {
+		const ch = source.charCodeAt(index);
+		if (ch === 47 && index + 1 < len && source.charCodeAt(index + 1) === 42) {
+			if (index > segmentStart) {
+				parts.push(source.slice(segmentStart, index));
 			}
+			const end = source.indexOf("*/", index + 2);
+			const next = end === -1 ? len : end + 2;
+			parts.push(" ");
+			index = next;
+			segmentStart = next;
 			continue;
 		}
-
-		const quote = source[index];
-		if (quote === '"' || quote === "'") {
-			mask(index);
+		if (ch === 34 || ch === 39) {
+			if (index > segmentStart) {
+				parts.push(source.slice(segmentStart, index));
+			}
 			index += 1;
-			while (index < source.length) {
-				if (source[index] === "\\") {
-					mask(index);
-					if (index + 1 < source.length) {
-						mask(index + 1);
-					}
+			while (index < len) {
+				const cur = source.charCodeAt(index);
+				if (cur === 92) {
 					index += 2;
 					continue;
 				}
-				const closesString = source[index] === quote;
-				mask(index);
 				index += 1;
-				if (closesString) {
+				if (cur === ch) {
 					break;
 				}
 			}
+			parts.push(" ");
+			segmentStart = index;
 			continue;
 		}
-
 		index += 1;
 	}
 
-	return masked.join("");
+	if (segmentStart === 0) {
+		return source;
+	}
+	if (segmentStart < len) {
+		parts.push(source.slice(segmentStart));
+	}
+	return parts.join("");
 }
 
 function cssSelectorCompletion(
 	context: CompletionContext,
 	config: EditorCompletionConfig,
 ): CompletionResult | null {
-	if (cssBraceDepth(context.state.sliceDoc(0, context.pos)) !== 0) {
-		return null;
-	}
-
 	const line = lineBeforeCursor(context);
 	const match = /(?:^|,\s*)([.#:]?[\w-]*(?:\.[\w-]*)?)$/.exec(line);
 	const typed = match?.[1] ?? "";
 	if (!match || (!typed && !context.explicit)) {
+		return null;
+	}
+
+	if (cssBraceDepth(context.state.sliceDoc(0, context.pos)) !== 0) {
 		return null;
 	}
 

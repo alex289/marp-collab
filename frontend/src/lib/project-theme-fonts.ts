@@ -1,4 +1,4 @@
-import { collectCssReferences } from "./asset-diagnostics.ts";
+import { collectCssReferences } from "./css-url-scanner.ts";
 import { projectFilesUrl } from "./project-file-url.ts";
 
 // Embedded fonts are re-sent to the preview with every render, so larger files
@@ -18,11 +18,15 @@ const fontMimeTypes: Record<string, string> = {
 const fontResponseTypeRegex = /^(?:font\/|application\/(?:x-)?font-|application\/octet-stream\b)/i;
 
 function toBase64(bytes: Uint8Array): string {
-	let binary = "";
-	for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-		binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+	const nativeToBase64 = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+	if (typeof nativeToBase64 === "function") {
+		return nativeToBase64.call(bytes);
 	}
-	return btoa(binary);
+	const chunks: string[] = [];
+	for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+		chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)));
+	}
+	return btoa(chunks.join(""));
 }
 
 async function fetchFont(path: string, mimeType: string): Promise<string | undefined> {

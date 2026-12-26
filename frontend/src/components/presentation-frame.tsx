@@ -6,7 +6,7 @@ import {
 import type { SlideDisplay } from "@/lib/marp";
 import { SLIDE_FRAME_CONTENT_SCRIPT } from "@/lib/slide-frame-content";
 import { getSectionMarkerSlides } from "@/lib/slide-blocks";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
@@ -398,18 +398,22 @@ const staticSrcDoc = `<!doctype html>
         }
 
         function updateContent(html, css) {
-          if (html === lastHtml && css === lastCss) {
+          var hasNewCss = typeof css === 'string' && css !== lastCss;
+          var hasNewHtml = html !== lastHtml;
+          if (!hasNewHtml && !hasNewCss) {
             return;
           }
-          lastHtml = html;
           // Re-parsing unchanged styles would reload embedded theme fonts on every keystroke.
-          if (css !== lastCss) {
+          if (hasNewCss) {
             lastCss = css;
             document.getElementById('marp-theme').textContent = css;
             transitionKeyframes = null;
           }
-          updateSlides(html);
-          slides = collectSlides();
+          if (hasNewHtml) {
+            lastHtml = html;
+            updateSlides(html);
+            slides = collectSlides();
+          }
           apply(desired);
         }
 
@@ -626,6 +630,9 @@ function SlideFrame({
 	onMetaChange,
 	className,
 }: SlideFrameProps) {
+	const lastSentCssRef = useRef<{ load: number; css: string } | null>(null);
+	const lastReportedZoomRef = useRef<ZoomState | null>(null);
+	const lastReportedLaserRef = useRef<LaserState | null>(null);
 	const frameConfig = { type: "presentation-config", interactive } as const;
 	const frameSlide = { type: "presentation-set-slide", index: slideIndex } as const;
 	const frameZoom = { type: "presentation-zoom", ...zoomState } as const;
@@ -656,20 +663,24 @@ function SlideFrame({
 		if (payload.type === "presentation-zoom-report") {
 			const originX = Number(payload.originX);
 			const originY = Number(payload.originY);
-			onZoomChange?.({
+			const reported: ZoomState = {
 				zoom: Number(payload.zoom) || 1,
 				originX: Number.isFinite(originX) ? originX : 50,
 				originY: Number.isFinite(originY) ? originY : 50,
-			});
+			};
+			lastReportedZoomRef.current = reported;
+			onZoomChange?.(reported);
 			return;
 		}
 
 		if (payload.type === "presentation-laser-report") {
-			onLaserChange?.({
+			const reported: LaserState = {
 				active: !!payload.active,
 				xPercent: Number(payload.xPercent),
 				yPercent: Number(payload.yPercent),
-			});
+			};
+			lastReportedLaserRef.current = reported;
+			onLaserChange?.(reported);
 			return;
 		}
 
@@ -677,7 +688,19 @@ function SlideFrame({
 	}, handleFrameConnect);
 
 	useEffect(() => {
-		port.current?.postMessage({ type: "marp-update", html, css });
+		if (!load || !port.current) {
+			return;
+		}
+		const shouldSendCss =
+			lastSentCssRef.current?.load !== load || lastSentCssRef.current.css !== css;
+		if (shouldSendCss) {
+			lastSentCssRef.current = { load, css };
+		}
+		port.current.postMessage({
+			type: "marp-update",
+			html,
+			...(shouldSendCss ? { css } : {}),
+		});
 	}, [load, port, html, css]);
 
 	useEffect(() => {
@@ -689,10 +712,30 @@ function SlideFrame({
 	}, [port, slideIndex]);
 
 	useEffect(() => {
+		const reported = lastReportedZoomRef.current;
+		if (
+			reported &&
+			reported.zoom === zoomState.zoom &&
+			reported.originX === zoomState.originX &&
+			reported.originY === zoomState.originY
+		) {
+			return;
+		}
+		lastReportedZoomRef.current = null;
 		port.current?.postMessage({ type: "presentation-zoom", ...zoomState });
 	}, [port, zoomState]);
 
 	useEffect(() => {
+		const reported = lastReportedLaserRef.current;
+		if (
+			reported &&
+			reported.active === laserState.active &&
+			reported.xPercent === laserState.xPercent &&
+			reported.yPercent === laserState.yPercent
+		) {
+			return;
+		}
+		lastReportedLaserRef.current = null;
 		port.current?.postMessage({ type: "presentation-laser", ...laserState });
 	}, [port, laserState]);
 

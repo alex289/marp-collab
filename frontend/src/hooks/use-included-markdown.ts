@@ -1,5 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { hasMarkdownIncludes, resolveMarkdownIncludes } from "@/lib/markdown-include";
+
+function sameLines(a: readonly number[], b: readonly number[]): boolean {
+	if (a.length !== b.length) {
+		return false;
+	}
+	for (let i = 0; i < a.length; i += 1) {
+		if (a[i] !== b[i]) {
+			return false;
+		}
+	}
+	return true;
+}
 
 /** Refresh included documents even when the main deck has not changed. */
 export function useIncludedMarkdown(markdown: string, projectId: string, fileId: string | null) {
@@ -10,12 +22,28 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 		result: string;
 		sourceLines: number[];
 	} | null>(null);
+	const hasIncludes = useMemo(() => hasMarkdownIncludes(markdown), [markdown]);
+	const lastTargetRef = useRef<string | null>(null);
+
 	useEffect(() => {
-		if (!hasMarkdownIncludes(markdown)) {
+		if (!hasIncludes) {
 			return;
 		}
+		const targetKey = `${projectId}/${fileId ?? ""}`;
+		const isNewTarget = lastTargetRef.current !== targetKey;
+		lastTargetRef.current = targetKey;
+
 		const controller = new AbortController();
-		let timer: ReturnType<typeof setTimeout>;
+		let pollTimer: ReturnType<typeof setTimeout> | undefined;
+
+		function schedulePoll() {
+			clearTimeout(pollTimer);
+			if (controller.signal.aborted || document.hidden) {
+				return;
+			}
+			pollTimer = setTimeout(() => void refresh(), 3000);
+		}
+
 		async function refresh() {
 			try {
 				let sourceLines: number[] = [];
@@ -29,7 +57,19 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 					},
 				);
 				if (!controller.signal.aborted) {
-					setResolved({ projectId, fileId, sourceMarkdown: markdown, result, sourceLines });
+					setResolved((current) => {
+						if (
+							current &&
+							current.projectId === projectId &&
+							current.fileId === fileId &&
+							current.sourceMarkdown === markdown &&
+							current.result === result &&
+							sameLines(current.sourceLines, sourceLines)
+						) {
+							return current;
+						}
+						return { projectId, fileId, sourceMarkdown: markdown, result, sourceLines };
+					});
 				}
 			} catch {
 				if (!controller.signal.aborted) {
@@ -47,19 +87,34 @@ export function useIncludedMarkdown(markdown: string, projectId: string, fileId:
 					);
 				}
 			} finally {
-				if (!controller.signal.aborted) {
-					timer = setTimeout(() => void refresh(), 3000);
-				}
+				schedulePoll();
 			}
 		}
-		void refresh();
-		return () => {
-			controller.abort();
-			clearTimeout(timer);
+
+		const onVisibilityChange = () => {
+			if (document.hidden) {
+				clearTimeout(pollTimer);
+			} else if (!controller.signal.aborted) {
+				void refresh();
+			}
 		};
-	}, [markdown, projectId, fileId]);
+		document.addEventListener("visibilitychange", onVisibilityChange);
+
+		// Resolve immediately on initial file load; debounce rapid typing to coalesce fetches.
+		if (isNewTarget) {
+			void refresh();
+		} else {
+			pollTimer = setTimeout(() => void refresh(), 120);
+		}
+
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			controller.abort();
+			clearTimeout(pollTimer);
+		};
+	}, [hasIncludes, markdown, projectId, fileId]);
+
 	// Keep the last expansion while typing; never reuse another file or project.
-	const hasIncludes = hasMarkdownIncludes(markdown);
 	return hasIncludes && resolved?.projectId === projectId && resolved.fileId === fileId
 		? {
 				markdown: resolved.result,

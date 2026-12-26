@@ -10,7 +10,6 @@ import { CreatePresentationDialog } from "@/components/dialog/create-presentatio
 import { ProjectFolderDialog } from "@/components/dialog/project-folder";
 import { LoadingScreen } from "@/components/loading-screen";
 import Navbar from "@/components/navbar";
-import { ProjectDataTable } from "@/components/project-data-table";
 import { ProjectFolderList } from "@/components/project-folder-list";
 import { ProjectOverviewActions } from "@/components/project-overview-actions";
 import { Card } from "@/components/ui/card";
@@ -44,8 +43,13 @@ import {
 	LayoutGridIcon,
 	TablePropertiesIcon,
 } from "lucide-react";
-import { useState, useRef } from "react";
+import { lazy, Suspense, useState, useRef } from "react";
 import useSWR from "swr";
+
+const ProjectDataTable = lazy(async () => {
+	const module = await import("@/components/project-data-table");
+	return { default: module.ProjectDataTable };
+});
 
 export const Route = createFileRoute("/")({
 	validateSearch: (search): { folder?: string } => ({
@@ -429,16 +433,18 @@ function RootComponent() {
 					{visibleProjects.length === 0 ? (
 						emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
 					) : view === "table" ? (
-						<ProjectDataTable
-							type="owned"
-							projects={visibleProjects}
-							folders={folders}
-							getDragSourceProps={getDragSourceProps}
-							onSortingChange={handleTableSortingChange}
-							sorting={tableSorting}
-							stars={stars}
-							onStar={toggleStar}
-						/>
+						<Suspense fallback={null}>
+							<ProjectDataTable
+								type="owned"
+								projects={visibleProjects}
+								folders={folders}
+								getDragSourceProps={getDragSourceProps}
+								onSortingChange={handleTableSortingChange}
+								sorting={tableSorting}
+								stars={stars}
+								onStar={toggleStar}
+							/>
+						</Suspense>
 					) : (
 						<div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 min-[900px]:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
 							{visibleProjects.map((project) => (
@@ -459,14 +465,16 @@ function RootComponent() {
 						<section className="flex flex-col gap-4">
 							<h2 className="text-sm font-medium text-muted-foreground">Shared with me</h2>
 							{view === "table" ? (
-								<ProjectDataTable
-									type="shared"
-									projects={visibleSharedProjects}
-									onSortingChange={handleTableSortingChange}
-									sorting={tableSorting}
-									stars={stars}
-									onStar={toggleStar}
-								/>
+								<Suspense fallback={null}>
+									<ProjectDataTable
+										type="shared"
+										projects={visibleSharedProjects}
+										onSortingChange={handleTableSortingChange}
+										sorting={tableSorting}
+										stars={stars}
+										onStar={toggleStar}
+									/>
+								</Suspense>
 							) : (
 								<div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 min-[900px]:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
 									{visibleSharedProjects.map((project) => (

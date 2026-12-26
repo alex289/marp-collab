@@ -24,7 +24,7 @@ import {
 import { getFolderPath, PROJECT_LIST_URL, useProjectListMutation } from "@/lib/project-folders";
 import type { OwnedProject, ProjectFolder } from "@/lib/types";
 import { FolderInputIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 type ProjectOverviewActionsProps = { project: OwnedProject; folders: ProjectFolder[] };
 const TOP_LEVEL = "top-level";
@@ -45,18 +45,23 @@ function MoveProjectDialog({ project, folders }: ProjectOverviewActionsProps) {
 	const [destination, setDestination] = useState(currentFolder);
 	const { submit, error, clearError, isSubmitting } = useProjectListMutation();
 	const destinationId = useId();
-	const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
-	const items = [
-		{ value: TOP_LEVEL, label: "Presentations (top level)" },
-		...folders
-			.map((folder) => ({
-				value: folder.id,
-				label: getFolderPath(folder.id, foldersById)
-					.map(({ name }) => name)
-					.join(" / "),
-			}))
-			.sort((left, right) => left.label.localeCompare(right.label)),
-	];
+	const items = useMemo(() => {
+		if (!open) {
+			return [];
+		}
+		const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
+		return [
+			{ value: TOP_LEVEL, label: "Presentations (top level)" },
+			...folders
+				.map((folder) => ({
+					value: folder.id,
+					label: getFolderPath(folder.id, foldersById)
+						.map(({ name }) => name)
+						.join(" / "),
+				}))
+				.sort((left, right) => left.label.localeCompare(right.label)),
+		];
+	}, [open, folders]);
 	const canSubmit =
 		!isSubmitting &&
 		destination !== currentFolder &&

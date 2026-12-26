@@ -74,10 +74,30 @@ export function extractClassCandidates(html: string): string[] {
 	return [...candidates];
 }
 
+const MAX_TAILWIND_CSS_CACHE = 16;
+
 export async function compileSlideTailwind(
 	compile: TailwindCompile,
 	themeCss: string,
 ): Promise<SlideTailwind> {
 	const compiler = await compile(TAILWIND_INPUT_CSS, tailwindCompileOptions(themeCss));
-	return (html) => compiler.build(extractClassCandidates(html));
+	const cache = new Map<string, string>();
+	return (html) => {
+		const candidates = extractClassCandidates(html);
+		if (candidates.length === 0) {
+			return "";
+		}
+		candidates.sort();
+		const key = candidates.join("\0");
+		const cached = cache.get(key);
+		if (cached !== undefined) {
+			return cached;
+		}
+		const css = compiler.build(candidates);
+		if (cache.size >= MAX_TAILWIND_CSS_CACHE) {
+			cache.delete(cache.keys().next().value!);
+		}
+		cache.set(key, css);
+		return css;
+	};
 }

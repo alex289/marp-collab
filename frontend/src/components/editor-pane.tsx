@@ -7,10 +7,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { css } from "@codemirror/lang-css";
+import { syntaxTree } from "@codemirror/language";
 import { forceLinting, linter, lintGutter, type Diagnostic } from "@codemirror/lint";
 import { basicSetup } from "codemirror";
 import type { Awareness } from "y-protocols/awareness.js";
@@ -30,7 +31,6 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { findMissingAssetReferences } from "@/lib/asset-diagnostics";
 import { loadTailwindCatalog } from "@/lib/marp";
 import { isCssFileId } from "@/lib/file-types";
-import { countMarpSlides } from "@/lib/slide-count";
 import { computeTextChanges } from "@/lib/text-changes";
 import { cn } from "@/lib/utils";
 import type { DeckFile } from "@/lib/types";
@@ -39,6 +39,12 @@ import {
 	createEditorCompletionSource,
 	type EditorCompletionConfig,
 } from "@/features/editor/completions";
+import { countWordsInDoc, scanDocDeck } from "@/features/editor/deck-scan-cache";
+import {
+	setSlideStarts,
+	slideDividers,
+	slideDividersMatch,
+} from "@/features/editor/slide-dividers";
 import { createEditorEnhancements, setFocusDimming } from "@/features/editor/enhancements";
 import { findMarpDiagnostics, toCodeMirrorDiagnostics } from "@/features/editor/marp-diagnostics";
 import { marpMarkdown } from "@/features/editor/language";
@@ -89,20 +95,25 @@ const emptyStats: EditorStats = {
 	slides: 0,
 };
 
-function getEditorStats(view: EditorView): EditorStats {
+function getCursorPosition(view: EditorView): { cursorLine: number; cursorColumn: number } {
 	const doc = view.state.doc;
-	const text = doc.toString();
 	const cursor = view.state.selection.main.head;
 	const cursorLine = doc.lineAt(cursor);
-	const words = text.trim().length === 0 ? 0 : text.trim().split(/\s+/).length;
-	const slides = countMarpSlides(text);
-
 	return {
-		chars: text.length,
-		words,
 		cursorLine: cursorLine.number,
 		cursorColumn: cursor - cursorLine.from + 1,
-		slides,
+	};
+}
+
+function getEditorStats(view: EditorView, countSlides: boolean): EditorStats {
+	const doc = view.state.doc;
+	const { cursorLine, cursorColumn } = getCursorPosition(view);
+	return {
+		chars: doc.length,
+		words: countWordsInDoc(doc),
+		cursorLine,
+		cursorColumn,
+		slides: countSlides ? scanDocDeck(doc).dividerLineIndices.length + 1 : 0,
 	};
 }
 
@@ -127,37 +138,6 @@ function loadPrettierModules() {
 	}
 	return prettierModulesPromise;
 }
-
-const setSlideStarts = StateEffect.define<readonly number[]>();
-const slideDividers = StateField.define<DecorationSet>({
-	create: () => Decoration.none,
-	update(value, transaction) {
-		for (const effect of transaction.effects) {
-			if (effect.is(setSlideStarts)) {
-				const doc = transaction.newDoc;
-				return Decoration.set(
-					effect.value.flatMap((start, index) => {
-						if (index === 0 || start >= doc.lines) {
-							return [];
-						}
-						const line = doc.line(start + 1);
-						if (!/^\s*-{3,}\s*$/.test(line.text)) {
-							return [];
-						}
-						return [
-							Decoration.line({
-								attributes: { "data-slide": `Slide ${index + 1}` },
-								class: "cm-slide-divider",
-							}).range(line.from),
-						];
-					}),
-				);
-			}
-		}
-		return transaction.docChanged ? value.map(transaction.changes) : value;
-	},
-	provide: (field) => EditorView.decorations.from(field),
-});
 
 const editorTheme = EditorView.theme({
 	".cm-scroller": { lineHeight: "1.65" },
@@ -353,8 +333,14 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	const position = useRef(initialPosition);
 	const mountRef = useRef<HTMLDivElement | null>(null);
 	const viewRef = useRef<EditorView | null>(null);
-	const projectFileIdsRef = useRef(projectFileIds);
+	const projectFileIdsSetRef = useRef<ReadonlySet<string>>(new Set(projectFileIds));
 	const slideStartsRef = useRef(slideStarts);
+	const readOnlyRef = useRef(readOnly);
+	const wrapEnabledRef = useRef(true);
+	const onCursorLineChangeRef = useRef(onCursorLineChange);
+	const readOnlyCompartmentRef = useRef(new Compartment());
+	const wrapCompartmentRef = useRef(new Compartment());
+	const themeCompartmentRef = useRef(new Compartment());
 	const [stats, setStats] = useState<EditorStats>(emptyStats);
 	const [wrapEnabled, setWrapEnabled] = useState(true);
 	const [isFocused, setIsFocused] = useState(false);
@@ -366,6 +352,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	const projectIdRef = useRef(projectId);
 	const isFocusedRef = useRef(isFocused);
 	const { resolvedTheme } = useTheme();
+	const resolvedThemeRef = useRef(resolvedTheme);
 
 	const fileKind = useMemo(() => {
 		if (!label) {
@@ -440,8 +427,43 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	}, [onUploadImages]);
 
 	useEffect(() => {
+		onCursorLineChangeRef.current = onCursorLineChange;
+	}, [onCursorLineChange]);
+
+	useEffect(() => {
+		readOnlyRef.current = readOnly;
+		viewRef.current?.dispatch({
+			effects: readOnlyCompartmentRef.current.reconfigure([
+				EditorState.readOnly.of(readOnly),
+				EditorView.editable.of(!readOnly),
+			]),
+		});
+	}, [readOnly]);
+
+	useEffect(() => {
+		wrapEnabledRef.current = wrapEnabled;
+		viewRef.current?.dispatch({
+			effects: wrapCompartmentRef.current.reconfigure(wrapEnabled ? EditorView.lineWrapping : []),
+		});
+	}, [wrapEnabled]);
+
+	useEffect(() => {
+		resolvedThemeRef.current = resolvedTheme;
+		viewRef.current?.dispatch({
+			effects: themeCompartmentRef.current.reconfigure(
+				resolvedTheme === "dark" ? vsCodeDark : vsCodeLight,
+			),
+		});
+	}, [resolvedTheme]);
+
+	useEffect(() => {
 		slideStartsRef.current = slideStarts;
-		viewRef.current?.dispatch({ effects: setSlideStarts.of(slideStarts ?? []) });
+		const view = viewRef.current;
+		const next = slideStarts ?? [];
+		if (!view || slideDividersMatch(view.state, next)) {
+			return;
+		}
+		view.dispatch({ effects: setSlideStarts.of(next) });
 	}, [slideStarts]);
 
 	useEffect(() => {
@@ -451,7 +473,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	}, [onOpenFile, onPreviewImage, projectId]);
 
 	useEffect(() => {
-		projectFileIdsRef.current = projectFileIds;
+		projectFileIdsSetRef.current = new Set(projectFileIds);
 		const view = viewRef.current;
 		if (view) {
 			forceLinting(view);
@@ -477,12 +499,17 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		const languageExtension = documentKind === "css" ? css() : marpMarkdown();
 		const assetReferenceLinter = linter((view) => {
 			const docText = view.state.doc.toString();
-			const projectFilesSet = new Set(projectFileIdsRef.current);
+			const projectFilesSet = projectFileIdsSetRef.current;
+			const tree =
+				documentKind === "markdown" && syntaxTree(view.state).length >= view.state.doc.length
+					? syntaxTree(view.state)
+					: undefined;
 			const diagnostics: Diagnostic[] = findMissingAssetReferences(
 				docText,
 				fileId,
 				documentKind,
 				projectFilesSet,
+				tree,
 			).map((reference) => ({
 				from: reference.from,
 				to: reference.to,
@@ -494,12 +521,16 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			if (documentKind === "markdown") {
 				diagnostics.push(
 					...toCodeMirrorDiagnostics(
-						findMarpDiagnostics(docText, {
-							documentId: fileId,
-							projectFileIds: projectFilesSet,
-							themeNames: completionConfigRef.current.themeNames,
-							projectThemes: completionConfigRef.current.projectThemes,
-						}),
+						findMarpDiagnostics(
+							docText,
+							{
+								documentId: fileId,
+								projectFileIds: projectFilesSet,
+								themeNames: completionConfigRef.current.themeNames,
+								projectThemes: completionConfigRef.current.projectThemes,
+							},
+							view.state.doc,
+						),
 					),
 				);
 			}
@@ -510,7 +541,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			projectId: projectIdRef.current,
 			documentId: fileId,
 			fileKind: documentKind,
-			projectFileIds: new Set(projectFileIdsRef.current),
+			projectFileIds: projectFileIdsSetRef.current,
 			projectThemes: completionConfigRef.current.projectThemes,
 			onOpenFile: (targetFileId) => onOpenFileRef.current?.(targetFileId),
 			onPreviewImage: (targetFileId) => onPreviewImageRef.current?.(targetFileId),
@@ -557,7 +588,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 		const imageInputExtension = EditorView.domEventHandlers({
 			dragover(event) {
 				const dataTransfer = event.dataTransfer;
-				if (readOnly || fileKind !== "Markdown" || !uploadImagesRef.current || !dataTransfer) {
+				if (
+					readOnlyRef.current ||
+					fileKind !== "Markdown" ||
+					!uploadImagesRef.current ||
+					!dataTransfer
+				) {
 					return false;
 				}
 
@@ -574,7 +610,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				return true;
 			},
 			drop(event, view) {
-				if (readOnly || fileKind !== "Markdown" || !uploadImagesRef.current) {
+				if (readOnlyRef.current || fileKind !== "Markdown" || !uploadImagesRef.current) {
 					return false;
 				}
 
@@ -598,7 +634,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				return true;
 			},
 			paste(event, view) {
-				if (readOnly || fileKind !== "Markdown" || !uploadImagesRef.current) {
+				if (readOnlyRef.current || fileKind !== "Markdown" || !uploadImagesRef.current) {
 					return false;
 				}
 
@@ -619,6 +655,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				return true;
 			},
 		});
+
+		let lastReportedCursorLine = 0;
 
 		const state = EditorState.create({
 			// oxlint-disable-next-line no-base-to-string
@@ -659,20 +697,41 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 						run: (view: EditorView) => !view.state.readOnly && (binding.run?.(view) ?? false),
 					})),
 				]),
-				EditorState.readOnly.of(readOnly),
-				EditorView.editable.of(!readOnly),
+				readOnlyCompartmentRef.current.of([
+					EditorState.readOnly.of(readOnlyRef.current),
+					EditorView.editable.of(!readOnlyRef.current),
+				]),
 				imageInputExtension,
 				...editorEnhancements,
 				yCollab(yText, awareness, { undoManager }),
 				EditorView.updateListener.of((update) => {
-					if (update.docChanged || update.selectionSet) {
-						const nextStats = getEditorStats(update.view);
+					if (!update.docChanged && !update.selectionSet) {
+						return;
+					}
+					if (update.docChanged) {
+						const nextStats = getEditorStats(update.view, documentKind === "markdown");
 						setStats(nextStats);
-						onCursorLineChange?.(nextStats.cursorLine);
+						if (nextStats.cursorLine !== lastReportedCursorLine) {
+							lastReportedCursorLine = nextStats.cursorLine;
+							onCursorLineChangeRef.current?.(nextStats.cursorLine);
+						}
+						return;
+					}
+					const { cursorLine, cursorColumn } = getCursorPosition(update.view);
+					setStats((current) =>
+						current.cursorLine === cursorLine && current.cursorColumn === cursorColumn
+							? current
+							: { ...current, cursorLine, cursorColumn },
+					);
+					if (cursorLine !== lastReportedCursorLine) {
+						lastReportedCursorLine = cursorLine;
+						onCursorLineChangeRef.current?.(cursorLine);
 					}
 				}),
-				wrapEnabled ? EditorView.lineWrapping : [],
-				resolvedTheme === "dark" ? vsCodeDark : vsCodeLight,
+				wrapCompartmentRef.current.of(wrapEnabledRef.current ? EditorView.lineWrapping : []),
+				themeCompartmentRef.current.of(
+					resolvedThemeRef.current === "dark" ? vsCodeDark : vsCodeLight,
+				),
 				Prec.highest(editorTheme),
 			],
 		});
@@ -693,9 +752,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			const anchor = state.doc.line(line).from;
 			view.dispatch({ selection: { anchor }, scrollIntoView: true });
 		}
-		const initialStats = getEditorStats(view);
+		const initialStats = getEditorStats(view, documentKind === "markdown");
+		lastReportedCursorLine = initialStats.cursorLine;
 		setStats(initialStats);
-		onCursorLineChange?.(initialStats.cursorLine);
+		onCursorLineChangeRef.current?.(initialStats.cursorLine);
 
 		return () => {
 			if (viewRef.current === view) {
@@ -707,18 +767,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			}
 			view.destroy();
 		};
-	}, [
-		yText,
-		awareness,
-		undoManager,
-		label,
-		fileId,
-		fileKind,
-		resolvedTheme,
-		wrapEnabled,
-		readOnly,
-		onCursorLineChange,
-	]);
+	}, [yText, awareness, undoManager, label, fileId, fileKind]);
 
 	useImperativeHandle(ref, () => ({
 		jumpToLine(line: number, focus = true) {

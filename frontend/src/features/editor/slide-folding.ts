@@ -1,6 +1,6 @@
 import { foldService } from "@codemirror/language";
 import type { Extension, Text } from "@codemirror/state";
-import { scanDeck } from "../../lib/slide-count.ts";
+import { findDividerPosition, scanDocDeck } from "./deck-scan-cache.ts";
 
 export function getSlideFoldRange(
 	doc: Text,
@@ -11,14 +11,14 @@ export function getSlideFoldRange(
 		return null;
 	}
 
-	const scan = scanDeck(doc.toString());
-	const dividerIndex = scan.dividers.findIndex((divider) => divider.lineIndex === line.number - 1);
+	const scan = scanDocDeck(doc);
+	const dividerIndex = findDividerPosition(scan.dividerLineIndices, line.number - 1);
 	if (dividerIndex === -1) {
 		return null;
 	}
 
-	const nextDivider = scan.dividers[dividerIndex + 1];
-	let endLineNumber = nextDivider ? nextDivider.lineIndex : doc.lines;
+	const nextDividerLineIndex = scan.dividerLineIndices[dividerIndex + 1];
+	let endLineNumber = nextDividerLineIndex !== undefined ? nextDividerLineIndex : doc.lines;
 	while (endLineNumber > line.number && doc.line(endLineNumber).text.trim() === "") {
 		endLineNumber -= 1;
 	}

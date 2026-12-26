@@ -52,14 +52,17 @@ function findFrontMatterEnd(lines: readonly { text: string }[]): number {
 }
 
 function findSlideIndex(startLines: readonly number[], lineIndex: number): number {
-	let slideIndex = 0;
-	for (let index = 1; index < startLines.length; index += 1) {
-		if (startLines[index] > lineIndex) {
-			break;
+	let lo = 1;
+	let hi = startLines.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (startLines[mid]! <= lineIndex) {
+			lo = mid + 1;
+		} else {
+			hi = mid;
 		}
-		slideIndex = index;
 	}
-	return slideIndex;
+	return lo - 1;
 }
 
 function scanClosedComments(lines: readonly string[], startLine: number) {

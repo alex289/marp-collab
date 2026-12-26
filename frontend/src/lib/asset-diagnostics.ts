@@ -1,6 +1,8 @@
-import { cssLanguage } from "@codemirror/lang-css";
 import { markdownLanguage } from "@codemirror/lang-markdown";
+import { collectCssReferences } from "./css-url-scanner.ts";
 import { resolveProjectFilePath } from "./project-file-path.ts";
+
+type MarkdownSyntaxTree = ReturnType<typeof markdownLanguage.parser.parse>;
 
 type MissingAssetReference = {
 	from: number;
@@ -79,11 +81,14 @@ function collectHtmlImageReferences(content: string, from: number, to: number): 
 	return references;
 }
 
-function collectMarkdownReferences(content: string): AssetReference[] {
+function collectMarkdownReferences(
+	content: string,
+	existingTree?: MarkdownSyntaxTree,
+): AssetReference[] {
 	const references: AssetReference[] = [];
 	const referencedLabels = new Set<string>();
 	const definitions = new Map<string, AssetReference>();
-	const tree = markdownLanguage.parser.parse(content);
+	const tree = existingTree ?? markdownLanguage.parser.parse(content);
 
 	tree.iterate({
 		enter(node) {
@@ -153,52 +158,7 @@ function collectMarkdownReferences(content: string): AssetReference[] {
 	return references.sort((a, b) => a.from - b.from);
 }
 
-export function collectCssReferences(content: string): AssetReference[] {
-	const references: AssetReference[] = [];
-	const tree = cssLanguage.parser.parse(content);
-
-	tree.iterate({
-		enter(node) {
-			if (node.name !== "CallLiteral") {
-				return;
-			}
-
-			const call = content.slice(node.from, node.to);
-			const openParen = call.indexOf("(");
-			const closeParen = call.lastIndexOf(")");
-			if (
-				openParen === -1 ||
-				closeParen <= openParen ||
-				call.slice(0, openParen).trim().toLowerCase() !== "url"
-			) {
-				return false;
-			}
-
-			let innerFrom = openParen + 1;
-			let innerTo = closeParen;
-			while (/\s/.test(call[innerFrom] ?? "")) {
-				innerFrom += 1;
-			}
-			while (innerTo > innerFrom && /\s/.test(call[innerTo - 1] ?? "")) {
-				innerTo -= 1;
-			}
-
-			const quote = call[innerFrom];
-			if ((quote === '"' || quote === "'") && call[innerTo - 1] === quote) {
-				innerFrom += 1;
-				innerTo -= 1;
-			}
-
-			const reference = referenceFromRange(content, node.from + innerFrom, node.from + innerTo);
-			if (reference) {
-				references.push(reference);
-			}
-			return false;
-		},
-	});
-
-	return references;
-}
+export { collectCssReferences };
 
 function normalizeReference(reference: string, kind: DocumentKind): string | null {
 	let normalized = reference.trim();
@@ -236,9 +196,12 @@ export function findMissingAssetReferences(
 	documentId: string,
 	kind: DocumentKind,
 	projectFileIds: ReadonlySet<string>,
+	existingTree?: MarkdownSyntaxTree,
 ): MissingAssetReference[] {
 	const references =
-		kind === "css" ? collectCssReferences(content) : collectMarkdownReferences(content);
+		kind === "css"
+			? collectCssReferences(content)
+			: collectMarkdownReferences(content, existingTree);
 	const missing: MissingAssetReference[] = [];
 
 	for (const reference of references) {
