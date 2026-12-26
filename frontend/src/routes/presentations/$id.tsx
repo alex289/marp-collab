@@ -14,6 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { QuickFindDialog } from "@/components/quick-find-dialog";
 import { FileSidebar } from "@/components/file-sidebar";
 import { ProjectGitControls } from "@/components/project-git-setting";
 import {
@@ -49,7 +50,7 @@ import type { TextSearchMatch } from "@/lib/text-search";
 import { OutlinePanel } from "@/components/outline-panel";
 import { SlideOverviewPanel } from "@/components/slide-overview-panel";
 import { parseMarkdownOutline } from "@/lib/outline";
-import { countMarpSlides, getLineForSlideIndex, getSlideIndexForLine } from "@/lib/slide-count";
+import { countMarpSlides, getSlideIndexForLine } from "@/lib/slide-count";
 import {
 	getEditableSlideDeck,
 	getSlideNavigationLines,
@@ -252,6 +253,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const navigate = Route.useNavigate();
 	const presenceUser = usePresenceUser(session?.user ?? null);
 	const { project, readOnly, folderId } = Route.useLoaderData();
+	const [quickFindOpen, setQuickFindOpen] = useState(false);
 	const [selectedFile, setSelectedFile] = useState<DeckFile | null>(null);
 	const [filesChangedRevision, setFilesChangedRevision] = useState(0);
 	const [collabRevision, setCollabRevision] = useState(0);
@@ -496,10 +498,6 @@ function PresentationWorkspace({ id }: { id: string }) {
 	const followSlideIndex = isEditingPreviewFile
 		? getSlideIndexForLine(renderedMarkdown, expandedLine || cursorLine)
 		: null;
-	const sourceLineForSlide = (index: number) => {
-		const line = getLineForSlideIndex(renderedMarkdown, index);
-		return included.sourceLines[line - 1] ?? line;
-	};
 	const slideCount = useMemo(() => countMarpSlides(renderedMarkdown), [renderedMarkdown]);
 
 	// Adjust state during render instead of in effects to avoid an extra commit.
@@ -610,6 +608,59 @@ function PresentationWorkspace({ id }: { id: string }) {
 		() => parseMarkdownOutline(markdown, outlineSlideContext),
 		[markdown, outlineSlideContext],
 	);
+
+	const slideLines = useMemo(
+		() =>
+			"slideSource" in slides ? getSlideNavigationLines(renderedMarkdown, slides.slideSource) : [],
+		[renderedMarkdown, slides],
+	);
+	const navigationHeadings = useMemo(
+		() => (hasIncludes ? parseMarkdownOutline(renderedMarkdown) : outlineItems),
+		[hasIncludes, renderedMarkdown, outlineItems],
+	);
+	const sourceLines = useMemo(() => {
+		if (!isEditingPreviewFile || !syncedYText || !included.sourceLinesInSync) {
+			return [];
+		}
+		return hasIncludes
+			? slideLines.map((line) => included.sourceLines[line - 1] ?? line)
+			: slideLines;
+	}, [
+		slideLines,
+		hasIncludes,
+		isEditingPreviewFile,
+		syncedYText,
+		included.sourceLinesInSync,
+		included.sourceLines,
+	]);
+	// Several expanded slides can share the same include line in the source.
+	const [target, setTarget] = useState<{ index: number; file: string | null; line: number } | null>(
+		null,
+	);
+	const targetApplies =
+		target &&
+		target.file === selectedFile?.id &&
+		target.line === cursorLine &&
+		sourceLines[target.index] === cursorLine;
+	if (target && !targetApplies) {
+		setTarget(null);
+	}
+	let activeSlide = targetApplies ? target.index : null;
+	if (activeSlide === null && sourceLines.length) {
+		activeSlide = 0;
+		while (slideLines[activeSlide + 1] <= (expandedLine || cursorLine)) {
+			activeSlide++;
+		}
+	}
+	function jumpToSlide(index: number) {
+		const line = sourceLines[index];
+		if (line !== undefined) {
+			editorPaneRef.current?.jumpToLine(line);
+			if (hasIncludes) {
+				setTarget({ index, file: selectedFile?.id ?? null, line });
+			}
+		}
+	}
 
 	const currentTheme = useMemo(() => getMarkdownTheme(markdown) ?? "default", [markdown]);
 	const themeText = isMarkdownDeckFile(selectedFile) && !collab.readOnly ? syncedYText : null;
@@ -1644,6 +1695,15 @@ function PresentationWorkspace({ id }: { id: string }) {
 					</>
 				}
 			/>
+			<QuickFindDialog
+				open={quickFindOpen}
+				onOpenChange={setQuickFindOpen}
+				lines={sourceLines.length ? slideLines : []}
+				headings={navigationHeadings}
+				files={files}
+				onSlide={jumpToSlide}
+				onFile={setSelectedFile}
+			/>
 			<main
 				ref={mainRef}
 				className={cn(
@@ -1691,17 +1751,15 @@ function PresentationWorkspace({ id }: { id: string }) {
 							slides={slides}
 							deckFileId={previewFile?.id ?? null}
 							presenterUsers={presenterUsers}
-							activeLine={isEditingPreviewFile ? expandedLine || cursorLine : null}
+							slideLines={slideLines}
+							activeIndex={activeSlide ?? -1}
 							canEdit={canEditSlides}
 							editHint={slideEditHint}
-							onSelectLine={(line) => {
-								if (isEditingPreviewFile) {
-									editorPaneRef.current?.jumpToLine(included.sourceLines[line - 1] ?? line);
-								}
-							}}
+							onSelectSlide={jumpToSlide}
 							onEdit={handleSlideEdit}
 						/>
 					}
+					onQuickFind={() => setQuickFindOpen(true)}
 				/>
 
 				<PaneResizeHandle
@@ -1718,6 +1776,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 						ref={editorPaneRef}
 						label={selectedFile?.label ?? null}
 						fileId={selectedFile?.id ?? null}
+						slideStarts={hasIncludes ? undefined : outlineSlideContext?.startLines}
 						projectFileIds={projectFileIds}
 						files={files}
 						themeNames={themeNames}
@@ -1745,13 +1804,13 @@ function PresentationWorkspace({ id }: { id: string }) {
 						label={previewFile?.label ?? null}
 						projectId={id}
 						selectedFileId={previewFile?.id ?? null}
-						followSlideIndex={followSlideIndex}
+						followSlideIndex={activeSlide ?? followSlideIndex}
 						onSlideDoubleClick={(index) => {
 							if (!isEditingPreviewFile) {
 								return;
 							}
 
-							editorPaneRef.current?.jumpToLine(sourceLineForSlide(index));
+							jumpToSlide(index);
 						}}
 					/>
 				</Suspense>

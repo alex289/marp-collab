@@ -749,6 +749,38 @@ test.describe("Editor page — file management", () => {
 });
 
 test.describe("Editor: content editing", () => {
+	test("shows slide dividers and jumps between slides with quick find", async ({ page }) => {
+		await openNewPresentation(page, "Alpine field notes");
+		const editor = page.locator(".cm-content");
+		const preview = page.frameLocator('iframe[title="Marp preview"]');
+		await editor.click();
+		await page.keyboard.press("ControlOrMeta+A");
+		await page.keyboard.insertText(
+			"---\nmarp: true\n---\n# The route\n\nSix days on foot\n\n---\n\n# High meadow\n\n2,400 m · July\n\n<!-- Introduce the research team. -->",
+		);
+		await expect(editor.locator(".cm-slide-divider")).toHaveCount(1);
+		await expect(preview.locator("[data-current-slide]")).toContainText("High meadow");
+		await editor.focus();
+		await page.keyboard.press("ControlOrMeta+k");
+		const quickFind = page.getByRole("combobox", { name: "Find a slide or file" });
+		await expect(quickFind).toBeFocused();
+		await quickFind.fill("route");
+		await page.keyboard.press("Enter");
+		await expect(page.locator(".cm-activeLine")).toContainText("The route");
+		await expect(preview.locator("[data-current-slide]")).toContainText("The route");
+		await page.getByRole("button", { name: "Quick find", exact: true }).click();
+		await expect(quickFind).toBeFocused();
+		await quickFind.fill("meadow");
+		await page.keyboard.press("Enter");
+		await expect(preview.locator("[data-current-slide]")).toContainText("High meadow");
+		await page.getByRole("button", { name: /^Slides \(/ }).click();
+		await expect(
+			page
+				.frameLocator('iframe[title="Slide overview"]')
+				.getByRole("button", { name: "Jump to slide 2", exact: true }),
+		).toHaveAttribute("aria-current", "true");
+	});
+
 	test("expands includes, refreshes their content and navigates all included slides", async ({
 		page,
 	}) => {
@@ -786,6 +818,14 @@ test.describe("Editor: content editing", () => {
 		await expect(page.getByRole("button", { name: "Add slide" })).toHaveCount(0);
 		await overview.getByRole("button", { name: "Jump to slide 3", exact: true }).click();
 		await expect(editor.locator(".cm-activeLine")).toContainText("<!-- @include: part.md -->");
+		await expect(
+			overview.getByRole("button", { name: "Jump to slide 3", exact: true }),
+		).toHaveAttribute("aria-current", "true");
+		await overview.getByRole("button", { name: "Jump to slide 2", exact: true }).click();
+		await expect(
+			overview.getByRole("button", { name: "Jump to slide 2", exact: true }),
+		).toHaveAttribute("aria-current", "true");
+		await expect(preview.locator("[data-current-slide]")).toContainText("Updated first");
 		await page.getByRole("button", { name: "Present", exact: true }).click();
 		await expect(page.getByText("Slide 1/3", { exact: true })).toBeVisible();
 		await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -2055,7 +2095,9 @@ test.describe("Editor: search panel", () => {
 			.getByRole("button", { name: /^Search/ })
 			.first()
 			.click();
-		await expect(page.getByLabel("Find")).toBeVisible({ timeout: 5_000 });
+		await expect(page.getByRole("textbox", { name: "Find", exact: true })).toBeVisible({
+			timeout: 5_000,
+		});
 	});
 
 	test("shows zero matches before a search is run", async ({ page }) => {
@@ -2063,14 +2105,14 @@ test.describe("Editor: search panel", () => {
 	});
 
 	test("find returns matches for text present in the file", async ({ page }) => {
-		await page.getByLabel("Find").fill("Hello");
-		await page.getByRole("button", { name: "Find" }).click();
+		await page.getByRole("textbox", { name: "Find", exact: true }).fill("Hello");
+		await page.getByRole("button", { name: "Find", exact: true }).click();
 		await expect(page.getByText("2 matches")).toBeVisible({ timeout: 5_000 });
 	});
 
 	test("find returns zero matches for text not in the file", async ({ page }) => {
-		await page.getByLabel("Find").fill("zzznomatch");
-		await page.getByRole("button", { name: "Find" }).click();
+		await page.getByRole("textbox", { name: "Find", exact: true }).fill("zzznomatch");
+		await page.getByRole("button", { name: "Find", exact: true }).click();
 		await expect(page.getByText("0 matches")).toBeVisible({ timeout: 5_000 });
 	});
 });

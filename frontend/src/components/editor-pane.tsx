@@ -7,8 +7,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { EditorState, Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { css } from "@codemirror/lang-css";
 import { forceLinting, linter, lintGutter, type Diagnostic } from "@codemirror/lint";
@@ -43,6 +43,7 @@ import { marpMarkdown } from "@/features/editor/language";
 type EditorPaneProps = {
 	label: string | null;
 	fileId: string | null;
+	slideStarts?: readonly number[];
 	projectFileIds: readonly string[];
 	files: DeckFile[];
 	themeNames: string[];
@@ -121,7 +122,55 @@ function loadPrettierModules() {
 	return prettierModulesPromise;
 }
 
+const setSlideStarts = StateEffect.define<readonly number[]>();
+const slideDividers = StateField.define<DecorationSet>({
+	create: () => Decoration.none,
+	update(value, transaction) {
+		for (const effect of transaction.effects) {
+			if (effect.is(setSlideStarts)) {
+				const doc = transaction.newDoc;
+				return Decoration.set(
+					effect.value.flatMap((start, index) => {
+						if (index === 0 || start >= doc.lines) {
+							return [];
+						}
+						const line = doc.line(start + 1);
+						if (!/^\s*-{3,}\s*$/.test(line.text)) {
+							return [];
+						}
+						return [
+							Decoration.line({
+								attributes: { "data-slide": `Slide ${index + 1}` },
+								class: "cm-slide-divider",
+							}).range(line.from),
+						];
+					}),
+				);
+			}
+		}
+		return transaction.docChanged ? value.map(transaction.changes) : value;
+	},
+	provide: (field) => EditorView.decorations.from(field),
+});
+
 const editorTheme = EditorView.theme({
+	".cm-scroller": { lineHeight: "1.65" },
+	".cm-content": { padding: "16px 10px" },
+	".cm-slide-divider": {
+		color: "var(--muted-foreground)",
+		backgroundImage: "linear-gradient(var(--border), var(--border))",
+		backgroundRepeat: "no-repeat",
+		backgroundPosition: "42px center",
+		backgroundSize: "calc(100% - 126px) 1px",
+	},
+	".cm-slide-divider::after": {
+		content: "attr(data-slide)",
+		float: "right",
+		fontSize: "11px",
+		lineHeight: "23px",
+		color: "var(--muted-foreground)",
+		pointerEvents: "none",
+	},
 	"&": {
 		height: "100%",
 		fontFamily: "'Geist Mono Variable', monospace",
@@ -277,6 +326,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	{
 		label,
 		fileId,
+		slideStarts,
 		projectFileIds,
 		files,
 		themeNames,
@@ -295,6 +345,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	const mountRef = useRef<HTMLDivElement | null>(null);
 	const viewRef = useRef<EditorView | null>(null);
 	const projectFileIdsRef = useRef(projectFileIds);
+	const slideStartsRef = useRef(slideStarts);
 	const [stats, setStats] = useState<EditorStats>(emptyStats);
 	const [wrapEnabled, setWrapEnabled] = useState(true);
 	const [isFocused, setIsFocused] = useState(false);
@@ -379,6 +430,11 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 	useEffect(() => {
 		uploadImagesRef.current = onUploadImages;
 	}, [onUploadImages]);
+
+	useEffect(() => {
+		slideStartsRef.current = slideStarts;
+		viewRef.current?.dispatch({ effects: setSlideStarts.of(slideStarts ?? []) });
+	}, [slideStarts]);
 
 	useEffect(() => {
 		projectFileIdsRef.current = projectFileIds;
@@ -519,6 +575,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			doc: yText.toString(),
 			extensions: [
 				basicSetup,
+				slideDividers,
 				EditorState.tabSize.of(2),
 				languageExtension,
 				assetReferenceLinter,
@@ -573,6 +630,9 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			state,
 			parent: mountRef.current,
 		});
+		if (slideStartsRef.current) {
+			view.dispatch({ effects: setSlideStarts.of(slideStartsRef.current) });
+		}
 		viewRef.current = view;
 		if (position.current?.file === fileId) {
 			const line = Math.min(position.current.line, state.doc.lines);
@@ -668,7 +728,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			</CardContent>
 
 			<Separator />
-			<CardFooter className="h-7 shrink-0 gap-3 bg-background px-2 py-1">
+			<CardFooter className="h-8 shrink-0 gap-3 bg-background px-2 py-1">
 				<div
 					className={cn(
 						"min-w-0 flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground tabular-nums",
@@ -689,7 +749,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							render={
 								<Button
 									type="button"
-									variant="outline"
+									variant="ghost"
 									size="icon-sm"
 									aria-label="Format document"
 									disabled={!yText || !label || readOnly || fileKind === "No file" || isFormatting}
@@ -708,7 +768,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							render={
 								<Button
 									type="button"
-									variant={wrapEnabled ? "secondary" : "outline"}
+									variant={wrapEnabled ? "secondary" : "ghost"}
 									size="icon-sm"
 									aria-label={wrapEnabled ? "Disable line wrapping" : "Enable line wrapping"}
 									onClick={() => setWrapEnabled((current) => !current)}
@@ -726,7 +786,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 							render={
 								<Button
 									type="button"
-									variant={isFocused ? "secondary" : "outline"}
+									variant={isFocused ? "secondary" : "ghost"}
 									size="icon-sm"
 									aria-label={isFocused ? "Exit focus mode" : "Enter focus mode"}
 									onClick={() => setIsFocused((current) => !current)}
