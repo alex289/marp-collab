@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { API_URL } from "@/lib/config";
 import { fetcher } from "@/lib/fetcher";
+import { callbackErrorDescription, withoutCallbackError } from "@/lib/login-error";
 import useSWR from "swr";
 import { LoadingScreen } from "@/components/loading-screen";
 import ErrorAlert from "@/components/alerts/error-alert";
@@ -25,8 +26,8 @@ function LoginRoute() {
 
 	const { searchStr } = useLocation();
 	const search = new URLSearchParams(searchStr);
-	const callbackError = search.has("error");
-	const skipAutoSignIn = search.get("autoSignIn") === "false" || callbackError;
+	const callbackError = search.get("error");
+	const skipAutoSignIn = search.get("autoSignIn") === "false" || callbackError !== null;
 	const autoSignInStarted = useRef(false);
 	const [signInError, setSignInError] = useState<string | null>(null);
 	const [isSigningIn, setIsSigningIn] = useState(false);
@@ -42,7 +43,7 @@ function LoginRoute() {
 				const result = await authClient.signIn.social({
 					provider: providerId,
 					callbackURL: "/",
-					errorCallbackURL: `/login${searchStr}`,
+					errorCallbackURL: `/login${withoutCallbackError(searchStr)}`,
 				});
 				if (result.error) {
 					throw new Error(result.error.message || "Please try again.");
@@ -79,8 +80,11 @@ function LoginRoute() {
 				</div>
 
 				<div className="flex flex-col gap-3">
-					{(signInError || callbackError) && (
-						<ErrorAlert title="Unable to sign in" description={signInError ?? "Please try again"} />
+					{(signInError || callbackError !== null) && (
+						<ErrorAlert
+							title="Unable to sign in"
+							description={signInError ?? callbackErrorDescription(callbackError)}
+						/>
 					)}
 					{error ? (
 						<ErrorAlert
