@@ -12,6 +12,7 @@ import {
 	loadAuthIpAddressConfig,
 	loadSignupPolicy,
 } from "./auth/config.ts";
+import { roleForNewUser } from "./auth/admin-emails.ts";
 import {
 	AUTH_BASE_PATH,
 	auditAuthResponse,
@@ -46,6 +47,8 @@ export const auth = betterAuth({
 	databaseHooks: {
 		user: {
 			create: {
+				// oxlint-disable-next-line require-await
+				before: async (user) => ({ data: { role: roleForNewUser(user.email) } }),
 				// oxlint-disable-next-line require-await
 				after: async (user, context) => {
 					auditUserCreated(user, context);
@@ -91,7 +94,14 @@ export const auth = betterAuth({
 		enabled: false,
 	},
 	user: {
-		additionalFields: {},
+		additionalFields: {
+			role: {
+				type: "string",
+				defaultValue: "user",
+				// Without this, anyone could make themselves an admin through the auth endpoints.
+				input: false,
+			},
+		},
 		validateUserInfo: ({ user, source }) => {
 			// Better Auth also calls this when existing users sign in, which the policy must not block.
 			if (source.action !== "create-user") {

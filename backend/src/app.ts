@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { type Context, Hono, type Next } from "hono";
 import { handleAuthRequest } from "./auth.ts";
+import { promoteConfiguredAdmins } from "./auth/admin-emails.ts";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
@@ -38,6 +39,8 @@ if (authSecretError) {
 	}
 	logger.warn(`${authSecretError}. This is refused outside development.`);
 }
+
+promoteConfiguredAdmins();
 
 const app = new Hono<{ Variables: HonoVariables }>();
 

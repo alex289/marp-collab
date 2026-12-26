@@ -49,18 +49,21 @@ export function invalidateProjectStorageUsage(projectId: string): void {
 
 const PROJECT_SCAN_CONCURRENCY = 8;
 
-export async function getUserStorageUsage(userId: string): Promise<number> {
-	const projectIds = getProjectIdsByOwnerId(userId);
-	if (projectIds.length === 0) {
-		return 0;
-	}
-	let total = 0;
+export async function getProjectStorageUsage(projectIds: string[]): Promise<Map<string, number>> {
+	const usage = new Map<string, number>();
 	for (let offset = 0; offset < projectIds.length; offset += PROJECT_SCAN_CONCURRENCY) {
 		const batch = projectIds.slice(offset, offset + PROJECT_SCAN_CONCURRENCY);
 		const sizes = await Promise.all(batch.map((id) => projectBytes(id)));
-		for (const size of sizes) {
-			total += size;
-		}
+		batch.forEach((id, index) => usage.set(id, sizes[index]));
+	}
+	return usage;
+}
+
+export async function getUserStorageUsage(userId: string): Promise<number> {
+	const usage = await getProjectStorageUsage(getProjectIdsByOwnerId(userId));
+	let total = 0;
+	for (const size of usage.values()) {
+		total += size;
 	}
 	return total;
 }

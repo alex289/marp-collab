@@ -34,6 +34,15 @@ export function formatBytes(bytes: number): string {
 	return `${Number(value.toFixed(1))} ${BYTE_UNITS[unit]}`;
 }
 
+export type StorageLevel = "ok" | "high" | "critical";
+
+export function getStorageLevel(usedBytes: number, limitBytes: number): StorageLevel {
+	if (usedBytes >= limitBytes * 0.9) {
+		return "critical";
+	}
+	return usedBytes >= limitBytes * 0.75 ? "high" : "ok";
+}
+
 // Order matters: most browsers also name the ones they are derived from or compatible with.
 const BROWSERS: Array<[name: string, pattern: RegExp]> = [
 	["Edge", /\bEdg(?:e|A|iOS)?\//],

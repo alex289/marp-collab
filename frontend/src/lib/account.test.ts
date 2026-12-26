@@ -1,6 +1,12 @@
 import { deepEqual, equal } from "node:assert/strict";
 import { describe, test } from "node:test";
-import { describeUserAgent, formatBytes, formatTimeAgo, getClientHost } from "./account.ts";
+import {
+	describeUserAgent,
+	formatBytes,
+	formatTimeAgo,
+	getClientHost,
+	getStorageLevel,
+} from "./account.ts";
 
 describe("formatBytes", () => {
 	const cases: Array<[bytes: number, expected: string]> = [
@@ -16,6 +22,13 @@ describe("formatBytes", () => {
 	for (const [bytes, expected] of cases) {
 		test(`formats ${bytes} as ${expected}`, () => equal(formatBytes(bytes), expected));
 	}
+});
+
+test("getStorageLevel warns before the limit is reached", () => {
+	deepEqual(
+		[0, 74, 75, 89, 90, 120].map((used) => getStorageLevel(used, 100)),
+		["ok", "ok", "high", "high", "critical", "critical"],
+	);
 });
 
 describe("describeUserAgent", () => {

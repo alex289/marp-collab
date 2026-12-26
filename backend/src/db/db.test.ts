@@ -31,7 +31,7 @@ describe("database initialization and migrations", () => {
 
 	test("user_version equals number of applied migrations", () => {
 		const version = db.pragma("user_version", { simple: true });
-		equal(version, 7);
+		equal(version, 8);
 	});
 
 	test("creates all auth tables", () => {
@@ -95,7 +95,7 @@ describe("database initialization and migrations", () => {
 
 	test("runMigrations is idempotent", () => {
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 7);
+		equal(db.pragma("user_version", { simple: true }), 8);
 	});
 });
 
@@ -109,7 +109,7 @@ test("a failed migration rolls back schema changes and leaves the database retry
 
 		db.exec('drop table "oauthClient"');
 		runMigrations(db);
-		equal(db.pragma("user_version", { simple: true }), 7);
+		equal(db.pragma("user_version", { simple: true }), 8);
 		ok(db.prepare("select name from sqlite_master where name = 'jwks'").get());
 	} finally {
 		db.close();
@@ -223,6 +223,26 @@ test("appends offline_access to existing MCP OAuth clients when upgrading a vers
 		deepEqual(JSON.parse(readScopes("already-offline")!), ["presentations:read", "offline_access"]);
 		equal(readScopes("null-scopes"), null);
 		deepEqual(JSON.parse(readScopes("unrelated")!), ["openid"]);
+	} finally {
+		db.close();
+	}
+});
+
+test("existing users become regular users when upgrading a version 7 database", () => {
+	const db = new Database(":memory:");
+	try {
+		runMigrations(db);
+		db.exec('alter table "user" drop column "role"');
+		db.pragma("user_version = 7");
+		const now = new Date().toISOString();
+		db.prepare(
+			"insert into user (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, ?, ?, ?)",
+		).run("legacy-user", "Legacy User", "legacy@example.com", 1, now, now);
+
+		runMigrations(db);
+
+		deepEqual(db.prepare("select id, role from user").get(), { id: "legacy-user", role: "user" });
+		throws(() => db.exec("update user set role = null"), /NOT NULL/);
 	} finally {
 		db.close();
 	}

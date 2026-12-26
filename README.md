@@ -120,6 +120,16 @@ If either allowlist is set, a new user must match at least one entry in either l
 
 The allowlists rely on the email address reported by the OAuth provider, so only use them with providers that verify email addresses.
 
+#### Administrators
+
+Administrators can open the admin panel at `/admin`, or with the Admin link in the presentation library, to see all users, presentations and storage use, promote or demote administrators, delete users, and transfer presentations to another owner.
+
+| Variable       | Default | Description                                                                                                                                                             |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_EMAILS` | —       | Comma-separated, case-insensitive list of email addresses. Matching users become administrators when the server starts, and new users when they sign in the first time. |
+
+Removing an address does not demote the user; use the admin panel for that. A listed user who was demoted becomes an administrator again on the next start. The email address comes from your OAuth provider, so only list addresses if every configured provider verifies them.
+
 #### Reverse proxy
 
 See the [reverse proxy guide](docs/reverse-proxy.md) for Caddy, Traefik and Nginx examples. Caddy and Traefik work with minimal configuration. Nginx needs explicit body size, WebSocket and timeout settings.
@@ -171,7 +181,7 @@ If your OAuth provider or Git server uses a certificate from a private CA, mount
 
 #### Security audit log
 
-The server log includes security-relevant events: sign-ups, sessions, failed or rate-limited authentication, MCP consent and rejected MCP tokens, project creation, import and deletion, collaborator and Git connection changes, and collaboration connections closed after repeated access denials. Each entry has `audit: true`, an `event` name such as `project.collaborator.added`, an `outcome`, and, where known, the acting user, the target, and the client IP. It never contains tokens, passwords, or cookies.
+The server log includes security-relevant events: sign-ups, sessions, failed or rate-limited authentication, MCP consent and rejected MCP tokens, project creation, import and deletion, collaborator and Git connection changes, role changes, user deletions and ownership transfers by administrators, and collaboration connections closed after repeated access denials. Each entry has `audit: true`, an `event` name such as `project.collaborator.added`, an `outcome`, and, where known, the acting user, the target, and the client IP. It never contains tokens, passwords, or cookies.
 
 Successful events are logged at `info`; failures, denials, and revocations at `warn`. Setting `LOG_LEVEL` to `warn` therefore hides part of the audit log. Rate-limited requests and rejected MCP requests that a client repeats are logged at most once per minute.
 

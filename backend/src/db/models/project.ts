@@ -13,6 +13,12 @@ export type NewProject = Pick<Project, "id" | "name" | "ownerId"> & {
 	folderId?: string | null;
 };
 
+type ProjectSummary = Omit<Project, "folderId"> & {
+	ownerName: string;
+	ownerEmail: string;
+	collaboratorCount: number;
+};
+
 type ProjectRow = Omit<Project, "createdAt" | "updatedAt"> & {
 	createdAt: string;
 	updatedAt: string;
@@ -59,6 +65,19 @@ const preparedStatements = {
 		where ownerId = ?
 		order by createdAt desc
     `),
+	getProjectSummaries: db.prepare(`
+		select p.id, p.name, p.createdAt, p.updatedAt, p.ownerId,
+			owner.name as ownerName, owner.email as ownerEmail,
+			(select count(*) from project_collaborator pc where pc.projectId = p.id) as collaboratorCount
+		from project p
+		join user owner on owner.id = p.ownerId
+		order by p.name collate nocase, p.createdAt
+	`),
+	setProjectOwner: db.prepare(`
+		update project
+		set ownerId = ?, folderId = null
+		where id = ?
+	`),
 	createProject: db.prepare(`
 		insert into project (id, name, createdAt, updatedAt, ownerId, folderId)
 		select @id, @name, @now, @now, @ownerId, @folderId
@@ -131,6 +150,22 @@ export function getProjectIdsByOwnerId(ownerId: string): string[] {
 export function getProjectsByOwnerId(ownerId: string): Project[] {
 	const rows = preparedStatements.getProjectsByOwnerId.all(ownerId) as ProjectRow[];
 	return rows.map(rowToProject);
+}
+
+export function getProjectSummaries(): ProjectSummary[] {
+	const rows = preparedStatements.getProjectSummaries.all() as Array<
+		Omit<ProjectSummary, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string }
+	>;
+	return rows.map((row) => ({
+		...row,
+		createdAt: new Date(row.createdAt),
+		updatedAt: new Date(row.updatedAt),
+	}));
+}
+
+/** Folders belong to their owner, so the project moves to the new owner's top level. */
+export function setProjectOwner(projectId: string, ownerId: string) {
+	return preparedStatements.setProjectOwner.run(ownerId, projectId);
 }
 
 export function createProject(project: NewProject) {

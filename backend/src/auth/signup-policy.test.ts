@@ -1,5 +1,5 @@
 import { after, afterEach, before, test } from "node:test";
-import { equal, ok } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -13,7 +13,7 @@ const authUrl = `${appUrl}/api/v1/auth`;
 let tempDir: string;
 let auth: typeof import("../auth.ts").auth;
 let db: typeof import("../db/db.ts").db;
-let profile: { sub: string; email: string; name: string; email_verified: boolean };
+let profile: { sub: string; email: string; name: string; email_verified: boolean; role?: string };
 
 const provider = createServer((request, response) => {
 	response.setHeader("content-type", "application/json");
@@ -49,6 +49,7 @@ afterEach(() => {
 	delete process.env.AUTH_DISABLE_SIGNUP;
 	delete process.env.AUTH_ALLOWED_EMAILS;
 	delete process.env.AUTH_ALLOWED_EMAIL_DOMAINS;
+	delete process.env.ADMIN_EMAILS;
 });
 
 after(async () => {
@@ -58,8 +59,8 @@ after(async () => {
 	await rm(tempDir, { recursive: true, force: true });
 });
 
-async function signIn(email: string) {
-	profile = { sub: `sub-${email}`, email, name: "Test User", email_verified: true };
+async function signIn(email: string, role?: string) {
+	profile = { sub: `sub-${email}`, email, name: "Test User", email_verified: true, role };
 	const start = await auth.handler(
 		new Request(`${authUrl}/sign-in/social`, {
 			method: "POST",
@@ -94,8 +95,8 @@ function countRows(table: "user" | "account" | "session") {
 	return (db.prepare(`select count(*) as count from ${table}`).get() as { count: number }).count;
 }
 
-async function assertSignedIn(email: string) {
-	const { path, error, hasSession } = await signIn(email);
+async function assertSignedIn(email: string, role?: string) {
+	const { path, error, hasSession } = await signIn(email, role);
 	equal(error, null);
 	equal(path, "/");
 	equal(hasSession, true);
@@ -139,4 +140,23 @@ test("applies the allowlists to new users only", async () => {
 	await assertSignedIn("New@Example.com");
 	await assertSignedIn("guest@partner.test");
 	await assertSignedIn("outside@anywhere.test");
+});
+
+test("a new user's role depends only on ADMIN_EMAILS", async () => {
+	process.env.ADMIN_EMAILS = "boss@roles.test";
+	await assertSignedIn("Boss@Roles.test");
+	await assertSignedIn("other@roles.test", "admin");
+	deepEqual(
+		db.prepare("select email, role from user where email like '%@roles.test' order by email").all(),
+		[
+			{ email: "boss@roles.test", role: "admin" },
+			{ email: "other@roles.test", role: "user" },
+		],
+	);
+});
+
+test("ADMIN_EMAILS does not bypass the sign-up policy", async () => {
+	process.env.ADMIN_EMAILS = "boss@blocked.test";
+	process.env.AUTH_DISABLE_SIGNUP = "true";
+	await assertRejected("boss@blocked.test");
 });
