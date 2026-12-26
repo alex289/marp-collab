@@ -1,13 +1,15 @@
 import { Hono } from "hono";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { requireMcpAuth } from "@better-auth/mcp";
-import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { createResourceServerChallenge, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { APIError } from "better-auth/api";
 import { createInsufficientScopeError } from "better-auth/oauth2";
 import { z } from "zod";
 import { auth } from "../auth.ts";
 import { clientIp } from "../auth/audit.ts";
-import { auditLog, createRepeatFilter } from "../helpers/audit-log.ts";
+import { hasMcpGrant } from "../db/models/mcp-client.ts";
 import { getUserById } from "../db/models/user.ts";
+import { auditLog, createRepeatFilter } from "../helpers/audit-log.ts";
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES, mcpResource } from "./config.ts";
 import { createPresentationServer, WRITE_TOOL_NAMES } from "./server.ts";
 
@@ -21,6 +23,7 @@ const writeToolCallSchema = z.object({
 });
 
 const verifiedUserIds = new WeakMap<Request, string>();
+const revokedGrantRequests = new WeakSet<Request>();
 const isRepeatedDenial = createRepeatFilter();
 
 function auditMcpDenial(request: Request, { status }: Response): void {
@@ -30,8 +33,12 @@ function auditMcpDenial(request: Request, { status }: Response): void {
 	}
 	const actorUserId = verifiedUserIds.get(request);
 	const ip = clientIp(request.headers);
-	const reason =
-		status === 403 ? "insufficient_scope" : actorUserId ? "user_not_found" : "invalid_token";
+	let reason = actorUserId ? "user_not_found" : "invalid_token";
+	if (status === 403) {
+		reason = "insufficient_scope";
+	} else if (revokedGrantRequests.has(request)) {
+		reason = "grant_revoked";
+	}
 	if (!isRepeatedDenial(`${ip}|${actorUserId}|${reason}`)) {
 		auditLog({
 			event: "mcp.access_denied",
@@ -43,6 +50,21 @@ function auditMcpDenial(request: Request, { status }: Response): void {
 	}
 }
 
+function revokedGrantResponse(request: Request): Response {
+	const challenge = createResourceServerChallenge(
+		new APIError("UNAUTHORIZED", {
+			error: "invalid_token",
+			error_description: "Access was revoked",
+		}),
+		mcpResource,
+		{ challengeScopes: MCP_SCOPES, request },
+	);
+	return Response.json(
+		{ error: "Access was revoked" },
+		{ status: 401, headers: new Headers(challenge?.headers) },
+	);
+}
+
 const handleMcp = requireMcpAuth(
 	auth,
 	async (request, claims) => {
@@ -51,6 +73,16 @@ const handleMcp = requireMcpAuth(
 		}
 		if (typeof claims.sub !== "string" || !getUserById(claims.sub)) {
 			return Response.json({ error: "User not found" }, { status: 401 });
+		}
+		// Access tokens are self-contained JWTs that stay valid until they expire, so revoking a client
+		// only takes effect immediately because of this check.
+		if (
+			typeof claims.azp !== "string" ||
+			typeof claims.iat !== "number" ||
+			!hasMcpGrant(claims.sub, claims.azp, claims.iat)
+		) {
+			revokedGrantRequests.add(request);
+			return revokedGrantResponse(request);
 		}
 		const scopes = new Set(typeof claims.scope === "string" ? claims.scope.split(" ") : []);
 		// Challenge before entering the SDK, which turns tool exceptions into JSON-RPC errors.

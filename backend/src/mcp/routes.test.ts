@@ -51,6 +51,10 @@ before(async () => {
 	const { mcpRouter, mcpConsentRouter } = await import("./routes.ts");
 	app.route("/", mcpRouter);
 	app.route("/api/v1/mcp", mcpConsentRouter);
+	const { apiAuthMiddleware } = await import("../middleware/api-auth-middleware.ts");
+	const { default: accountRouter } = await import("../routes/api/account.ts");
+	app.use("/api/v1/account/*", apiAuthMiddleware);
+	app.route("/api/v1/account", accountRouter);
 	app.use("/api/v1/auth/jwks", (_c, next) => {
 		jwksHttpRequests++;
 		return next();
@@ -400,6 +404,88 @@ test("audits consent decisions without the authorization code or signed query", 
 		{ ...common, level: "warn", event: "mcp.consent.denied", outcome: "failure" },
 	]);
 	ok(!JSON.stringify(events).includes(granted.searchParams.get("code")!));
+});
+
+test("revoking a client from the account page ends its access immediately", async (t) => {
+	const events = captureAuditEvents(t);
+	const registration = await fetch(`${origin}/api/v1/auth/oauth2/register`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({
+			client_name: "Test assistant",
+			redirect_uris: ["http://127.0.0.1:9876/callback"],
+			token_endpoint_auth_method: "none",
+			grant_types: ["authorization_code", "refresh_token"],
+			response_types: ["code"],
+		}),
+	});
+	equal(registration.status, 201, await registration.clone().text());
+	const { client_id: revokedClientId } = await registration.json();
+	const requestToken = (parameters: Record<string, string>) =>
+		fetch(`${origin}/api/v1/auth/oauth2/token`, {
+			method: "POST",
+			headers: { "content-type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				client_id: revokedClientId,
+				resource: `${origin}/mcp`,
+				...parameters,
+			}),
+		});
+	const refresh = (refreshToken: string) =>
+		requestToken({ grant_type: "refresh_token", refresh_token: refreshToken });
+
+	const scope = "presentations:read offline_access";
+	const granted = await tokenFor(scope, { clientId: revokedClientId });
+	const refreshed = await (await refresh(granted.refresh_token)).json();
+	equal((await rpc("tools/list", {}, refreshed.access_token)).status, 200);
+	const pendingCode = (
+		await authorize(scope, true, { clientId: revokedClientId })
+	).searchParams.get("code")!;
+
+	const revocation = await fetch(`${origin}/api/v1/account/mcp-clients/${revokedClientId}`, {
+		method: "DELETE",
+		headers: { cookie },
+	});
+	equal(revocation.status, 200, await revocation.clone().text());
+
+	const rejected = await rpc("tools/list", {}, refreshed.access_token);
+	equal(rejected.status, 401);
+	match(rejected.headers.get("www-authenticate")!, /error="invalid_token"/);
+	match(rejected.headers.get("www-authenticate")!, /resource_metadata=/);
+	for (const response of [
+		await refresh(refreshed.refresh_token),
+		// Rotated moments ago, so still within the reuse interval that replays its response.
+		await refresh(granted.refresh_token),
+		await requestToken({
+			grant_type: "authorization_code",
+			code: pendingCode,
+			code_verifier: verifier,
+			redirect_uri: "http://127.0.0.1:9876/callback",
+		}),
+	]) {
+		equal(response.status, 400);
+		equal((await response.json()).error, "invalid_grant");
+	}
+	equal((await rpc("tools/list", {}, accessToken)).status, 200);
+
+	// Token and consent times have a resolution of one second.
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	const reconnected = await tokenFor(scope, { clientId: revokedClientId });
+	equal((await rpc("tools/list", {}, reconnected.access_token)).status, 200);
+	equal((await rpc("tools/list", {}, refreshed.access_token)).status, 401);
+	deepEqual(
+		events.filter(({ event }) => event === "mcp.access_denied"),
+		[
+			{
+				level: "warn",
+				audit: true,
+				event: "mcp.access_denied",
+				outcome: "failure",
+				actorUserId: "owner",
+				detail: { status: 401, reason: "grant_revoked" },
+			},
+		],
+	);
 });
 
 test("denies consent and rejects missing or tampered consent queries", async () => {
