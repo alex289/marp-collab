@@ -173,3 +173,35 @@ test("a failed theme reload keeps the current theme and retries", async ({ page 
 	await page.unroute("**/files/brand.css*");
 	await expect(slide).toHaveCSS("background-color", "rgb(4, 5, 6)", { timeout: 10_000 });
 });
+
+test("logging out reaches the login page when the next session check fails", async ({ page }) => {
+	await openNewDeck(page, "Logout");
+	await page.route("**/api/v1/auth/get-session*", (route) => route.fulfill({ status: 500 }));
+	await page.getByRole("button", { name: "Logout" }).click();
+	await expect(page.getByRole("button", { name: "Sign in with Mock" })).toBeVisible();
+	await expect(page).toHaveURL(/\/login/);
+});
+
+test("typing after uploading a CRLF deck keeps the text in place", async ({ page }) => {
+	const projectId = await openNewDeck(page, "CRLF upload");
+	const response = await page.request.post(`/api/v1/projects/${projectId}/files/upload`, {
+		multipart: {
+			file: {
+				name: "presentation.md",
+				mimeType: "text/markdown",
+				buffer: Buffer.from("one\r\ntwo\r\nthree\r\nfour"),
+			},
+		},
+		headers: { Origin: APP_URL },
+	});
+	await expect(response).toBeOK();
+	const editor = page.locator(".cm-content");
+	await expect(editor).toContainText("four");
+	await editor.press("ControlOrMeta+End");
+	await page.keyboard.type("XYZ");
+	await expect
+		.poll(async () =>
+			(await page.request.get(`/api/v1/projects/${projectId}/files/presentation.md`)).text(),
+		)
+		.toBe("one\ntwo\nthree\nfourXYZ");
+});
