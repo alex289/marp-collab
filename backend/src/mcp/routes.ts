@@ -5,6 +5,8 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createInsufficientScopeError } from "better-auth/oauth2";
 import { z } from "zod";
 import { auth } from "../auth.ts";
+import { clientIp } from "../auth/audit.ts";
+import { auditLog, createRepeatFilter } from "../helpers/audit-log.ts";
 import { getUserById } from "../db/models/user.ts";
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES, mcpResource } from "./config.ts";
 import { createPresentationServer, WRITE_TOOL_NAMES } from "./server.ts";
@@ -18,9 +20,35 @@ const writeToolCallSchema = z.object({
 	}),
 });
 
+const verifiedUserIds = new WeakMap<Request, string>();
+const isRepeatedDenial = createRepeatFilter();
+
+function auditMcpDenial(request: Request, { status }: Response): void {
+	// Clients start OAuth discovery with a request that has no token; that is not a failed attempt.
+	if ((status !== 401 && status !== 403) || !request.headers.has("authorization")) {
+		return;
+	}
+	const actorUserId = verifiedUserIds.get(request);
+	const ip = clientIp(request.headers);
+	const reason =
+		status === 403 ? "insufficient_scope" : actorUserId ? "user_not_found" : "invalid_token";
+	if (!isRepeatedDenial(`${ip}|${actorUserId}|${reason}`)) {
+		auditLog({
+			event: "mcp.access_denied",
+			outcome: "failure",
+			actorUserId,
+			ip,
+			detail: { status, reason },
+		});
+	}
+}
+
 const handleMcp = requireMcpAuth(
 	auth,
 	async (request, claims) => {
+		if (typeof claims.sub === "string") {
+			verifiedUserIds.set(request, claims.sub);
+		}
 		if (typeof claims.sub !== "string" || !getUserById(claims.sub)) {
 			return Response.json({ error: "User not found" }, { status: 401 });
 		}
@@ -44,7 +72,7 @@ const handleMcp = requireMcpAuth(
 	},
 );
 
-mcpRouter.post("/mcp", (c) => {
+mcpRouter.post("/mcp", async (c) => {
 	// DPoP proofs target the public resource, including behind Vite or a reverse proxy.
 	// Copy explicit fields: Hono's Node Request wrapper cannot be used as RequestInit.
 	const init = {
@@ -54,7 +82,10 @@ mcpRouter.post("/mcp", (c) => {
 		duplex: "half" as const,
 		signal: c.req.raw.signal,
 	};
-	return handleMcp(new Request(mcpResource, init));
+	const request = new Request(mcpResource, init);
+	const response = await handleMcp(request);
+	auditMcpDenial(request, response);
+	return response;
 });
 mcpRouter.all("/mcp", (c) => {
 	c.header("Allow", "POST, OPTIONS");

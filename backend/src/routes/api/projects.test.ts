@@ -13,6 +13,7 @@ import { Document } from "@hocuspocus/server";
 import git from "isomorphic-git";
 import { Hono } from "hono";
 import { ZipArchive } from "archiver";
+import { captureAuditEvents } from "../../helpers/capture-audit-events.ts";
 import type { HonoVariables } from "../../types.ts";
 
 async function readAll(stream: Readable): Promise<Buffer> {
@@ -847,6 +848,115 @@ describe("projects routes", () => {
 		deepEqual(await response.json(), { error: "Git sync is not configured" });
 	});
 
+	test("audits project creation, import, sharing and deletion with the acting user", async (t) => {
+		const events = captureAuditEvents(t);
+		const headers = { "x-test-user-id": "user-1" };
+		const created = await requestJson("/", "POST", { name: "Audited" });
+		const { projectId } = (await created.json()) as { projectId: string };
+
+		const formData = new FormData();
+		formData.set("name", "Audited import");
+		formData.set(
+			"file",
+			await buildZipFile("project.zip", [{ name: "presentation.md", content: "# Imported" }]),
+		);
+		const imported = await app.request("/import", { method: "POST", headers, body: formData });
+		const { projectId: importedId } = (await imported.json()) as { projectId: string };
+
+		const collaborators = `/${projectId}/collaborators`;
+		const share = { email: "route-reader@example.com", readOnly: true };
+		equal((await requestJson(collaborators, "POST", share)).status, 200);
+		equal(
+			(await requestJson(`${collaborators}/route-reader`, "PATCH", { readOnly: false })).status,
+			200,
+		);
+		equal(
+			(await app.request(`${collaborators}/route-reader`, { method: "DELETE", headers })).status,
+			200,
+		);
+		for (const [userId, status] of [
+			["route-writer", 403],
+			["user-1", 200],
+		] as const) {
+			const deleted = await app.request(`/${projectId}`, {
+				method: "DELETE",
+				headers: { "x-test-user-id": userId },
+			});
+			equal(deleted.status, status);
+		}
+
+		deepEqual(
+			events.map(({ event, actorUserId, targetId }) => [event, actorUserId, targetId]),
+			[
+				["project.created", "user-1", projectId],
+				["project.imported", "user-1", importedId],
+				["project.collaborator.added", "user-1", projectId],
+				["project.collaborator.updated", "user-1", projectId],
+				["project.collaborator.removed", "user-1", projectId],
+				["project.deleted", "user-1", projectId],
+			],
+		);
+	});
+
+	test("audits Git connection changes without the stored credentials", async (t) => {
+		const events = captureAuditEvents(t);
+		const headers = { "content-type": "application/json", "x-test-user-id": "user-1" };
+		const save = (branch: string) =>
+			app.request("/owner-only-proj/git", {
+				method: "PUT",
+				headers,
+				body: JSON.stringify({
+					remoteUrl: "https://example.com/slides.git",
+					branch,
+					username: "git-user",
+					token: "secret-token",
+				}),
+			});
+		equal((await save("main")).status, 200);
+		equal((await save("slides")).status, 200);
+		for (let index = 0; index < 2; index += 1) {
+			const response = await app.request("/owner-only-proj/git", { method: "DELETE", headers });
+			equal(response.status, 200);
+		}
+
+		const common = {
+			level: "info",
+			audit: true,
+			outcome: "success",
+			actorUserId: "user-1",
+			targetType: "project",
+			targetId: "owner-only-proj",
+		};
+		const remote = "https://example.com/slides.git";
+		deepEqual(events, [
+			{
+				...common,
+				event: "project.git.connected",
+				detail: { remote, branch: "main", hasCredentials: true },
+			},
+			{
+				...common,
+				event: "project.git.updated",
+				detail: { remote, branch: "slides", hasCredentials: true },
+			},
+			{ ...common, event: "project.git.disconnected" },
+		]);
+	});
+
+	test("disconnects a damaged Git repository", async () => {
+		const gitDirectory = join(
+			files.getProjectDirectoryPath("owner-only-proj"),
+			".git/repository/.git",
+		);
+		await mkdir(gitDirectory, { recursive: true });
+		const response = await app.request("/owner-only-proj/git", {
+			method: "DELETE",
+			headers: { "x-test-user-id": "user-1" },
+		});
+		equal(response.status, 200);
+		await rejects(stat(gitDirectory));
+	});
+
 	test("distinguishes a collaborator from an outsider when managing collaborators", async () => {
 		const collaboratorResponse = await app.request("/upload-proj/collaborators", {
 			method: "POST",
@@ -1258,7 +1368,7 @@ describe("projects routes", () => {
 			ok((await push()).status >= 400);
 			ok(messages.includes("git-sync-finished"));
 		} finally {
-			await gitActions.disconnectProjectGit("upload-proj");
+			await gitActions.disconnectProjectGit("upload-proj", "user-1");
 			collabServer.documents.delete(document.name);
 			document.destroy();
 		}

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ProjectTemplateId } from "../../../shared/project-templates.ts";
 import { createProject, type NewProject } from "../db/models/project.ts";
+import { auditLog } from "../helpers/audit-log.ts";
 import { logger } from "../helpers/logger.ts";
 import { importProjectFromZip } from "./project-import.ts";
 import { seedProjectFromTemplate } from "./project-templates.ts";
@@ -42,26 +43,35 @@ async function provisionProject(
 	}
 }
 
-export function provisionProjectFromTemplate(
+export async function provisionProjectFromTemplate(
 	project: ProjectToProvision,
 	template: ProjectTemplateId,
 	author: string,
 ): Promise<string> {
-	return provisionProject(project, (stagingId) =>
+	const projectId = await provisionProject(project, (stagingId) =>
 		seedProjectFromTemplate(stagingId, template, project.name, author),
 	);
+	auditLog({
+		event: "project.created",
+		outcome: "success",
+		actorUserId: project.ownerId,
+		targetType: "project",
+		targetId: projectId,
+		detail: { template },
+	});
+	return projectId;
 }
 
 /**
  * `maxTotalBytes` only refuses an archive early. Other writes can use the space meanwhile, so the
  * staged files are checked against the quota again under the owner's storage lock.
  */
-export function provisionProjectFromZip(
+export async function provisionProjectFromZip(
 	project: ProjectToProvision,
 	zipData: Uint8Array,
 	maxTotalBytes?: number,
 ): Promise<string> {
-	return provisionProject(
+	const projectId = await provisionProject(
 		project,
 		(stagingId) => importProjectFromZip(stagingId, zipData, maxTotalBytes),
 		(stagingId, publish) =>
@@ -71,4 +81,12 @@ export function provisionProjectFromZip(
 				await publish();
 			}),
 	);
+	auditLog({
+		event: "project.imported",
+		outcome: "success",
+		actorUserId: project.ownerId,
+		targetType: "project",
+		targetId: projectId,
+	});
+	return projectId;
 }
