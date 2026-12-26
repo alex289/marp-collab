@@ -14,6 +14,8 @@ import { getProjectAuthorization } from "../projects/access-policy.ts";
 import { registerProjectConnection } from "./connections.ts";
 import { findEndedSessionIds } from "../db/models/session.ts";
 import { startCollabSessionSweep } from "./session-sweep.ts";
+import { clientIp } from "../auth/audit.ts";
+import { auditLog } from "../helpers/audit-log.ts";
 import { logger } from "../helpers/logger.ts";
 import { isProjectSyncing } from "../projects/project-operations.ts";
 import { finishDocumentOpen, reserveDocumentOpen } from "./open-documents.ts";
@@ -98,12 +100,24 @@ export function handleAuthenticationFailure(
 		documentName,
 		userId,
 		context,
-	}: { documentName: string; userId?: string; context?: CollabConnectionContext },
+		requestHeaders,
+	}: {
+		documentName: string;
+		userId?: string;
+		context?: CollabConnectionContext;
+		requestHeaders?: Headers;
+	},
 ): void {
 	if (error instanceof CollabAccessDenied) {
 		logger.debug({ documentName, userId, reason: error.detail }, "collab access denied");
 		if (context?.accessDenials?.record()) {
-			logger.warn({ userId }, "Closed collab connection after repeated access denials");
+			auditLog({
+				event: "collab.access_denied_limit",
+				outcome: "failure",
+				actorUserId: userId,
+				ip: clientIp(requestHeaders),
+				detail: { reason: error.detail },
+			});
 		}
 		return;
 	}
@@ -195,7 +209,7 @@ export const collabServer = new Hocuspocus({
 				readOnly: authorization.access.readOnly,
 			} satisfies CollabContext;
 		} catch (error) {
-			handleAuthenticationFailure(error, { documentName, userId, context });
+			handleAuthenticationFailure(error, { documentName, userId, context, requestHeaders });
 			throw error;
 		}
 	},

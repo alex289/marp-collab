@@ -20,7 +20,7 @@ export function escapeLineBreaks(value: string): string {
 	return value.replace(LINE_BREAKS, (lineBreak) => LINE_BREAK_ESCAPES[lineBreak] ?? "");
 }
 
-function toSingleLine(value: unknown): string {
+export function toSingleLine(value: unknown): string {
 	return escapeLineBreaks(String(value)).replace(UNSAFE_CONTROL_CHARS, "");
 }
 

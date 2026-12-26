@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "better-sqlite3";
+import { captureAuditEvents } from "../helpers/capture-audit-events.ts";
 import { registerProjectConnection, unregisterProjectConnection } from "../collab/connections.ts";
 
 class CountingConnection {
@@ -62,6 +63,7 @@ describe("Collaborator Membership", () => {
 		deepEqual(
 			membership.addProjectCollaborator({
 				projectId: "membership-add",
+				actorUserId: "membership-owner",
 				email: "target@example.com",
 				readOnly: false,
 			}),
@@ -76,6 +78,7 @@ describe("Collaborator Membership", () => {
 		deepEqual(
 			membership.addProjectCollaborator({
 				projectId: "membership-errors",
+				actorUserId: "membership-owner",
 				email: "missing@example.com",
 				readOnly: false,
 			}),
@@ -85,11 +88,54 @@ describe("Collaborator Membership", () => {
 		deepEqual(
 			membership.addProjectCollaborator({
 				projectId: "membership-errors",
+				actorUserId: "membership-owner",
 				email: "target@example.com",
 				readOnly: false,
 			}),
 			{ ok: false, reason: "already-collaborator" },
 		);
+	});
+
+	test("audits membership changes, but not calls that change nothing", (t) => {
+		createProject("membership-audit");
+		const events = captureAuditEvents(t);
+		const change = { projectId: "membership-audit", actorUserId: "membership-owner" };
+		const member = { ...change, userId: "membership-target" };
+		membership.addProjectCollaborator({ ...change, email: "target@example.com", readOnly: true });
+		membership.addProjectCollaborator({ ...change, email: "target@example.com", readOnly: true });
+		membership.updateProjectCollaborator({ ...member, readOnly: false });
+		membership.updateProjectCollaborator({ ...member, readOnly: false });
+		membership.removeProjectCollaborator(member);
+		membership.removeProjectCollaborator(member);
+
+		const common = {
+			audit: true,
+			outcome: "success",
+			actorUserId: "membership-owner",
+			targetType: "project",
+			targetId: "membership-audit",
+		};
+		const collaboratorUserId = "membership-target";
+		deepEqual(events, [
+			{
+				...common,
+				level: "info",
+				event: "project.collaborator.added",
+				detail: { collaboratorUserId, readOnly: true },
+			},
+			{
+				...common,
+				level: "info",
+				event: "project.collaborator.updated",
+				detail: { collaboratorUserId, readOnly: false },
+			},
+			{
+				...common,
+				level: "warn",
+				event: "project.collaborator.removed",
+				detail: { collaboratorUserId },
+			},
+		]);
 	});
 
 	test("closes connections when access changes", () => {
@@ -107,6 +153,7 @@ describe("Collaborator Membership", () => {
 		deepEqual(
 			membership.updateProjectCollaborator({
 				projectId: "membership-update",
+				actorUserId: "membership-owner",
 				userId: "membership-target",
 				readOnly: true,
 			}),
@@ -130,6 +177,7 @@ describe("Collaborator Membership", () => {
 		deepEqual(
 			membership.updateProjectCollaborator({
 				projectId: "membership-unchanged",
+				actorUserId: "membership-owner",
 				userId: "membership-target",
 				readOnly: false,
 			}),
@@ -154,6 +202,7 @@ describe("Collaborator Membership", () => {
 		deepEqual(
 			membership.removeProjectCollaborator({
 				projectId: "membership-remove",
+				actorUserId: "membership-owner",
 				userId: "membership-target",
 			}),
 			{ ok: true },

@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { type Context, Hono, type Next } from "hono";
-import { auth } from "./auth.ts";
+import { handleAuthRequest } from "./auth.ts";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
@@ -83,7 +83,7 @@ app.use("/.well-known/*", cors({ origin: "*" }));
 app.route("/", mcpRouter);
 
 app.on(["GET", "POST"], "/api/v1/auth/*", (c) => {
-	return auth.handler(c.req.raw);
+	return handleAuthRequest(c.req.raw);
 });
 
 app.use("/api/*", sameOriginMiddleware(process.env.URL ?? "http://localhost:5173"));

@@ -5,6 +5,7 @@ import {
 } from "../collab/project-events.ts";
 import { getProjectById } from "../db/models/project.ts";
 import { getUserById } from "../db/models/user.ts";
+import { auditLog, urlWithoutCredentials } from "../helpers/audit-log.ts";
 import { getProjectAuthorization } from "./access-policy.ts";
 import { ProjectGitNetworkError } from "./git-http.ts";
 import {
@@ -162,14 +163,39 @@ export function configureProjectGit(settings: ProjectGitSettings, userId: string
 					"Git credentials changed while checking the repository. Try again.",
 				);
 			}
-			return save();
+			const { configured } = await getProjectGitConfig(settings.projectId);
+			const saved = await save();
+			auditLog({
+				event: configured ? "project.git.updated" : "project.git.connected",
+				outcome: "success",
+				actorUserId: userId,
+				targetType: "project",
+				targetId: settings.projectId,
+				detail: {
+					remote: urlWithoutCredentials(settings.remoteUrl),
+					branch: settings.branch,
+					hasCredentials: saved.hasCredentials,
+				},
+			});
+			return saved;
 		});
 	});
 }
 
-export function disconnectProjectGit(projectId: string) {
+export function disconnectProjectGit(projectId: string, userId: string) {
 	return withProjectRepository(projectId, async () => {
+		// Reading the settings would fail for a damaged repository, which must stay removable.
+		const configured = await isProjectGitConfigured(projectId);
 		await removeProjectGitRepository(projectId);
+		if (configured) {
+			auditLog({
+				event: "project.git.disconnected",
+				outcome: "success",
+				actorUserId: userId,
+				targetType: "project",
+				targetId: projectId,
+			});
+		}
 		return getProjectGitConfig(projectId);
 	});
 }

@@ -84,6 +84,7 @@ app.post("/:projectId/collaborators", requireProjectOwner, async (c) => {
 
 	const result = addProjectCollaborator({
 		projectId,
+		actorUserId: c.get("user")!.id,
 		email: parseResult.data.email,
 		readOnly: parseResult.data.readOnly,
 	});
@@ -107,6 +108,7 @@ app.patch("/:projectId/collaborators/:userId", requireProjectOwner, async (c) =>
 
 	const result = updateProjectCollaborator({
 		projectId,
+		actorUserId: c.get("user")!.id,
 		userId,
 		readOnly: parseResult.data.readOnly,
 	});
@@ -121,6 +123,7 @@ app.delete("/:projectId/collaborators/:userId", requireProjectOwner, (c) => {
 
 	removeProjectCollaborator({
 		projectId,
+		actorUserId: c.get("user")!.id,
 		userId,
 	});
 

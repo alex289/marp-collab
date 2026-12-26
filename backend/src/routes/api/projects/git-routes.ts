@@ -139,7 +139,7 @@ app.put("/:projectId/git", requireProjectOwner, async (c) => {
 app.delete("/:projectId/git", requireProjectOwner, async (c) => {
 	const projectId = c.req.param("projectId")!;
 	try {
-		return c.json(await disconnectProjectGit(projectId));
+		return c.json(await disconnectProjectGit(projectId, c.get("user")!.id));
 	} catch (error) {
 		const failure = classifyGitError(error);
 		if (failure) {
