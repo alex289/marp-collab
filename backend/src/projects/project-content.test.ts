@@ -1,5 +1,5 @@
 import { after, before, describe, test } from "node:test";
-import { deepEqual, rejects } from "node:assert/strict";
+import { deepEqual, ok, rejects } from "node:assert/strict";
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,15 +11,17 @@ describe("Project Content", () => {
 	let content: typeof import("./project-content.ts");
 	let storage: typeof import("./storage.ts");
 	let collab: typeof import("../collab/hocuspocus.ts");
+	let events: typeof import("../collab/project-events.ts");
 	let messages: string[];
 
 	before(async () => {
 		tempDir = await mkdtemp(join(tmpdir(), "marp-project-content-"));
 		process.env.DATA_PATH = tempDir;
-		[content, storage, collab] = await Promise.all([
+		[content, storage, collab, events] = await Promise.all([
 			import("./project-content.ts"),
 			import("./storage.ts"),
 			import("../collab/hocuspocus.ts"),
+			import("../collab/project-events.ts"),
 		]);
 	});
 
@@ -136,7 +138,11 @@ describe("Project Content", () => {
 		const name = "project/content-race/dir/deck.md";
 		for (let run = 0; run < 90; run++) {
 			await content.saveEditableProjectFile("content-race", "dir/deck.md", "old\n");
-			const [loaded] = await Promise.allSettled([load(name), removals[run % 3]!()]);
+			const [loaded, removed] = await Promise.allSettled([load(name), removals[run % 3]!()]);
+			deepEqual(removed, {
+				status: "fulfilled",
+				value: { ok: true, ...(run % 3 === 1 && { id: "dir/moved.md" }) },
+			});
 			if (loaded.status === "fulfilled") {
 				await collabServer.unloadDocument(loaded.value);
 			}
@@ -190,13 +196,41 @@ describe("Project Content", () => {
 		await collab.collabServer.unloadDocument(created);
 
 		const saved = new Y.Doc();
-		saved.getText("content").insert(0, "\r\none\r\n\r\ntwo");
+		saved.getText("content").insert(0, "\r\none\r\n\r\r\ntwo\rthree");
 		await storage.saveDocumentBinary(name, Y.encodeStateAsUpdate(saved));
 		saved.destroy();
 		const existing = await load(name);
-		deepEqual(text(existing), "\none\n\ntwo");
+		deepEqual(text(existing), "\none\n\ntwo\rthree");
 		await content.saveEditableProjectFile("content-crlf", "deck.md", "one\r\nthree\r\n");
 		deepEqual(text(existing), "one\nthree\n");
+	});
+
+	test("closing an unedited CRLF deck keeps its file unchanged", async () => {
+		const name = "project/content-crlf-flush/deck.md";
+		await content.saveEditableProjectFile("content-crlf-flush", "deck.md", "one\r\ntwo\r\n");
+		await load(name);
+		await events.flushAndCloseProjectDocuments("content-crlf-flush");
+		deepEqual(await storage.getDocumentContent(name), "one\r\ntwo\r\n");
+
+		const editor = await collab.collabServer.openDirectConnection(name);
+		await editor.transact((document) => document.getText("content").insert(0, "zero\n"));
+		await editor.disconnect();
+		deepEqual(await storage.getDocumentContent(name), "zero\none\ntwo\n");
+	});
+
+	test("many CRLF lines do not block the server", async () => {
+		const name = "project/content-crlf-large/deck.md";
+		await content.saveEditableProjectFile("content-crlf-large", "deck.md", "");
+		const saved = new Y.Doc();
+		saved.getText("content").insert(0, "\r\n".repeat(50_000));
+		await storage.saveDocumentBinary(name, Y.encodeStateAsUpdate(saved));
+		saved.destroy();
+		const started = performance.now();
+		const document = await load(name);
+		const elapsed = performance.now() - started;
+		deepEqual(text(document), "\n".repeat(50_000));
+		ok(elapsed < 3_000, `loading took ${elapsed} ms`);
+		await collab.collabServer.unloadDocument(document);
 	});
 
 	test("an upload admitted before a Git sync still reaches the deck", async () => {

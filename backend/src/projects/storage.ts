@@ -2,6 +2,7 @@ import {
 	glob,
 	lstat,
 	mkdir,
+	open,
 	readdir,
 	readFile,
 	rename,
@@ -335,7 +336,16 @@ export async function createDocumentContent(documentName: string, content: strin
 		await deleteDocumentBinary(documentName);
 	}
 	await mkdir(dirname(filePath), { recursive: true });
-	await writeFile(filePath, content, { encoding: "utf8", flag: "wx" });
+	const file = await open(filePath, "wx");
+	try {
+		await file.writeFile(content);
+	} catch (error) {
+		// Don't leave a truncated deck behind, for example on a full disk.
+		await rm(filePath, { force: true });
+		throw error;
+	} finally {
+		await file.close();
+	}
 }
 
 export async function saveDocumentBinary(
@@ -565,8 +575,8 @@ export async function relocateProjectEntry(
 		try {
 			await rename(sourceState, destState);
 		} catch (error) {
-			// Without `hasState`, a document that is loading may still have saved its state by now.
-			if (hasState || !isMissingFileError(error)) {
+			// A document that is loading can save or remove its state at any time.
+			if (!isMissingFileError(error)) {
 				await rename(destPath, sourcePath);
 				throw error;
 			}

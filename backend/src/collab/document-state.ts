@@ -9,20 +9,32 @@ import {
 	saveDocumentContent,
 } from "../projects/storage.ts";
 
-/** Deleting only the `\r` is safe to repeat on every load: it adds no items that could merge twice. */
+/**
+ * Deleting only the `\r` is safe to repeat on every load: it adds no items that could merge twice.
+ * One delta keeps this linear, as each separate `text.delete` would search the document again.
+ */
 function removeCarriageReturns(document: Y.Doc): void {
 	const text = document.getText(DOCUMENT_CONTENT_KEY);
 	const content = text.toJSON();
-	let index = content.lastIndexOf("\r\n");
-	if (index === -1) {
-		return;
-	}
-	document.transact(() => {
-		while (index !== -1) {
-			text.delete(index, 1);
-			index = index === 0 ? -1 : content.lastIndexOf("\r\n", index - 1);
+	const delta: ({ retain: number } | { delete: number })[] = [];
+	let position = 0;
+	for (let end = content.indexOf("\n"); end !== -1; end = content.indexOf("\n", end + 1)) {
+		let start = end;
+		while (start > position && content[start - 1] === "\r") {
+			start -= 1;
 		}
-	});
+		if (start === end) {
+			continue;
+		}
+		if (start > position) {
+			delta.push({ retain: start - position });
+		}
+		delta.push({ delete: end - start });
+		position = end;
+	}
+	if (delta.length > 0) {
+		text.applyDelta(delta);
+	}
 }
 
 export async function loadDocumentState(documentName: string): Promise<Y.Doc | undefined> {
@@ -79,8 +91,11 @@ export async function loadProjectDocument(documentName: string): Promise<Y.Doc |
 export async function persistDocument(documentName: string, document: Y.Doc): Promise<void> {
 	const binary = Y.encodeStateAsUpdate(document);
 	const content = document.getText(DOCUMENT_CONTENT_KEY).toJSON();
+	const saved = await getDocumentContent(documentName);
+	// Saving an unedited deck must not turn its CRLF line endings into a change to commit.
+	const textChanged = saved === undefined || normalizeLineEndings(saved) !== content;
 	await Promise.all([
 		saveDocumentBinary(documentName, binary),
-		saveDocumentContent(documentName, content),
+		textChanged && saveDocumentContent(documentName, content),
 	]);
 }
