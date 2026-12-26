@@ -47,6 +47,11 @@ export function documentBelongsToProject(documentName: string, projectId: string
 	);
 }
 
+/** CodeMirror counts CRLF as one character and Yjs as two, which would misplace every edit. */
+export function normalizeLineEndings(text: string): string {
+	return text.replace(/\r\n?/g, "\n");
+}
+
 export type TextSplice = {
 	index: number;
 	deleteCount: number;

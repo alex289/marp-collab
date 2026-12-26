@@ -9,6 +9,7 @@ import { replaceDocumentContent } from "../collab/document-content.ts";
 import { getFileType } from "../helpers/file-allowlist.ts";
 import { toDocumentName } from "../../../shared/collaboration.ts";
 import {
+	createDocumentContent,
 	createProjectDir,
 	deleteProjectFile,
 	deleteProjectFolder,
@@ -18,7 +19,6 @@ import {
 	renameProjectFile,
 	renameProjectFolder,
 	relocateProjectEntry,
-	saveDocumentContent,
 	saveProjectFile,
 	type DeckFile,
 } from "./storage.ts";
@@ -51,7 +51,7 @@ export async function createEditableProjectFile(
 	projectId: string,
 	fileId: string,
 ): Promise<ProjectContentEntry> {
-	await saveDocumentContent(toDocumentName(projectId, fileId), `\n`);
+	await createDocumentContent(toDocumentName(projectId, fileId), `\n`);
 	broadcastFilesChanged(projectId);
 	return editableContentEntry(projectId, fileId);
 }
@@ -70,7 +70,7 @@ export async function saveEditableProjectFile(
 	if (await documentFileExists(documentName)) {
 		await replaceDocumentContent(documentName, content);
 	} else {
-		await saveDocumentContent(documentName, content);
+		await createDocumentContent(documentName, content);
 	}
 	broadcastFilesChanged(projectId);
 	return editableContentEntry(projectId, fileId);

@@ -103,9 +103,12 @@ test("refuses to load or store project documents while the project syncs with Gi
 
 	const sync = operations.beginProjectSync("syncing")!;
 	try {
-		await rejects(collab.collabServer.configuration.onLoadDocument!({ documentName } as never), {
-			reason: "Project is syncing with Git",
-		});
+		await rejects(
+			collab.collabServer.configuration.onLoadDocument!({ documentName, context: {} } as never),
+			{
+				reason: "Project is syncing with Git",
+			},
+		);
 		await collab.collabServer.configuration.onStoreDocument!({ documentName, document } as never);
 		equal(await storage.getDocumentContent(documentName), "pulled");
 	} finally {

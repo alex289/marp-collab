@@ -209,7 +209,10 @@ export async function replaceProjectMatch(
 			await assertProjectStorageAvailable(projectId);
 		}
 
-		const connection = await collabServer.openDirectConnection(documentName, { userId });
+		const connection = await collabServer.openDirectConnection(documentName, {
+			userId,
+			admittedWrite: true,
+		});
 		try {
 			await connection.transact((document) => {
 				input.verifyWriteAccess?.();
@@ -294,7 +297,10 @@ export async function replaceAllProjectMatches(
 			}
 
 			let fileReplacements = 0;
-			const connection = await collabServer.openDirectConnection(documentName, { userId });
+			const connection = await collabServer.openDirectConnection(documentName, {
+				userId,
+				admittedWrite: true,
+			});
 			try {
 				await connection.transact((document) => {
 					input.verifyWriteAccess?.();

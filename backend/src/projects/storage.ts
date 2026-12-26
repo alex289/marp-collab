@@ -330,18 +330,35 @@ export async function createDocumentContent(documentName: string, content: strin
 	if (!filePath) {
 		throw new Error("Invalid document name");
 	}
+	if (!(await documentFileExists(documentName))) {
+		// State left behind by an earlier file of this name would override the new content.
+		await deleteDocumentBinary(documentName);
+	}
 	await mkdir(dirname(filePath), { recursive: true });
 	await writeFile(filePath, content, { encoding: "utf8", flag: "wx" });
 }
 
-export async function saveDocumentBinary(documentName: string, data: Uint8Array): Promise<void> {
+export async function saveDocumentBinary(
+	documentName: string,
+	data: Uint8Array,
+	{ createFolder = true } = {},
+): Promise<void> {
 	const filePath = resolveDocumentPath(documentName);
 	if (!filePath) {
 		return;
 	}
 
-	await mkdir(dirname(filePath), { recursive: true });
+	if (createFolder) {
+		await mkdir(dirname(filePath), { recursive: true });
+	}
 	await writeFileAtomically(documentStatePath(filePath), data);
+}
+
+export async function deleteDocumentBinary(documentName: string): Promise<void> {
+	const filePath = resolveDocumentPath(documentName);
+	if (filePath) {
+		await rm(documentStatePath(filePath), { force: true });
+	}
 }
 
 export function isValidProjectFileLocation(projectId: string, fileId: string): boolean {
@@ -544,12 +561,15 @@ export async function relocateProjectEntry(
 		}
 		throw error;
 	}
-	if (hasState) {
+	if (kind === "file") {
 		try {
 			await rename(sourceState, destState);
 		} catch (error) {
-			await rename(destPath, sourcePath);
-			throw error;
+			// Without `hasState`, a document that is loading may still have saved its state by now.
+			if (hasState || !isMissingFileError(error)) {
+				await rename(destPath, sourcePath);
+				throw error;
+			}
 		}
 	}
 	return destinationId;
@@ -623,7 +643,8 @@ export async function deleteProjectFolder(
 			if (!(await lstat(dirPath)).isDirectory()) {
 				return false;
 			}
-			await rm(dirPath, { recursive: true });
+			// A document that is loading may add its state while the folder is being emptied.
+			await rm(dirPath, { recursive: true, maxRetries: 3 });
 		} else {
 			await rmdir(dirPath);
 		}

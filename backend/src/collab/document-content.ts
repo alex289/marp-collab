@@ -1,4 +1,8 @@
-import { computeMinimalSplice, DOCUMENT_CONTENT_KEY } from "../../../shared/collaboration.ts";
+import {
+	computeMinimalSplice,
+	DOCUMENT_CONTENT_KEY,
+	normalizeLineEndings,
+} from "../../../shared/collaboration.ts";
 import { collabServer } from "./hocuspocus.ts";
 import { getDocumentContent } from "../projects/storage.ts";
 import { loadDocumentState, persistDocument } from "./document-state.ts";
@@ -23,7 +27,7 @@ export async function getCollabDocumentContent(documentName: string): Promise<st
 	}
 	const document = await loadDocumentState(documentName);
 	if (!document) {
-		return content;
+		return normalizeLineEndings(content);
 	}
 	try {
 		return document.getText(DOCUMENT_CONTENT_KEY).toJSON();
@@ -34,15 +38,15 @@ export async function getCollabDocumentContent(documentName: string): Promise<st
 
 /**
  * Replaces the text as an edit. The saved CRDT state wins over the text file, so writing only the
- * file would be ignored and later overwritten.
+ * file would be ignored and later overwritten. The caller must hold the project's write admission.
  */
 export async function replaceDocumentContent(documentName: string, content: string): Promise<void> {
-	const connection = await collabServer.openDirectConnection(documentName, {});
+	const connection = await collabServer.openDirectConnection(documentName, { admittedWrite: true });
 	try {
 		const document = connection.document!;
 		await connection.transact(() => {
 			const text = document.getText(DOCUMENT_CONTENT_KEY);
-			const splice = computeMinimalSplice(text.toJSON(), content);
+			const splice = computeMinimalSplice(text.toJSON(), normalizeLineEndings(content));
 			if (splice) {
 				text.delete(splice.index, splice.deleteCount);
 				text.insert(splice.index, splice.insert);
