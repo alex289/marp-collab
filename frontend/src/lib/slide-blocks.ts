@@ -1,5 +1,11 @@
 import { computeMinimalSplice, type TextSplice } from "../../../shared/collaboration.ts";
-import { splitSourceLines, type DeckDivider } from "./slide-count.ts";
+import {
+	closesFence,
+	getFence,
+	splitSourceLines,
+	type DeckDivider,
+	type Fence,
+} from "./slide-count.ts";
 
 /** Each pair of adjacent slide bodies shares a divider that stays in place during reorders. */
 export type DeckBlocks = {
@@ -27,6 +33,13 @@ export type SlideAction =
 	| { type: "delete"; indices: number[] }
 	| { type: "move"; indices: number[]; slot: number }
 	| { type: "name-section"; index: number; name: string }
+	/** Both lists have an entry per slide. `current` holds the presenters Marp reports. */
+	| {
+			type: "assign-presenters";
+			index: number;
+			current: Array<string | null>;
+			presenters: string[];
+	  }
 	| { type: "remove-section" | "move-section-up" | "move-section-down"; index: number };
 
 function skipBlankLines(markdown: string, offset: number): number {
@@ -215,6 +228,45 @@ function readSectionMarker(block: string) {
 	return { name: marker.slice(start, -3).trim(), end: skipBlankLines(block, line.length) };
 }
 
+/** Text can't end the comment that holds it. */
+const toCommentText = (text: string) => text.trim().replace(/-{2,}>/g, "->");
+
+const presenterMarkerStart = /^ {0,3}<!--+[ \t]*presenter[ \t]*:[ \t]*/i;
+
+/** Renames the marker of the current presenter, or adds one that takes precedence over others. */
+function assignPresenter(block: string, current: string | null, presenter: string, eol: string) {
+	if (current === presenter) {
+		return block;
+	}
+
+	let fence: Fence | null = null;
+	for (const line of current === null ? [] : splitSourceLines(block)) {
+		if (fence) {
+			if (closesFence(line.text, fence)) {
+				fence = null;
+			}
+			continue;
+		}
+		fence = getFence(line.text);
+		const opening = presenterMarkerStart.exec(line.text)?.[0];
+		const nameEnd = (opening?.length ?? 0) + (current?.length ?? 0);
+		if (
+			opening &&
+			line.text.slice(opening.length, nameEnd) === current &&
+			/^[ \t]*--+>[ \t]*$/.test(line.text.slice(nameEnd))
+		) {
+			return (
+				block.slice(0, line.start + opening.length) + presenter + block.slice(line.start + nameEnd)
+			);
+		}
+	}
+
+	const sectionEnd = readSectionMarker(block)?.end ?? 0;
+	const section = block.slice(0, sectionEnd);
+	const gap = section && !eolPattern.test(section) ? eol + eol : "";
+	return `${section}${gap}<!-- presenter: ${presenter} -->${eol}${eol}${block.slice(sectionEnd)}`;
+}
+
 export function getSlideSections({ blocks }: DeckBlocks): SlideSection[] {
 	const sections: SlideSection[] = [];
 	let section: SlideSection = { name: null, start: 0, end: blocks.length };
@@ -362,8 +414,7 @@ export function editSlideDeck(deck: DeckBlocks, action: SlideAction): SlideEdit 
 			return result(next, index + 1, dividers);
 		}
 		case "name-section": {
-			// The name can't end the comment that holds it.
-			const name = action.name.trim().replace(/-{2,}>/g, "->");
+			const name = toCommentText(action.name);
 			if (!name || /[\r\n]/.test(name)) {
 				return null;
 			}
@@ -372,6 +423,18 @@ export function editSlideDeck(deck: DeckBlocks, action: SlideAction): SlideEdit 
 			}
 			next[index] = withMarker(withoutMarker(block), name);
 			return result(next, index);
+		}
+		case "assign-presenters": {
+			const presenters = action.presenters.map(toCommentText);
+			if (presenters.length !== count || presenters.some((name) => !name || /[\r\n]/.test(name))) {
+				return null;
+			}
+			return result(
+				blocks.map((body, slide) =>
+					assignPresenter(body, action.current[slide] ?? null, presenters[slide], eol),
+				),
+				index,
+			);
 		}
 		case "remove-section":
 			if (!readSectionMarker(block)) {

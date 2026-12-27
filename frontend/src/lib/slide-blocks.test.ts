@@ -417,3 +417,70 @@ test("slide-count handles decks without front matter or dividers", () => {
 	assert.equal(countMarpSlides("# Only"), 1);
 	assert.equal(getLineForSlideIndex("# Only", 0), 1);
 });
+
+test("assigns presenters without touching notes, code or section markers", () => {
+	const source = [
+		"---\nmarp: true\n---\n\n<!-- section: Intro -->\n\n# One\n",
+		"```html\n<!-- presenter: Ada -->\n```\n\n<!-- presenter: Ada -->\n<!-- note -->\n\n# Two\n",
+		"<!-- presenter: Bob -->\n\n# Three\n",
+		"# Four <!-- presenter: Ada -->\n",
+	].join("\n---\n\n");
+	const parsed = parseDeck(source);
+	const edit = editSlideDeck(parsed, {
+		type: "assign-presenters",
+		index: 1,
+		current: [null, "Ada", "Bob", "Ada"],
+		presenters: ["Bob", "Bob", "Bob", "Bob --> x"],
+	});
+
+	assert.ok(edit);
+	assert.equal(
+		edit.markdown,
+		[
+			"---\nmarp: true\n---\n\n<!-- section: Intro -->\n\n<!-- presenter: Bob -->\n\n# One\n",
+			"```html\n<!-- presenter: Ada -->\n```\n\n<!-- presenter: Bob -->\n<!-- note -->\n\n# Two\n",
+			"<!-- presenter: Bob -->\n\n# Three\n",
+			"<!-- presenter: Bob -> x -->\n\n# Four <!-- presenter: Ada -->\n",
+		].join("\n---\n\n"),
+	);
+	assert.equal(edit.index, 1);
+	assert.deepEqual(edit.origins, [0, 1, 2, 3]);
+	assert.deepEqual(
+		getSlideSections(parseDeck(edit.markdown)).map(({ name }) => name),
+		["Intro"],
+	);
+
+	const document = new Y.Doc();
+	const text = document.getText();
+	text.insert(0, source);
+	for (const { index, deleteCount, insert } of [...edit.splices].reverse()) {
+		text.delete(index, deleteCount);
+		text.insert(index, insert);
+	}
+	assert.equal(text.toJSON(), edit.markdown);
+});
+
+test("keeps a section marker on its own line when assigning a presenter", () => {
+	const edit = editSlideDeck(parseDeck("<!-- section: End -->"), {
+		type: "assign-presenters",
+		index: 0,
+		current: [null],
+		presenters: ["Ada"],
+	});
+
+	assert.equal(edit?.markdown, "<!-- section: End -->\n\n<!-- presenter: Ada -->\n\n");
+});
+
+test("refuses to assign presenters when the slides do not match", () => {
+	for (const presenters of [["Ada"], ["Ada", "Ada", ""], ["Ada", "Ada", "A\nB"]]) {
+		assert.equal(
+			editSlideDeck(parseDeck(deck), {
+				type: "assign-presenters",
+				index: 0,
+				current: [null, null, null],
+				presenters,
+			}),
+			null,
+		);
+	}
+});

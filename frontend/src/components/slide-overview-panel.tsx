@@ -21,6 +21,7 @@ import {
 	type SlideAction,
 	type SlideEdit,
 } from "@/lib/slide-blocks";
+import { SplitPresentersDialog } from "./dialog/split-presenters";
 import { SlideOverviewActions, type ThumbnailMenu } from "./slide-overview-actions";
 import { useTheme } from "./theme-provider";
 import marpitSvgPolyfillScript from "@marp-team/marpit-svg-polyfill/lib/polyfill.browser.js?raw";
@@ -541,6 +542,7 @@ export const SlideOverviewPanel = ({
 	const [thumbnailMenu, setThumbnailMenu] = useState<(ThumbnailMenu & { key: string }) | null>(
 		null,
 	);
+	const [splitDialogOpen, setSplitDialogOpen] = useState(false);
 	const [presenterTooltip, setPresenterTooltip] = useState<{
 		key: string;
 		index: number;
@@ -1049,9 +1051,28 @@ export const SlideOverviewPanel = ({
 						}
 						onChangeSelection={changeSelection}
 						onAction={applyAction}
+						onSplitPresenters={() => setSplitDialogOpen(true)}
 					/>
 				)}
 			</SidebarGroupLabel>
+			{rendered && (
+				<SplitPresentersDialog
+					open={splitDialogOpen && editable}
+					onOpenChange={setSplitDialogOpen}
+					slides={rendered}
+					presenterUsers={presenterUsers}
+					onSplit={(presenters) =>
+						applyAction({
+							type: "assign-presenters",
+							index: Math.max(0, activeIndex),
+							current: rendered.comments.map(
+								(comments) => parseSlidePresenterComments(comments).presenter,
+							),
+							presenters,
+						})
+					}
+				/>
+			)}
 			<SidebarGroupContent className="flex min-h-0 flex-1 flex-col">
 				{!isMarkdown ? (
 					<p className="px-2 text-xs text-muted-foreground">
