@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ArrowDown, ArrowUp, Copy, Layers, ListChecks, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Layers, ListChecks, Plus, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
 	ContextMenu,
@@ -42,6 +42,7 @@ type SlideOverviewActionsProps = {
 	onFocusThumbnail: (index: number) => void;
 	onChangeSelection: (indices: number[] | null) => void;
 	onAction: (action: SlideAction) => void;
+	onSplitPresenters: () => void;
 };
 
 function ToolbarButton({
@@ -92,6 +93,7 @@ export function SlideOverviewActions({
 	onFocusThumbnail,
 	onChangeSelection,
 	onAction,
+	onSplitPresenters,
 }: SlideOverviewActionsProps) {
 	const restoreThumbnailFocus = useRef(false);
 	const [sectionForm, setSectionForm] = useState<{
@@ -264,6 +266,9 @@ export function SlideOverviewActions({
 					</ToolbarButton>
 					<ToolbarButton label="Select slides" onClick={() => onChangeSelection([])}>
 						<ListChecks />
+					</ToolbarButton>
+					<ToolbarButton label="Split between presenters" onClick={onSplitPresenters}>
+						<Users />
 					</ToolbarButton>
 				</div>
 			)}

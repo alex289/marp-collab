@@ -2098,6 +2098,48 @@ test.describe("Editor: outline panel", () => {
 		await expect(page.getByText("Presenter: Bob", { exact: true })).toBeHidden();
 	});
 
+	test("splits slides between presenters by speaking time", async ({ page }, testInfo) => {
+		await waitForSidebar(page);
+		const editor = page.locator(".cm-content");
+		await editor.fill(
+			"---\nmarp: true\n---\n\n# Welcome\n\n---\n\n<!-- presenter: Name -->\n\n# Goals\n\nText\n\n---\n\n# Design\n\nText\n\n---\n\n# Results\n\nText\n\n---\n\n<!-- demo: Login -->\n\n# Login",
+		);
+		await page
+			.getByRole("button", { name: /^Slides \(/ })
+			.first()
+			.click();
+		const overview = page.frameLocator('iframe[title="Slide overview"]');
+		await expect(overview.locator(".thumb-slide")).toHaveCount(5);
+		await page.getByRole("button", { name: "Split between presenters" }).click();
+
+		const dialog = page.getByRole("dialog", { name: "Split between presenters" });
+		await expect(dialog.getByRole("listitem")).toHaveCount(1);
+		await dialog.getByLabel("Add a presenter").fill("Bob");
+		await dialog.getByLabel("Add a presenter").press("Enter");
+		const rows = dialog.getByRole("listitem");
+		await expect(rows.nth(0)).toContainText("Test User");
+		await expect(rows.nth(0)).toContainText("Slides 1–4");
+		await expect(rows.nth(1)).toContainText("Slide 5");
+		await testInfo.attach("Split between presenters", {
+			body: await page.screenshot({ animations: "disabled" }),
+			contentType: "image/png",
+		});
+
+		const bobShare = dialog.getByLabel("Speaking share of Bob in percent");
+		await bobShare.fill("0");
+		await expect(dialog.getByRole("button", { name: "Split slides" })).toBeDisabled();
+		await bobShare.fill("100");
+		await dialog.getByRole("button", { name: "Split slides" }).click();
+		await expect(dialog).toBeHidden();
+		await expect(overview.getByRole("img", { name: "Presenter: Test User" })).toHaveCount(4);
+		await expect(overview.getByRole("img", { name: "Presenter: Bob" })).toHaveCount(1);
+		await expect(editor).not.toContainText("presenter: Name");
+
+		await editor.press("ControlOrMeta+z");
+		await expect(overview.locator(".thumb-presenter")).toHaveCount(1);
+		await expect(editor).toContainText("presenter: Name");
+	});
+
 	test("updates slide presenter badges when collaborators load late and falls back on broken avatars", async ({
 		page,
 	}) => {

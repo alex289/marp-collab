@@ -11,6 +11,7 @@ import { replaceCssUrls, splitUrlSuffix } from "../../../shared/css-urls.ts";
 import { TAILWIND_DIRECTIVE, type SlideTailwind } from "../../../shared/slide-tailwind.ts";
 import type { TailwindCatalog } from "../features/editor/completions.ts";
 import type { SlideSource } from "./slide-blocks.ts";
+import { readSlideContent, type SlideContent } from "./presenter-split.ts";
 import { installSlideTransitions } from "./marp-transition.ts";
 
 function assetQuery(version: number, token: string): string {
@@ -25,8 +26,7 @@ function assetQuery(version: number, token: string): string {
 	return query ? `?${query}` : "";
 }
 
-type SlideSourceToken = {
-	type: string;
+type SlideSourceToken = Parameters<typeof readSlideContent>[0][number] & {
 	map: [number, number] | null;
 	meta?: { marpitDirectives?: Record<string, unknown> } | null;
 };
@@ -39,7 +39,8 @@ export type SlideChecks = {
 	slideDirectives: string[];
 };
 
-type SlideRender = ReturnType<Marp["render"]> & SlideChecks & { slideSource: SlideSource };
+type SlideRender = ReturnType<Marp["render"]> &
+	SlideChecks & { slideSource: SlideSource; slideContents: SlideContent[] };
 
 export class SourceMappedMarp extends Marp {
 	tailwindEnabled = false;
@@ -65,6 +66,7 @@ export class SourceMappedMarp extends Marp {
 						.map((key) => [key, directives[key]]),
 				);
 			}),
+			slideContents: slides.map(readSlideContent),
 			slideSource: {
 				startLines: slides.map(
 					(slide) => slide.find((token) => token.type === "marpit_slide_open")?.map?.[0] ?? 0,

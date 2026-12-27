@@ -11,3 +11,15 @@ Read-only viewers can still use thumbnail navigation. Decks with Markdown includ
 Put deck-wide directives in the YAML front matter to keep them independent of slide edits. The overview stops edits that would change a deck-wide setting, or change how slides that stay in place look through directives they inherit, such as `paginate` or `class` without an underscore.
 
 A moved slide joins the section of the slide it passes. Moving the last slide of a section down takes it past the first slide of the next section.
+
+## Split a deck between presenters
+
+Choose **Split between presenters** in the panel header to assign every slide to someone. Select who presents, put them in speaking order, and add people without an account by name. Each presenter gets one run of consecutive slides, stored as `<!-- presenter: Name -->` comments on the slides. This replaces the presenters already set in the deck. Undo in the editor reverses the split.
+
+The dialog shows each presenter's slides, estimated speaking time and percentage of the talk. Everyone speaks for about the same time by default. Change a presenter's **Share** to give them more or less: someone at 50% speaks half as long as someone at 100%.
+
+The speaking time of a slide is an estimate:
+
+- Slides take 30 seconds plus up to 90 seconds for their text. Speaker notes raise the estimate if reading them aloud at 130 words per minute takes longer.
+- The first slide, slides with only headings, and slides with a `_class` that contains `title`, such as `title-page`, take 15 seconds unless their notes are longer. A presenter change right after a title slide is avoided where possible.
+- Demos add 3 minutes. A slide is a demo if it has a [`demo` comment](live-demos.md) or its first heading starts with “Demo” or “Live demo”.
