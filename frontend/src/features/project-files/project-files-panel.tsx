@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Download, FilePlus, Files, FolderPlus, Upload } from "lucide-react";
+import { Download, FilePlus, FolderPlus, Upload } from "lucide-react";
 import type { DeckFile } from "../../lib/types";
 import { CreateProjectEntryDialog } from "../../components/dialog/create-project-entry";
 import { DeleteFileDialog } from "../../components/dialog/delete-file";
 import { RenameFileDialog } from "../../components/dialog/rename-file";
 import { UploadFileDialog } from "../../components/dialog/upload-file";
+import { Button } from "../../components/ui/button";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "../../components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import { FileTreeView } from "./file-tree-view";
@@ -28,14 +29,16 @@ function ProjectFilesHeaderAction({
 		<Tooltip>
 			<TooltipTrigger
 				render={
-					<button
+					<Button
 						type="button"
+						variant="ghost"
+						size="icon-xs"
 						onClick={onClick}
 						aria-label={label}
-						className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4"
+						className="text-muted-foreground hover:text-foreground"
 					>
 						{children}
-					</button>
+					</Button>
 				}
 			/>
 			<TooltipContent>{label}</TooltipContent>
@@ -109,11 +112,8 @@ export function ProjectFilesPanel({ workspace }: ProjectFilesPanelProps) {
 				}}
 			/>
 			<SidebarGroup>
-				<SidebarGroupLabel className="flex items-center justify-between pr-1 pl-0 pb-2 group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:opacity-100">
-					<div className="flex items-center gap-2">
-						<Files className="size-4" />
-						Files
-					</div>
+				<SidebarGroupLabel className="justify-between pr-2 group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:opacity-100">
+					<span>Files</span>
 
 					<div className="flex items-center gap-1 group-data-[collapsible=icon]:hidden">
 						<ProjectFilesHeaderAction onClick={() => setCreateFileOpen(true)} label="New file">
@@ -130,7 +130,7 @@ export function ProjectFilesPanel({ workspace }: ProjectFilesPanelProps) {
 						</ProjectFilesHeaderAction>
 					</div>
 				</SidebarGroupLabel>
-				<SidebarGroupContent>
+				<SidebarGroupContent className="p-2">
 					<FileTreeView
 						workspace={workspace}
 						onPreviewImage={setPreviewImageFile}

@@ -95,7 +95,7 @@ function MoveProjectDialog({ project, folders }: ProjectOverviewActionsProps) {
 				render={
 					<Button
 						type="button"
-						size="icon-sm"
+						size="icon-xs"
 						variant="ghost"
 						aria-label={`Move ${project.name}`}
 						title="Move presentation"
@@ -105,7 +105,7 @@ function MoveProjectDialog({ project, folders }: ProjectOverviewActionsProps) {
 				}
 			/>
 			<DialogContent className="sm:max-w-md">
-				<form onSubmit={handleSubmit} className="flex flex-col gap-3">
+				<form onSubmit={handleSubmit} className="flex flex-col gap-4">
 					<DialogHeader>
 						<DialogTitle>Move presentation</DialogTitle>
 						<DialogDescription>Choose where to move {project.name}.</DialogDescription>

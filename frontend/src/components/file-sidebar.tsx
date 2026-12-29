@@ -75,10 +75,11 @@ const WorkspaceRailButton = ({
 						type="button"
 						onClick={onClick}
 						aria-label={`${label} (${displayHotkey})`}
+						aria-pressed={active}
 						className={cn(
-							"flex h-9 w-9 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4",
+							"flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-ui outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/40 [&>svg]:size-4",
 							active &&
-								"bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:text-sky-300 dark:hover:text-sky-300",
+								"bg-primary-soft text-primary-text hover:bg-primary-soft hover:text-primary-text",
 						)}
 					>
 						{children}
@@ -165,7 +166,7 @@ const QuickFindRailButton = ({
 						onClick={onClick}
 						aria-label="Quick find"
 						className={cn(
-							"flex h-9 w-9 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4",
+							"flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-ui outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/40 [&>svg]:size-4",
 							className,
 						)}
 					>
@@ -209,7 +210,7 @@ const MobileWorkspaceRail = ({
 	};
 
 	return (
-		<div className="flex h-12 items-center gap-2 border-b border-sidebar-border bg-sidebar px-2 text-sidebar-foreground lg:hidden">
+		<div className="flex h-12 items-center gap-1 border-b border-sidebar-border bg-sidebar px-2 text-sidebar-foreground lg:hidden">
 			<WorkspaceRailButtons activePanel={activePanel} onPanelClick={handlePanelClick} />
 			{onQuickFind ? <QuickFindRailButton onClick={onQuickFind} className="ml-auto" /> : null}
 		</div>
@@ -292,9 +293,9 @@ export const FileSidebar = ({
 
 	const emptyPanel = (
 		<SidebarGroup>
-			<SidebarGroupLabel className="pl-0 pb-2">Not available yet</SidebarGroupLabel>
-			<SidebarGroupContent>
-				<p className="px-2 text-xs text-muted-foreground">This panel is loading</p>
+			<SidebarGroupLabel>Not available yet</SidebarGroupLabel>
+			<SidebarGroupContent className="p-3">
+				<p className="text-xs text-muted-foreground">This panel is loading</p>
 			</SidebarGroupContent>
 		</SidebarGroup>
 	);
@@ -302,11 +303,8 @@ export const FileSidebar = ({
 	const { project, isProjectOwner, readOnly } = useProject(projectId);
 	const settingsPanel = (
 		<SidebarGroup>
-			<SidebarGroupLabel className="flex items-center gap-2 pb-2 pl-0">
-				<Settings className="size-4" />
-				Settings
-			</SidebarGroupLabel>
-			<SidebarGroupContent className="space-y-4">
+			<SidebarGroupLabel>Settings</SidebarGroupLabel>
+			<SidebarGroupContent className="flex flex-col gap-6 p-3">
 				<ProjectNameSetting key={projectId} projectId={projectId} />
 				<ProjectGitSetting
 					key={`git-${projectId}`}
@@ -315,8 +313,8 @@ export const FileSidebar = ({
 					isOwner={isProjectOwner}
 				/>
 
-				<div className="space-y-1.5">
-					<Label htmlFor="theme-select" className="px-1 text-xs font-medium">
+				<div className="flex flex-col gap-2">
+					<Label htmlFor="theme-select" className="text-xs font-medium">
 						Slide theme
 					</Label>
 					<Select
@@ -335,15 +333,15 @@ export const FileSidebar = ({
 							))}
 						</SelectContent>
 					</Select>
-					<p className="px-1 text-xs text-muted-foreground">
-						{themeSelectDisabled
-							? "Select a writable Markdown deck file to change its theme"
-							: "Theme changes update the active deck frontmatter"}
-					</p>
+					{themeSelectDisabled && (
+						<p className="text-xs text-muted-foreground">
+							Select a writable Markdown deck file to change its theme
+						</p>
+					)}
 				</div>
 
-				<div className="space-y-1.5">
-					<Label className="px-1 text-xs font-medium">AI assistant</Label>
+				<div className="flex flex-col gap-2">
+					<Label className="text-xs font-medium">AI assistant</Label>
 					<ConnectAiAssistantDialog
 						projectName={project?.name}
 						trigger={
@@ -353,13 +351,13 @@ export const FileSidebar = ({
 							</Button>
 						}
 					/>
-					<p className="px-1 text-xs text-muted-foreground">
-						Let Claude Code, Codex or another MCP client edit this presentation with you
+					<p className="text-xs text-muted-foreground">
+						Edit this presentation live with Claude Code, Codex, or another MCP client
 					</p>
 				</div>
 
-				<div className="space-y-1.5">
-					<Label className="px-1 text-xs font-medium">Layout</Label>
+				<div className="flex flex-col gap-2">
+					<Label className="text-xs font-medium">Layout</Label>
 					<Button
 						type="button"
 						variant="outline"
@@ -370,13 +368,10 @@ export const FileSidebar = ({
 						<RotateCcw />
 						Reset panel sizes
 					</Button>
-					<p className="px-1 text-xs text-muted-foreground">
-						Restores the sidebar, editor and preview to their default widths
-					</p>
 				</div>
 
-				<div className="space-y-1.5">
-					<Label className="px-1 text-xs font-medium">Danger zone</Label>
+				<div className="flex flex-col gap-2 border-t border-sidebar-border pt-4">
+					<Label className="text-xs font-medium text-destructive">Danger zone</Label>
 					{project ? (
 						<DeleteProjectDialog
 							project={project}
@@ -399,7 +394,7 @@ export const FileSidebar = ({
 							Delete presentation
 						</Button>
 					)}
-					<p className="px-1 text-xs text-muted-foreground">
+					<p className="text-xs text-muted-foreground">
 						{isProjectOwner
 							? "Permanently delete this presentation and its files"
 							: "Only the project owner can delete this presentation"}
@@ -433,7 +428,7 @@ export const FileSidebar = ({
 			>
 				<SidebarContent className="h-full overflow-hidden border-r border-sidebar-border bg-sidebar">
 					<div className="flex h-full min-h-0 flex-1">
-						<div className="flex w-12 shrink-0 flex-col items-center gap-2 border-r border-sidebar-border px-1.5 py-2 group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:border-r-0">
+						<div className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-sidebar-border p-2 group-data-[collapsible=icon]:border-r-0">
 							<WorkspaceRailButtons
 								activePanel={activePanel}
 								onPanelClick={handlePanelButtonClick}

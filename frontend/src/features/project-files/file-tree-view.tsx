@@ -94,17 +94,17 @@ function FilePresenceDots({
 					<div
 						role="group"
 						aria-label={label}
-						className="absolute top-1/2 right-14 z-10 flex h-5 -translate-y-1/2 items-center gap-1 group-data-[collapsible=icon]:hidden mr-1"
+						className="absolute top-1/2 right-16 z-10 flex h-6 -translate-y-1/2 items-center gap-1 group-data-[collapsible=icon]:hidden"
 					>
 						{visibleParticipants.map((participant) => (
 							<span
 								key={participant.id}
-								className="size-2.5 rounded-full ring-1 ring-sidebar"
+								className="size-2 rounded-full ring-1 ring-sidebar"
 								style={{ backgroundColor: participant.color }}
 							/>
 						))}
 						{hiddenParticipants > 0 ? (
-							<div className="relative flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] text-muted-foreground ring-1 ring-sidebar">
+							<div className="relative flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-xs leading-none text-muted-foreground ring-1 ring-sidebar">
 								+{hiddenParticipants}
 							</div>
 						) : null}
@@ -197,7 +197,7 @@ const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }
 					<div className="group/row relative">
 						<SidebarMenuButton
 							className={cn(
-								"pr-14!",
+								"pr-16!",
 								isImageFile && "hover:bg-accent hover:text-accent-foreground",
 							)}
 							onClick={isImageFile ? () => onPreviewImage(file) : undefined}
@@ -210,7 +210,7 @@ const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }
 						<FileTreeAction
 							label="Rename file"
 							onClick={() => onRenameFile(file)}
-							className="right-7 text-muted-foreground"
+							className="right-8 text-muted-foreground"
 						>
 							<Pencil />
 						</FileTreeAction>
@@ -232,7 +232,7 @@ const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }
 					<SidebarMenuButton
 						isActive={selectedFileId === file.id}
 						className={cn(
-							"pr-14! hover:bg-accent hover:text-accent-foreground",
+							"pr-16! hover:bg-accent hover:text-accent-foreground",
 							filePresence.length > 0 && "pr-24!",
 						)}
 						onClick={() => selectFile(file)}
@@ -246,7 +246,7 @@ const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }
 					<FileTreeAction
 						label="Rename file"
 						onClick={() => onRenameFile(file)}
-						className="right-7 text-muted-foreground"
+						className="right-8 text-muted-foreground"
 					>
 						<Pencil />
 					</FileTreeAction>
@@ -314,7 +314,7 @@ const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }
 							<SidebarMenuButton
 								isActive={isActiveBranch}
 								tooltip={node.path}
-								className={cn("pr-14!", isDragOver && "ring-2 ring-primary ring-inset")}
+								className={cn("pr-16!", isDragOver && "ring-2 ring-primary ring-inset")}
 								{...folderDropProps}
 							>
 								<ChevronRight className="transition-transform" />
@@ -328,7 +328,7 @@ const FileTreeItem = memo(function FileTreeItem({ node }: { node: FileTreeNode }
 							<FileTreeAction
 								label="Rename folder"
 								onClick={() => onRenameFile(folderFile)}
-								className="right-7 text-muted-foreground"
+								className="right-8 text-muted-foreground"
 							>
 								<Pencil />
 							</FileTreeAction>

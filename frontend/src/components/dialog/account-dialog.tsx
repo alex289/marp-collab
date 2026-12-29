@@ -54,7 +54,7 @@ export function AccountDialog({
 					<DialogTitle>Account</DialogTitle>
 					<DialogDescription className="pr-6 wrap-anywhere">Signed in as {email}</DialogDescription>
 				</DialogHeader>
-				<div className="-mx-4 flex flex-col gap-6 overflow-y-auto px-4 pb-1">
+				<div className="-mx-6 flex flex-col gap-6 overflow-y-auto px-6 pb-1">
 					<StorageSection />
 					<SessionsSection />
 					<McpClientsSection />
@@ -225,10 +225,10 @@ function McpClientsSection() {
 			{!data ? (
 				<SectionPlaceholder failed={Boolean(error)} onRetry={() => void mutate()} />
 			) : data.clients.length === 0 ? (
-				<div className="flex flex-col items-center gap-1 rounded-lg border border-dashed p-5 text-center">
+				<div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center">
 					<PlugIcon className="size-4 text-muted-foreground" />
-					<p className="font-medium">No AI assistants connected</p>
-					<p className="text-muted-foreground">
+					<p className="text-sm font-medium">No AI assistants connected</p>
+					<p className="text-xs text-muted-foreground">
 						Use Connect AI in your presentation library to add one.
 					</p>
 				</div>
@@ -268,19 +268,22 @@ function McpClientItem({ client, onRevoke }: { client: McpClient; onRevoke: () =
 			<div className="flex items-center gap-3">
 				<PlugIcon className="size-4 shrink-0 text-muted-foreground" />
 				<div className="min-w-0 flex-1">
-					<p className="truncate font-medium" title={name}>
+					<p className="truncate text-sm font-medium" title={name}>
 						{name}
 					</p>
 					{host && (
-						<p className="truncate text-muted-foreground" title={client.uri ?? client.clientId}>
+						<p
+							className="truncate text-xs text-muted-foreground"
+							title={client.uri ?? client.clientId}
+						>
 							{host}
 						</p>
 					)}
-					<p className="text-muted-foreground">
+					<p className="text-xs text-muted-foreground">
 						Connected <TimeAgo value={client.createdAt} /> · Renewed{" "}
 						<TimeAgo value={client.updatedAt} />
 					</p>
-					<div className="mt-1.5 flex flex-wrap gap-1">
+					<div className="mt-2 flex flex-wrap gap-1">
 						{client.scopes.map((scope) => (
 							<Badge key={scope} variant="outline">
 								{SCOPE_LABELS[scope] ?? scope}
@@ -349,8 +352,8 @@ function Section({
 		<section aria-label={title} className="flex flex-col gap-2">
 			<div className="flex items-end justify-between gap-3">
 				<div>
-					<h3 className="font-medium">{title}</h3>
-					<p className="text-muted-foreground">{description}</p>
+					<h3 className="text-sm font-medium">{title}</h3>
+					<p className="text-xs text-muted-foreground">{description}</p>
 				</div>
 				{action}
 			</div>

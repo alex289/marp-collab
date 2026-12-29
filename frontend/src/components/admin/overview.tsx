@@ -21,9 +21,9 @@ export function AdminOverview({
 
 	return (
 		<>
-			<div className="flex items-start justify-between gap-3">
+			<div className="flex items-start justify-between gap-4">
 				<div className="min-w-0">
-					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Admin</h1>
+					<h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">Admin</h1>
 					<p className="mt-1 text-sm text-muted-foreground">
 						Manage users, storage and presentation ownership
 					</p>
@@ -33,7 +33,7 @@ export function AdminOverview({
 					Refresh
 				</Button>
 			</div>
-			<dl className="grid grid-cols-3 divide-x rounded-lg border bg-background">
+			<dl className="grid grid-cols-3 divide-x rounded-lg border bg-background shadow-xs">
 				<Stat
 					label="Users"
 					value={summary?.total}
@@ -64,12 +64,14 @@ function Stat({
 	detail?: string;
 }) {
 	return (
-		<div className="min-w-0 px-3 py-3 sm:px-4">
+		<div className="min-w-0 p-4 sm:p-6">
 			<dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-			<dd className="mt-1 text-lg font-semibold tracking-tight tabular-nums sm:text-xl">
+			<dd className="mt-1 text-xl leading-7 font-semibold tracking-[-0.01em] tabular-nums sm:text-2xl sm:leading-8">
 				{value ?? <span className="text-muted-foreground">–</span>}
 			</dd>
-			<dd className="min-h-4 text-xs text-muted-foreground tabular-nums">{detail}</dd>
+			<dd className="mt-1 min-h-4 text-xs leading-4 text-muted-foreground tabular-nums">
+				{detail}
+			</dd>
 		</div>
 	);
 }

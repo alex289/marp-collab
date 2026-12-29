@@ -23,6 +23,8 @@
 	--color-input: var(--input);
 	--color-border: var(--border);
 	--color-destructive: var(--destructive);
+	--color-status-success: var(--status-success);
+	--color-status-warning: var(--status-warning);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);
@@ -30,6 +32,8 @@
 	--color-secondary-foreground: var(--secondary-foreground);
 	--color-secondary: var(--secondary);
 	--color-primary-foreground: var(--primary-foreground);
+	--color-primary-soft: var(--primary-soft);
+	--color-primary-text: var(--primary-text);
 	--color-primary: var(--primary);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
@@ -38,74 +42,93 @@
 	--color-foreground: var(--foreground);
 	--color-background: var(--background);
 	--color-canvas: var(--canvas);
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
+	--radius-xs: 0.25rem;
+	--radius-sm: 0.25rem;
+	--radius-md: 0.5rem;
+	--radius-lg: 0.75rem;
+	--radius-xl: 1rem;
+	--radius-2xl: 1.25rem;
+	--shadow-xs: var(--elevation-1);
+	--shadow-sm: var(--elevation-2);
+	--shadow-md: var(--elevation-3);
+	--shadow-lg: var(--elevation-4);
 }
 
 :root {
-	--background: oklch(0.97 0 0); /* light-gray chrome */
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0); /* white editor surface */
-	--card-foreground: oklch(0.145 0 0);
+	--background: oklch(0.975 0 0); /* calm neutral app chrome */
+	--foreground: oklch(0.16 0 0);
+	--card: oklch(1 0 0); /* elevated surface & editor paper */
+	--card-foreground: oklch(0.16 0 0);
 	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	--primary: rgb(0, 105, 168);
-	--primary-foreground: oklch(0.977 0.013 236.62);
-	--secondary: oklch(0.94 0 0);
-	--secondary-foreground: oklch(0.21 0 0);
-	--muted: oklch(0.94 0 0);
-	--muted-foreground: oklch(0.5 0 0);
-	--accent: oklch(0.93 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: oklch(0 0 0 / 10%);
-	--input: oklch(0 0 0 / 12%);
+	--popover-foreground: oklch(0.16 0 0);
+	--primary: oklch(0.49 0.13 242);
+	--primary-foreground: oklch(0.985 0.008 242);
+	--primary-soft: oklch(0.49 0.13 242 / 10%);
+	--primary-text: oklch(0.44 0.13 242);
+	--secondary: oklch(0.945 0 0);
+	--secondary-foreground: oklch(0.2 0 0);
+	--muted: oklch(0.945 0 0);
+	--muted-foreground: oklch(0.48 0 0);
+	--accent: oklch(0.935 0 0);
+	--accent-foreground: oklch(0.16 0 0);
+	--destructive: oklch(0.56 0.22 26);
+	--status-success: oklch(0.55 0.16 152);
+	--status-warning: oklch(0.66 0.17 75);
+	--border: oklch(0 0 0 / 9%);
+	--input: oklch(0 0 0 / 13%);
 	--ring: var(--primary);
 	--radius: 0.5rem;
-	--canvas: oklch(0.92 0 0); /* preview desk, darker than chrome so pages read as paper */
-	--sidebar: oklch(0.97 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
+	--canvas: oklch(0.925 0 0); /* preview desk, darker than chrome so slides read as paper */
+	--sidebar: oklch(0.975 0 0);
+	--sidebar-foreground: oklch(0.16 0 0);
 	--sidebar-primary: var(--primary);
 	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent: oklch(0.93 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0 0 0 / 10%);
+	--sidebar-accent: oklch(0.935 0 0);
+	--sidebar-accent-foreground: oklch(0.16 0 0);
+	--sidebar-border: oklch(0 0 0 / 9%);
 	--sidebar-ring: var(--primary);
+	--elevation-1: 0 1px 2px oklch(0 0 0 / 5%);
+	--elevation-2: 0 2px 6px oklch(0 0 0 / 7%), 0 1px 2px oklch(0 0 0 / 4%);
+	--elevation-3: 0 8px 24px oklch(0 0 0 / 10%), 0 2px 6px oklch(0 0 0 / 5%);
+	--elevation-4: 0 16px 40px oklch(0 0 0 / 14%), 0 4px 12px oklch(0 0 0 / 6%);
 }
 
 .dark {
-	--background: oklch(0.16 0 0); /* app chrome: toolbar, rail */
-	--foreground: oklch(0.93 0 0);
-	--card: oklch(0.205 0 0); /* editor surface */
-	--card-foreground: oklch(0.93 0 0);
-	--popover: oklch(0.18 0 0); /* panels between chrome and editor */
-	--popover-foreground: oklch(0.93 0 0);
-	--primary: oklch(0.54 0.125 241); /* >=4.5:1 contrast with white on dark surfaces */
-	--primary-foreground: oklch(0.977 0.013 236.62);
-	--secondary: oklch(0.26 0 0);
-	--secondary-foreground: oklch(0.93 0 0);
-	--muted: oklch(0.24 0 0);
-	--muted-foreground: oklch(0.65 0 0);
-	--accent: oklch(0.26 0 0);
-	--accent-foreground: oklch(0.93 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 8%);
-	--input: oklch(1 0 0 / 12%);
+	--background: oklch(0.155 0 0); /* app chrome: toolbar, rail */
+	--foreground: oklch(0.935 0 0);
+	--card: oklch(0.195 0 0); /* editor surface & cards */
+	--card-foreground: oklch(0.935 0 0);
+	--popover: oklch(0.21 0 0); /* floating menus & dialogs */
+	--popover-foreground: oklch(0.935 0 0);
+	--primary: oklch(0.57 0.13 242); /* >=4.5:1 contrast with white on dark surfaces */
+	--primary-foreground: oklch(0.985 0.008 242);
+	--primary-soft: oklch(0.68 0.135 242 / 16%);
+	--primary-text: oklch(0.78 0.115 242);
+	--secondary: oklch(0.25 0 0);
+	--secondary-foreground: oklch(0.935 0 0);
+	--muted: oklch(0.235 0 0);
+	--muted-foreground: oklch(0.66 0 0);
+	--accent: oklch(0.25 0 0);
+	--accent-foreground: oklch(0.935 0 0);
+	--destructive: oklch(0.69 0.19 22);
+	--status-success: oklch(0.68 0.16 152);
+	--status-warning: oklch(0.76 0.15 78);
+	--border: oklch(1 0 0 / 9%);
+	--input: oklch(1 0 0 / 14%);
 	--ring: var(--primary);
-	--canvas: oklch(0.14 0 0); /* deepest layer: preview desk */
-	--sidebar: oklch(0.16 0 0); /* rail+panel sit on chrome layer */
-	--sidebar-foreground: oklch(0.93 0 0);
+	--canvas: oklch(0.13 0 0); /* deepest layer: preview desk */
+	--sidebar: oklch(0.155 0 0); /* rail+panel sit on chrome layer */
+	--sidebar-foreground: oklch(0.935 0 0);
 	--sidebar-primary: var(--primary);
 	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent: oklch(0.24 0 0);
-	--sidebar-accent-foreground: oklch(0.93 0 0);
-	--sidebar-border: oklch(1 0 0 / 8%);
+	--sidebar-accent: oklch(0.235 0 0);
+	--sidebar-accent-foreground: oklch(0.935 0 0);
+	--sidebar-border: oklch(1 0 0 / 9%);
 	--sidebar-ring: var(--primary);
+	--elevation-1: 0 1px 2px oklch(0 0 0 / 35%);
+	--elevation-2: 0 4px 12px oklch(0 0 0 / 45%), 0 1px 2px oklch(0 0 0 / 30%);
+	--elevation-3: 0 12px 28px oklch(0 0 0 / 55%), 0 2px 6px oklch(0 0 0 / 35%);
+	--elevation-4: 0 20px 48px oklch(0 0 0 / 65%), 0 4px 12px oklch(0 0 0 / 40%);
 }
 
 @layer base {

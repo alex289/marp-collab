@@ -2,9 +2,9 @@ import { Loader2Icon } from "lucide-react";
 
 export function LoadingScreen() {
 	return (
-		<div className="flex items-center justify-center min-h-screen">
-			<div className="text-center">
-				<Loader2Icon className="animate-spin mx-auto mb-4 text-muted-foreground" size={32} />
+		<div className="flex min-h-svh items-center justify-center bg-background p-6">
+			<div className="flex flex-col items-center gap-3 text-center">
+				<Loader2Icon className="size-8 animate-spin text-muted-foreground" aria-hidden="true" />
 				<div className="text-sm text-muted-foreground">Loading</div>
 			</div>
 		</div>

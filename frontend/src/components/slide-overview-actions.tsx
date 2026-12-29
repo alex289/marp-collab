@@ -65,7 +65,7 @@ function ToolbarButton({
 					<Button
 						type="button"
 						variant={destructive ? "destructive" : "ghost"}
-						size="icon-sm"
+						size="icon-xs"
 						aria-label={label}
 						disabled={disabled}
 						onClick={onClick}
@@ -226,7 +226,7 @@ export function SlideOverviewActions({
 	return (
 		<>
 			{selected ? (
-				<div className="flex min-w-0 flex-1 items-center gap-0.5">
+				<div className="flex min-w-0 flex-1 items-center gap-1">
 					<ToolbarButton label="Done selecting" onClick={() => onChangeSelection(null)}>
 						<X />
 					</ToolbarButton>
@@ -257,7 +257,7 @@ export function SlideOverviewActions({
 					</ToolbarButton>
 				</div>
 			) : (
-				<div className="ml-auto flex shrink-0 items-center gap-0.5">
+				<div className="ml-auto flex shrink-0 items-center gap-1">
 					<ToolbarButton
 						label="Add slide"
 						onClick={() => onAction({ type: "add", index: activeIndex })}

@@ -11,7 +11,7 @@ import {
 import { API_URL } from "@/lib/config";
 import { fetcher } from "@/lib/fetcher";
 import type { ProjectCollaboratorsResponse } from "@/lib/types";
-import { PlusIcon, Share, Trash } from "lucide-react";
+import { PlusIcon, Share, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { z } from "zod/v4-mini";
@@ -220,13 +220,14 @@ export function ManageProjectCollaborator({ projectId }: { projectId: string }) 
 											<TooltipTrigger
 												render={
 													<Button
-														variant="destructive"
-														size="icon"
+														variant="ghost"
+														size="icon-sm"
+														className="hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
 														aria-label="Remove collaborator"
 														disabled={!isOwner || isRemoving}
 														onClick={() => handleRemoveCollaborator(collaborator.userId)}
 													>
-														<Trash />
+														<Trash2Icon />
 													</Button>
 												}
 											/>

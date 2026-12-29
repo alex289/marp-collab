@@ -100,7 +100,7 @@ export function CreateProjectEntryDialog({ kind, open, onOpenChange, onCreate }:
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogContent className="sm:max-w-md">
-				<form onSubmit={handleSubmit} className="flex flex-col gap-3">
+				<form onSubmit={handleSubmit} className="flex flex-col gap-4">
 					<DialogHeader>
 						<DialogTitle>{copy.title}</DialogTitle>
 						<DialogDescription>{copy.description}</DialogDescription>

@@ -71,12 +71,12 @@ function LoginRoute() {
 	const lastLoginMethod = authClient.getLastUsedLoginMethod();
 
 	return (
-		<div className="flex min-h-screen items-center justify-center bg-background p-6">
-			<Card className="w-full max-w-sm p-8">
-				<div className="mb-4 text-center">
-					<img src="/logo.svg" alt="Marp Collab" className="mx-auto mb-5 w-24" />
-					<h1 className="text-xl font-medium">Marp Collab</h1>
-					<p className="mt-1 text-sm text-muted-foreground">Sign in to continue</p>
+		<div className="flex min-h-svh items-center justify-center bg-background p-6">
+			<Card className="w-full max-w-sm gap-6 p-8">
+				<div className="flex flex-col items-center gap-2 text-center">
+					<img src="/logo.svg" alt="Marp Collab" className="mb-2 size-16" />
+					<h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">Marp Collab</h1>
+					<p className="text-sm text-muted-foreground">Sign in to continue</p>
 				</div>
 
 				<div className="flex flex-col gap-3">
@@ -97,11 +97,11 @@ function LoginRoute() {
 						providers.map((provider) => (
 							<Button
 								key={provider.id}
-								className="h-auto min-h-10 w-full py-2"
+								className="h-auto min-h-12 w-full py-2"
 								size="lg"
 								onClick={() => handleSignIn(provider.id)}
 							>
-								<LogIn data-icon="inline-start" />
+								<LogIn />
 								<span className="wrap-anywhere whitespace-normal">
 									Sign in with {provider.name}
 								</span>

@@ -33,7 +33,7 @@ const SearchResultsList = memo(function SearchResultsList({
 	onReplaceOne: (fileId: string, match: TextSearchMatch) => void;
 }) {
 	return (
-		<div className="min-h-0 flex-1 overflow-y-auto pr-1">
+		<div className="min-h-0 flex-1 overflow-y-auto">
 			{files.map((fileResult) => {
 				const collapsed = collapsedFiles.has(fileResult.fileId);
 				return (
@@ -43,17 +43,17 @@ const SearchResultsList = memo(function SearchResultsList({
 								type="button"
 								onClick={() => onToggleFileCollapsed(fileResult.fileId)}
 								aria-expanded={!collapsed}
-								className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								className="flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-1 text-left text-xs font-medium transition-colors duration-150 ease-ui hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
 							>
 								{collapsed ? (
-									<ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+									<ChevronRight className="size-3 shrink-0 text-muted-foreground" />
 								) : (
-									<ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+									<ChevronDown className="size-3 shrink-0 text-muted-foreground" />
 								)}
 								<span className="truncate" title={fileResult.fileId}>
 									{fileResult.fileId}
 								</span>
-								<Badge variant="secondary" className="ml-auto h-4 px-1.5 text-[10px]">
+								<Badge variant="secondary" className="ml-auto h-4 px-1 text-xs tabular-nums">
 									{fileResult.matches.length}
 								</Badge>
 							</button>
@@ -84,19 +84,19 @@ const SearchResultsList = memo(function SearchResultsList({
 									return (
 										<div
 											key={`${fileResult.fileId}:${match.startOffset}:${match.endOffset}`}
-											className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-md border border-sidebar-border p-1.5 text-xs transition-colors hover:bg-sidebar-accent/50"
+											className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-md border border-sidebar-border p-2 text-xs transition-colors duration-150 ease-ui hover:bg-sidebar-accent/50"
 										>
 											<button
 												type="button"
 												onClick={() => onSelectMatch(fileResult.fileId, match)}
-												className="min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+												className="min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
 											>
-												<span className="mb-0.5 block text-[11px] text-muted-foreground">
+												<span className="mb-1 block text-xs text-muted-foreground tabular-nums">
 													Line {match.line}, column {match.column}
 												</span>
-												<span className="block truncate font-mono">
+												<span className="block truncate font-mono text-xs">
 													{segments.before}
-													<mark className="rounded-xs bg-primary/25 px-0.5 text-foreground">
+													<mark className="rounded-xs bg-primary/25 px-1 text-foreground">
 														{segments.match}
 													</mark>
 													{segments.after}
@@ -199,86 +199,87 @@ export function SearchPanel({
 
 	return (
 		<SidebarGroup className="h-full">
-			<SidebarGroupLabel className="flex items-center gap-2 pb-2 pl-0">
-				<Search className="size-4" />
-				<span>Search</span>
-			</SidebarGroupLabel>
-			<SidebarGroupContent className="flex h-full min-h-0 flex-col gap-2">
-				<Label className="text-xs font-medium text-muted-foreground" htmlFor="project-search-query">
-					Find
-				</Label>
-				<div className="flex min-w-0 items-center gap-1">
-					<Input
-						id="project-search-query"
-						value={query}
-						onChange={(event) => setQuery(event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") {
-								onSearch(query, caseSensitive);
-							}
-						}}
-						placeholder="Find in project"
-						aria-label="Find"
-					/>
-					<Tooltip>
-						<TooltipTrigger
-							render={
-								<Button
-									type="button"
-									size="icon"
-									variant={caseSensitive ? "secondary" : "outline"}
-									className="shrink-0"
-									aria-label="Match case"
-									aria-pressed={caseSensitive}
-									onClick={toggleCaseSensitive}
-								>
-									<CaseSensitive />
-								</Button>
-							}
-						/>
-						<TooltipContent>Match case</TooltipContent>
-					</Tooltip>
-				</div>
-				<Label
-					className="text-xs font-medium text-muted-foreground"
-					htmlFor="project-search-replacement"
-				>
-					Replace
-				</Label>
-				<Input
-					id="project-search-replacement"
-					value={replacement}
-					onChange={(event) => {
-						replacementRef.current = event.target.value;
-						setReplacement(event.target.value);
-					}}
-					aria-label="Replace"
-				/>
-				<div className="flex min-w-0 gap-1">
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						onClick={() => onSearch(query, caseSensitive)}
-						disabled={query.length === 0 || busy}
-					>
-						{isSearching ? <Loader2 className="animate-spin" /> : <Search />}
+			<SidebarGroupLabel>Search</SidebarGroupLabel>
+			<SidebarGroupContent className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+				<div className="flex flex-col gap-2">
+					<Label className="sr-only" htmlFor="project-search-query">
 						Find
-					</Button>
-					<Button
-						type="button"
-						size="sm"
-						onClick={() => void onReplaceAll(searchedQuery, replacement, searchedCaseSensitive)}
-						disabled={readOnly || !resultsMatchInput || totalMatches === 0 || busy}
-					>
-						{isReplacing ? <Loader2 className="animate-spin" /> : <Replace />}
-						Replace all
-					</Button>
+					</Label>
+					<div className="flex min-w-0 items-center gap-1">
+						<Input
+							id="project-search-query"
+							value={query}
+							onChange={(event) => setQuery(event.target.value)}
+							onKeyDown={(event) => {
+								if (event.key === "Enter") {
+									onSearch(query, caseSensitive);
+								}
+							}}
+							placeholder="Find in project…"
+							aria-label="Find"
+						/>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<Button
+										type="button"
+										size="icon"
+										variant={caseSensitive ? "secondary" : "outline"}
+										className="shrink-0"
+										aria-label="Match case"
+										aria-pressed={caseSensitive}
+										onClick={toggleCaseSensitive}
+									>
+										<CaseSensitive />
+									</Button>
+								}
+							/>
+							<TooltipContent>Match case</TooltipContent>
+						</Tooltip>
+					</div>
+					<Label className="sr-only" htmlFor="project-search-replacement">
+						Replace
+					</Label>
+					<Input
+						id="project-search-replacement"
+						value={replacement}
+						onChange={(event) => {
+							replacementRef.current = event.target.value;
+							setReplacement(event.target.value);
+						}}
+						placeholder="Replace with…"
+						aria-label="Replace"
+					/>
+					<div className="flex min-w-0 gap-2">
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="flex-1"
+							onClick={() => onSearch(query, caseSensitive)}
+							disabled={query.length === 0 || busy}
+						>
+							{isSearching ? <Loader2 className="animate-spin" /> : <Search />}
+							Find
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							className="flex-1"
+							onClick={() => void onReplaceAll(searchedQuery, replacement, searchedCaseSensitive)}
+							disabled={readOnly || !resultsMatchInput || totalMatches === 0 || busy}
+						>
+							{isReplacing ? <Loader2 className="animate-spin" /> : <Replace />}
+							Replace all
+						</Button>
+					</div>
 				</div>
 				{error ? <p className="text-xs text-destructive">{error}</p> : null}
-				<p className="text-xs text-muted-foreground">{summaryText}</p>
+				{searchedQuery.length > 0 ? (
+					<p className="text-xs text-muted-foreground tabular-nums">{summaryText}</p>
+				) : null}
 				{skippedFiles.length > 0 ? (
-					<p className="text-[11px] text-muted-foreground">
+					<p className="text-xs text-muted-foreground">
 						{skippedFiles.length} large {skippedFiles.length === 1 ? "file" : "files"} skipped
 					</p>
 				) : null}

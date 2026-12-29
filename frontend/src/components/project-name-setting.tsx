@@ -50,11 +50,11 @@ export const ProjectNameSetting = ({ projectId }: ProjectNameSettingProps) => {
 	};
 
 	return (
-		<div className="space-y-1.5">
-			<Label htmlFor="project-name" className="px-1 text-xs font-medium">
+		<div className="flex flex-col gap-2">
+			<Label htmlFor="project-name" className="text-xs font-medium">
 				Project name
 			</Label>
-			<div className="flex items-center gap-1.5">
+			<div className="flex items-center gap-2">
 				<Input
 					id="project-name"
 					value={name}
@@ -77,9 +77,11 @@ export const ProjectNameSetting = ({ projectId }: ProjectNameSettingProps) => {
 					Save
 				</Button>
 			</div>
-			<p className="px-1 text-xs text-muted-foreground">
-				{error ? error : isOwner ? "Rename the project" : "Only the project owner can rename it"}
-			</p>
+			{error ? (
+				<p className="text-xs text-destructive">{error}</p>
+			) : !isOwner ? (
+				<p className="text-xs text-muted-foreground">Only the project owner can rename it</p>
+			) : null}
 		</div>
 	);
 };

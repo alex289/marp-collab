@@ -54,14 +54,14 @@ export function FileDropZone({ accept, multiple, onChange, className }: Props) {
 			onDragLeave={handleDragLeave}
 			onDrop={handleDrop}
 			className={cn(
-				"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-8 text-center transition-colors",
+				"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center transition-colors duration-150 ease-ui",
 				isDragging
-					? "border-ring bg-ring/5 text-foreground"
-					: "border-input text-muted-foreground hover:border-ring/60 hover:text-foreground",
+					? "border-ring bg-primary-soft text-foreground"
+					: "border-input bg-muted/30 text-muted-foreground hover:border-ring/60 hover:bg-muted/50 hover:text-foreground",
 				className,
 			)}
 		>
-			<UploadIcon className="size-7 opacity-60" />
+			<UploadIcon className="size-6 opacity-70" />
 			<div className="text-sm">
 				<span className="font-medium">Click to upload</span> or drag and drop
 			</div>

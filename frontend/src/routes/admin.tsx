@@ -58,12 +58,14 @@ function AdminRoute() {
 function AccessDenied() {
 	return (
 		<main className="flex min-h-svh items-center justify-center p-6">
-			<div className="text-center">
-				<h1 className="text-2xl font-medium">Administrator access required</h1>
+			<div className="flex flex-col items-center text-center">
+				<h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">
+					Administrator access required
+				</h1>
 				<p className="mt-2 text-sm text-muted-foreground">
 					Your account does not have permission to open the admin panel
 				</p>
-				<Button className="mt-6 px-4" size="lg" nativeButton={false} render={<Link to="/" />}>
+				<Button className="mt-6" nativeButton={false} render={<Link to="/" />}>
 					<HomeIcon />
 					Back to presentations
 				</Button>
@@ -102,12 +104,12 @@ function AdminPanel({ currentUserId }: { currentUserId: string }) {
 				<div className="lg:order-last">
 					<Navbar />
 				</div>
-				<div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:gap-5 lg:overflow-auto">
+				<div className="flex min-h-0 flex-1 flex-col gap-4 p-3 lg:overflow-auto">
 					<Link
 						to="/"
-						className="hidden items-center gap-2 px-2 pt-2 text-lg font-semibold tracking-tight lg:flex"
+						className="hidden h-8 items-center gap-2 px-3 text-base font-semibold tracking-[-0.01em] lg:flex"
 					>
-						<img src="/logo.svg" alt="" className="size-8" /> Marp Collab
+						<img src="/logo.svg" alt="" className="size-6" /> Marp Collab
 					</Link>
 					<nav aria-label="Admin" className="flex gap-1 lg:flex-col">
 						<SidebarNavButton
@@ -133,7 +135,7 @@ function AdminPanel({ currentUserId }: { currentUserId: string }) {
 					</Link>
 				</div>
 			</aside>
-			<main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-5 p-4 sm:p-6 xl:p-8">
+			<main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-6 p-4 sm:p-6 xl:p-8">
 				<AdminOverview
 					users={users}
 					projects={projects}
@@ -181,7 +183,7 @@ function AdminPanel({ currentUserId }: { currentUserId: string }) {
 
 function CountPill({ count }: { count?: number }) {
 	return count === undefined ? null : (
-		<span className="rounded-full bg-foreground/5 px-1.5 py-0.5 text-[11px] leading-none tabular-nums lg:ml-auto">
+		<span className="rounded-full bg-foreground/5 px-2 py-1 text-xs leading-none tabular-nums lg:ml-auto">
 			{count}
 		</span>
 	);
@@ -230,9 +232,10 @@ function AdminSection<Filter extends string>({
 						onValueChange={onQueryChange}
 						placeholder={`Search ${noun}…`}
 						label={`Search ${noun}`}
-						className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none"
+						className="min-w-0 flex-1 sm:w-64 sm:flex-none"
 					/>
 					<ToggleGroup
+						variant="segmented"
 						value={[filter]}
 						onValueChange={(value) => {
 							const next = filters.find((option) => option.value === value[0]);
@@ -240,7 +243,6 @@ function AdminSection<Filter extends string>({
 								onFilterChange(next.value);
 							}
 						}}
-						className="bg-muted p-0.5 [&_button[aria-pressed=true]]:bg-card [&_button[aria-pressed=true]]:shadow-sm"
 						aria-label={`Filter ${noun}`}
 					>
 						{filters.map(({ value, label }) => (
@@ -266,16 +268,16 @@ function AdminSection<Filter extends string>({
 			)}
 			{visible === undefined ? (
 				!error && (
-					<div role="status" className="flex justify-center py-16 text-muted-foreground">
-						<Loader2Icon className="size-5 animate-spin" aria-hidden="true" />
+					<div role="status" className="flex justify-center py-12 text-muted-foreground">
+						<Loader2Icon className="size-6 animate-spin" aria-hidden="true" />
 						<span className="sr-only">Loading {noun}</span>
 					</div>
 				)
 			) : visible > 0 ? (
 				children
 			) : (
-				<div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-5 py-14 text-center">
-					<SearchXIcon className="size-5 text-muted-foreground" aria-hidden="true" />
+				<div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
+					<SearchXIcon className="size-6 text-muted-foreground" aria-hidden="true" />
 					<p className="text-sm font-medium">
 						{total === 0 ? `No ${noun} yet` : `No ${noun} match your filters`}
 					</p>

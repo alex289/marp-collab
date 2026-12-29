@@ -65,7 +65,7 @@ export const PresenceAvatars = ({
 	const label = `${participants.length} online`;
 
 	return (
-		<AvatarGroup className="mr-1 -space-x-0.5" aria-label={label}>
+		<AvatarGroup className="-space-x-1" aria-label={label}>
 			{visibleParticipants.map((participant) => (
 				<Tooltip key={participant.id}>
 					<TooltipTrigger

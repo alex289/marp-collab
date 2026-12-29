@@ -16,12 +16,12 @@ const dataColumns: ProjectColumn[] = [
 		header: "Name",
 		cell: ({ row }) => (
 			<div className="flex items-center gap-3">
-				<div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+				<div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
 					<PresentationIcon className="size-4" aria-hidden="true" />
 				</div>
 				<div>
 					<p className="text-sm font-medium">{row.original.name}</p>
-					<p className="text-muted-foreground">
+					<p className="text-xs text-muted-foreground">
 						Created {formatProjectDate(row.original.createdAt)}
 					</p>
 				</div>
@@ -33,8 +33,8 @@ const dataColumns: ProjectColumn[] = [
 		header: "Owner",
 		cell: ({ row }) => (
 			<div>
-				<p className="font-medium">{row.original.ownerName}</p>
-				<p className="text-muted-foreground">{row.original.ownerEmail}</p>
+				<p className="text-sm font-medium">{row.original.ownerName}</p>
+				<p className="text-xs text-muted-foreground">{row.original.ownerEmail}</p>
 			</div>
 		),
 	},

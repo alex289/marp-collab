@@ -25,7 +25,7 @@ function createColumns(currentUserId: string): UserColumn[] {
 							{user.name}
 							{user.id === currentUserId && <Badge variant="outline">You</Badge>}
 						</div>
-						<p className="text-muted-foreground">{user.email}</p>
+						<p className="text-xs text-muted-foreground">{user.email}</p>
 					</div>
 				</div>
 			),
@@ -35,7 +35,7 @@ function createColumns(currentUserId: string): UserColumn[] {
 			header: "Role",
 			cell: ({ row }) =>
 				row.original.role === "admin" ? (
-					<Badge className="bg-primary/10 text-primary dark:text-sky-300">
+					<Badge variant="accent">
 						<ShieldUserIcon />
 						Admin
 					</Badge>

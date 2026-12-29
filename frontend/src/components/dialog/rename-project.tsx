@@ -77,7 +77,7 @@ export function RenameProjectDialog({ project }: { project: Project }) {
 							render={
 								<Button
 									type="button"
-									size="icon-sm"
+									size="icon-xs"
 									variant="ghost"
 									onClick={(e) => {
 										e.preventDefault();
@@ -101,7 +101,7 @@ export function RenameProjectDialog({ project }: { project: Project }) {
 						e.stopPropagation();
 						await handleSubmit();
 					}}
-					className="flex flex-col gap-3"
+					className="flex flex-col gap-4"
 				>
 					<DialogHeader>
 						<DialogTitle>Rename presentation</DialogTitle>

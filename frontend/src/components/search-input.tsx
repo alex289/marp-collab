@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { SearchIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { cn, isMacPlatform } from "@/lib/utils";
 
 export function SearchInput({
@@ -25,8 +26,8 @@ export function SearchInput({
 	const isEmpty = value.trim() === "";
 
 	return (
-		<div className={cn("relative h-9 w-full", className)}>
-			<SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+		<div className={cn("relative h-8 w-full", className)}>
+			<SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
 			<Input
 				ref={inputRef}
 				type="search"
@@ -34,17 +35,16 @@ export function SearchInput({
 				onChange={(event) => onValueChange(event.target.value)}
 				placeholder={placeholder}
 				aria-label={label}
-				className={cn("h-full bg-card pl-9 shadow-xs", isEmpty && "lg:pr-18")}
+				className={cn("h-full pl-8", isEmpty && "lg:pr-16")}
 			/>
 			{isEmpty && (
-				<kbd
+				<KbdGroup
 					aria-hidden="true"
-					className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 items-center gap-1 rounded border border-border/80 bg-muted/60 px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-muted-foreground lg:inline-flex"
+					className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 lg:inline-flex"
 				>
-					<span>{isMacPlatform() ? "⌘" : "Ctrl"}</span>
-					<span className="text-muted-foreground/60">+</span>
-					<span>K</span>
-				</kbd>
+					<Kbd>{isMacPlatform() ? "⌘" : "Ctrl"}</Kbd>
+					<Kbd>K</Kbd>
+				</KbdGroup>
 			)}
 		</div>
 	);
