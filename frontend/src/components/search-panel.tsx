@@ -275,9 +275,7 @@ export function SearchPanel({
 					</div>
 				</div>
 				{error ? <p className="text-xs text-destructive">{error}</p> : null}
-				{searchedQuery.length > 0 ? (
-					<p className="text-xs text-muted-foreground tabular-nums">{summaryText}</p>
-				) : null}
+				<p className="text-xs text-muted-foreground tabular-nums">{summaryText}</p>
 				{skippedFiles.length > 0 ? (
 					<p className="text-xs text-muted-foreground">
 						{skippedFiles.length} large {skippedFiles.length === 1 ? "file" : "files"} skipped

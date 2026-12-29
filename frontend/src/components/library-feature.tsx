@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, HistoryIcon, PlayIcon, PresentationIcon, StarIcon } from "lucide-react";
 import { PresentationCover } from "./presentation-cover";
-import { Button } from "./ui/button";
+import { Button, buttonVariants } from "./ui/button";
 import type { Visit } from "@/lib/library";
 
 export function LibraryFeature({ id, name, visit }: { id: string; name: string; visit?: Visit }) {
@@ -34,25 +34,20 @@ export function LibraryFeature({ id, name, visit }: { id: string; name: string; 
 					</p>
 				)}
 				<div className="mt-4 flex flex-wrap items-center gap-2">
-					<Button nativeButton={false} render={<Link to="/presentations/$id" params={{ id }} />}>
+					<Link to="/presentations/$id" params={{ id }} className={buttonVariants()}>
 						<ArrowRightIcon />
 						{visit ? "Resume" : "Open"}
-					</Button>
-					<Button
-						variant="outline"
+					</Link>
+					<Link
+						to="/presentations/$id"
+						params={{ id }}
+						search={{ mode: "present", file: visit?.file }}
 						aria-label="Present from beginning"
-						nativeButton={false}
-						render={
-							<Link
-								to="/presentations/$id"
-								params={{ id }}
-								search={{ mode: "present", file: visit?.file }}
-							/>
-						}
+						className={buttonVariants({ variant: "outline" })}
 					>
 						<PlayIcon />
 						<span className="hidden sm:inline">Present</span>
-					</Button>
+					</Link>
 				</div>
 			</div>
 			<div className="w-[34%] max-w-60 shrink-0 overflow-hidden rounded-md shadow-sm ring-1 ring-border">
