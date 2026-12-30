@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server";
 import { type Context, Hono, type Next } from "hono";
 import { handleAuthRequest } from "./auth.ts";
 import { promoteConfiguredAdmins } from "./auth/admin-emails.ts";
+import { getAuthProviderSummaries } from "./auth/config.ts";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
@@ -16,14 +17,16 @@ import { authSecretProblem, rotatedSecretsProblem } from "./helpers/auth-secret.
 import type { HonoVariables } from "./types.ts";
 import { WebSocketServer } from "ws";
 import { logger } from "./helpers/logger.ts";
+import { logStartup } from "./helpers/startup-log.ts";
 import { shutdownOnSignals } from "./helpers/shutdown.ts";
 import { db } from "./db/db.ts";
+import { SCHEMA_VERSION } from "./db/migrations/index.ts";
 import apiRouter from "./routes/api.ts";
 import { collabServer } from "./collab/hocuspocus.ts";
 import { apiAuthMiddleware } from "./middleware/api-auth-middleware.ts";
 import { startMaintenanceSchedule } from "./db/maintenance.ts";
 import { presentationsDir } from "./projects/storage.ts";
-import { StorageQuotaError } from "./projects/storage-quota.ts";
+import { StorageQuotaError, userStorageLimitBytes } from "./projects/storage-quota.ts";
 import { headRequestMiddleware } from "./middleware/head-request-middleware.ts";
 import { requestTimeoutMiddleware } from "./middleware/request-timeout-middleware.ts";
 import { sameOriginMiddleware } from "./middleware/same-origin-middleware.ts";
@@ -40,7 +43,13 @@ if (authSecretError) {
 	logger.warn(`${authSecretError}. This is refused outside development.`);
 }
 
-promoteConfiguredAdmins();
+if (!isDev() && !process.env.URL?.trim()) {
+	logger.warn(
+		"URL is not set; defaulting to http://localhost:5173. Set URL to your public origin outside development.",
+	);
+}
+
+const promotedAdmins = promoteConfiguredAdmins();
 
 const app = new Hono<{ Variables: HonoVariables }>();
 
@@ -163,7 +172,14 @@ const server = serve(
 			configuration: collabServer.configuration,
 			port: info.port,
 		});
-		logger.info(`Listening on http://localhost:${info.port}`);
+		logStartup({
+			addressInfo: info,
+			providers: getAuthProviderSummaries(),
+			schemaVersion: SCHEMA_VERSION,
+			maxBodySizeMb,
+			maxUserStorageMb: userStorageLimitBytes() / (1024 * 1024),
+			promotedAdmins,
+		});
 		startMaintenanceSchedule({ db, presentationsDir });
 	},
 );
