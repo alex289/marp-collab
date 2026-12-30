@@ -20,6 +20,7 @@ import { HelpDialog } from "./dialog/help-dialog";
 import { ModeToggle } from "./mode-toggle";
 import { useTheme } from "./theme-provider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { UserAvatar } from "./user-avatar";
 
 type CollabStatus = "connecting" | "connected" | "disconnected" | "syncing";
 
@@ -141,18 +142,20 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					<Tooltip>
 						<TooltipTrigger
 							render={
-								<button
+								<Button
 									type="button"
+									variant="ghost"
+									size="icon-lg"
 									aria-label={`Account: ${user.name}`}
 									aria-haspopup="dialog"
 									onClick={() => setAccountOpen(true)}
-									className="h-8 min-w-0 flex-1 cursor-pointer truncate rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+									className="ml-auto rounded-full lg:mr-auto lg:ml-0"
 								>
-									{user.name}
-								</button>
+									<UserAvatar name={user.name} image={user.image} size="sm" />
+								</Button>
 							}
 						/>
-						<TooltipContent>Account</TooltipContent>
+						<TooltipContent>Account: {user.name}</TooltipContent>
 					</Tooltip>
 					<AccountDialog open={accountOpen} onOpenChange={setAccountOpen} email={user.email} />
 				</>
