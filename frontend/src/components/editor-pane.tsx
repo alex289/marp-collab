@@ -142,7 +142,8 @@ function loadPrettierModules() {
 const editorTheme = EditorView.theme({
 	// Inherit the editor font instead of the plain monospace from CodeMirror's base theme.
 	".cm-scroller": { fontFamily: "inherit", lineHeight: "1.65" },
-	".cm-content": { padding: "16px 12px" },
+	".cm-content": { padding: "16px 12px 16px 0" },
+	".cm-line": { padding: "0 4px 0 6px" },
 	".cm-slide-divider": {
 		color: "var(--muted-foreground)",
 		backgroundImage: "linear-gradient(var(--border), var(--border))",
@@ -169,7 +170,28 @@ const editorTheme = EditorView.theme({
 		borderRight: "none",
 		background: "transparent",
 		color: "color-mix(in oklab, var(--muted-foreground) 70%, transparent)",
-		paddingRight: "8px",
+		paddingLeft: "4px",
+		paddingRight: "0",
+	},
+	".cm-lineNumbers .cm-gutterElement": {
+		padding: "0 4px 0 6px",
+		minWidth: "20px",
+	},
+	".cm-foldGutter .cm-gutterElement": {
+		padding: "0 2px",
+	},
+	".cm-gutter-lint": {
+		width: "12px",
+	},
+	".cm-gutter-lint .cm-gutterElement": {
+		padding: "0",
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	".cm-lint-marker": {
+		width: "10px",
+		height: "10px",
 	},
 	".cm-activeLine": {
 		backgroundColor: "color-mix(in oklab, var(--primary) 7%, transparent)",
