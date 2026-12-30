@@ -7,8 +7,10 @@ import {
 } from "../collab/marp-render.ts";
 import { getMimeType } from "./file-allowlist.ts";
 
+export const DEFAULT_GOTENBERG_URL = "http://gotenberg:3000";
+
 function getGotenbergUrl(): string {
-	return process.env.GOTENBERG_URL ?? "http://gotenberg:3000";
+	return process.env.GOTENBERG_URL ?? DEFAULT_GOTENBERG_URL;
 }
 
 export type ScreenshotFormat = "png" | "jpeg" | "webp";

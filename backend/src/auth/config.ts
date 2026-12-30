@@ -69,6 +69,12 @@ function parseEnvName(envName: string) {
 	return { providerId, configKey };
 }
 
+export type AuthProviderSummary = {
+	id: string;
+	name: string;
+	type: "oidc" | "oauth";
+};
+
 export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env) {
 	const parsedProviders = new Map<string, Partial<GenericOAuthConfig>>();
 
@@ -169,6 +175,11 @@ export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env) {
 	return {
 		providers,
 		publicProviderInfo: providers.map(({ providerId, name }) => ({ id: providerId, name })),
+		providerSummaries: providers.map(({ providerId, name, discoveryUrl }): AuthProviderSummary => ({
+			id: providerId,
+			name,
+			type: discoveryUrl ? "oidc" : "oauth",
+		})),
 	};
 }
 
@@ -182,4 +193,8 @@ export function getAuthProviders(): GenericOAuthConfig[] {
 
 export function getPublicProviderInfo() {
 	return getAuthConfig().publicProviderInfo;
+}
+
+export function getAuthProviderSummaries(): AuthProviderSummary[] {
+	return getAuthConfig().providerSummaries;
 }

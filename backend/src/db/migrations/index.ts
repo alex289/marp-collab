@@ -20,6 +20,8 @@ const migrations = [
 	migration008,
 ];
 
+export const SCHEMA_VERSION = migrations.length;
+
 export function runMigrations(db: Database): void {
 	const applyMigrations = db.transaction(() => {
 		const currentVersion = db.pragma("user_version", { simple: true }) as number;
@@ -41,12 +43,14 @@ export function runMigrations(db: Database): void {
 	const appliedMigrations = applyMigrations.immediate();
 
 	if (appliedMigrations.length === 0) {
-		logger.info("No migrations to apply, database is up to date.");
+		logger.info(`Database schema is up to date (version ${SCHEMA_VERSION}).`);
 		return;
 	}
 
 	for (const migration of appliedMigrations) {
-		logger.info(`Migration ${migration.name} applied successfully.`);
+		logger.info(`Applied migration ${migration.name}`);
 	}
-	logger.info("All migrations applied successfully. Database is now up to date.");
+	logger.info(
+		`Database migrations complete (version ${SCHEMA_VERSION}, ${appliedMigrations.length} applied).`,
+	);
 }

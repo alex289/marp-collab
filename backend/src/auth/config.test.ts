@@ -88,18 +88,30 @@ describe("auth provider config", () => {
 	});
 
 	test("exposes public names only for configured providers", () => {
-		const { providers, publicProviderInfo } = loadAuthConfig({
+		const { providers, publicProviderInfo, providerSummaries } = loadAuthConfig({
 			...providerCredentials,
 			AUTH_PROVIDER_0_DISCOVERY_URL: "http://127.0.0.1:8091/.well-known/openid-configuration",
 			AUTH_PROVIDER_1_NAME: "Incomplete",
 			AUTH_PROVIDER_1_CLIENT_ID: "client-id",
+			AUTH_PROVIDER_2_NAME: "Manual",
+			AUTH_PROVIDER_2_CLIENT_ID: "client-id-2",
+			AUTH_PROVIDER_2_CLIENT_SECRET: "client-secret-2",
+			AUTH_PROVIDER_2_AUTHORIZATION_URL: "http://127.0.0.1:8092/authorize",
+			AUTH_PROVIDER_2_TOKEN_URL: "http://127.0.0.1:8092/token",
 		});
 
 		deepStrictEqual(
 			providers.map(({ providerId }) => providerId),
-			["0"],
+			["0", "2"],
 		);
-		deepStrictEqual(publicProviderInfo, [{ id: "0", name: "Mock" }]);
+		deepStrictEqual(publicProviderInfo, [
+			{ id: "0", name: "Mock" },
+			{ id: "2", name: "Manual" },
+		]);
+		deepStrictEqual(providerSummaries, [
+			{ id: "0", name: "Mock", type: "oidc" },
+			{ id: "2", name: "Manual", type: "oauth" },
+		]);
 	});
 });
 
