@@ -58,7 +58,7 @@ export function UploadFileDialog({ open, onOpenChange, onUpload }: Props) {
 	return (
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogContent className="sm:max-w-md">
-				<form onSubmit={handleSubmit} className="flex flex-col gap-3">
+				<form onSubmit={handleSubmit} className="flex flex-col gap-4">
 					<DialogHeader>
 						<DialogTitle>Upload files</DialogTitle>
 						<DialogDescription>
@@ -71,7 +71,7 @@ export function UploadFileDialog({ open, onOpenChange, onUpload }: Props) {
 						onChange={setSelectedFiles}
 					/>
 					{selectedFiles.length > 0 && (
-						<ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-muted-foreground">
+						<ul className="max-h-32 list-disc overflow-y-auto pl-4 text-xs text-muted-foreground">
 							{selectedFiles.map((file) => (
 								<li key={file.name} className="truncate">
 									{file.name}

@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const sidebarItemClass =
-	"flex items-center gap-1 rounded-lg px-1 py-2 text-xs font-medium text-muted-foreground hover:bg-accent lg:gap-2 lg:px-3 lg:text-sm";
+	"flex min-h-8 items-center gap-2 rounded-md px-3 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 ease-ui hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 lg:text-sm";
 
 export function SidebarNavButton({
 	icon: Icon,
@@ -16,7 +16,7 @@ export function SidebarNavButton({
 			type="button"
 			className={cn(
 				sidebarItemClass,
-				"flex-1 justify-center aria-pressed:bg-primary/10 aria-pressed:text-primary lg:justify-start dark:aria-pressed:text-sky-300",
+				"flex-1 justify-center aria-pressed:bg-primary-soft aria-pressed:text-primary-text lg:justify-start",
 				className,
 			)}
 			{...props}

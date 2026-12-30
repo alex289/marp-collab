@@ -55,9 +55,9 @@ function ConsentRoute() {
 		return <LoadingScreen />;
 	}
 	return (
-		<main className="flex min-h-screen items-center justify-center p-6">
-			<Card className="w-full max-w-lg">
-				<CardHeader>
+		<main className="flex min-h-svh items-center justify-center bg-background p-6">
+			<Card className="w-full max-w-lg gap-6 py-6">
+				<CardHeader className="px-6">
 					<CardTitle>Connect to Marp Collab</CardTitle>
 					<CardDescription>
 						{data
@@ -65,7 +65,7 @@ function ConsentRoute() {
 							: "This connection could not be authorized."}
 					</CardDescription>
 				</CardHeader>
-				<CardContent className="flex flex-col gap-4">
+				<CardContent className="flex flex-col gap-4 px-6">
 					{error || submitError ? (
 						<Alert variant="destructive">
 							<AlertTitle>
@@ -76,22 +76,25 @@ function ConsentRoute() {
 					{data ? (
 						<>
 							<p className="text-sm text-muted-foreground">
-								Return address: <strong className="break-all">{data.redirectHost}</strong>. Client
-								names are supplied by the requesting app.
+								Return address:{" "}
+								<strong className="font-mono font-medium break-all text-foreground">
+									{data.redirectHost}
+								</strong>
+								. Client names are supplied by the requesting app.
 							</p>
-							<ul className="list-disc pl-5 text-sm flex flex-col gap-3">
+							<ul className="flex list-disc flex-col gap-2 pl-4 text-sm">
 								{data.scopes.map((scope) => (
 									<li key={scope}>{permissions[scope] ?? scope}</li>
 								))}
 							</ul>
-							<p className="text-sm text-muted-foreground">
+							<p className="text-xs text-muted-foreground">
 								Access covers all your owned and shared projects, subject to your current project
 								permissions.
 							</p>
 						</>
 					) : null}
 				</CardContent>
-				<CardFooter className="justify-end gap-3">
+				<CardFooter className="justify-end gap-2 px-6">
 					<Button variant="outline" disabled={!data || pending} onClick={() => decide(false)}>
 						Deny
 					</Button>

@@ -4,10 +4,10 @@ import { getUserAvatarBackground, getUserInitials } from "@/lib/user-avatar";
 import { cn } from "@/lib/utils";
 
 const sizes = {
-	xs: { avatar: "default", root: "size-5", fallback: "text-[11px]" },
-	sm: { avatar: "sm", root: "", fallback: "group-data-[size=sm]/avatar:text-[10px]" },
-	md: { avatar: "default", root: "size-9", fallback: "text-[13px]" },
-	lg: { avatar: "lg", root: "", fallback: "text-[15px]" },
+	xs: { avatar: "default", root: "size-4", fallback: "text-xs" },
+	sm: { avatar: "sm", root: "size-6", fallback: "group-data-[size=sm]/avatar:text-xs" },
+	md: { avatar: "default", root: "size-8", fallback: "text-xs" },
+	lg: { avatar: "lg", root: "size-12", fallback: "text-sm" },
 } as const;
 
 type UserAvatarProps = Omit<ComponentProps<typeof Avatar>, "size" | "children"> & {

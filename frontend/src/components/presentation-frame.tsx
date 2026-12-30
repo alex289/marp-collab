@@ -819,11 +819,13 @@ export function PresentationFrame({
 				{demoActive && (
 					<div className="absolute inset-0 z-40 flex select-none flex-col items-center justify-center gap-4 bg-black px-8 text-center text-white">
 						<span className="flex items-center gap-2 text-sm font-medium text-white/70">
-							<span className="size-2.5 animate-pulse rounded-full bg-red-500" aria-hidden />
+							<span className="size-2 animate-pulse rounded-full bg-destructive" aria-hidden />
 							Live demo
 						</span>
 						{activeComments.demo && (
-							<p className="max-w-4xl text-4xl font-medium">{activeComments.demo}</p>
+							<p className="max-w-4xl text-4xl font-semibold tracking-[-0.02em]">
+								{activeComments.demo}
+							</p>
 						)}
 					</div>
 				)}

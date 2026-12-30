@@ -234,16 +234,16 @@ function RootComponent() {
 				<div className="lg:order-last">
 					<Navbar />
 				</div>
-				<div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:gap-5 lg:overflow-auto">
+				<div className="flex min-h-0 flex-1 flex-col gap-4 p-3 lg:overflow-auto">
 					<Link
 						to="/"
 						onClick={() => {
 							setFilter("all");
 							setSearch({ query: "" });
 						}}
-						className="hidden items-center gap-2 px-2 pt-2 text-lg font-semibold tracking-tight lg:flex"
+						className="hidden h-8 items-center gap-2 px-3 text-base font-semibold tracking-[-0.01em] lg:flex"
 					>
-						<img src="/logo.svg" alt="" className="size-8" /> Marp Collab
+						<img src="/logo.svg" alt="" className="size-6" /> Marp Collab
 					</Link>
 					<SearchInput
 						value={query}
@@ -300,9 +300,9 @@ function RootComponent() {
 				</div>
 			</aside>
 			<div className="flex min-w-0 flex-col">
-				<main className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-7 xl:p-9">
+				<main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 xl:p-8">
 					<div className="flex flex-wrap items-center justify-between gap-3">
-						<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Presentations</h1>
+						<h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">Presentations</h1>
 						<div className="flex items-center gap-2">
 							{!folder && (
 								<span className="lg:hidden">
@@ -312,7 +312,7 @@ function RootComponent() {
 							{!folder && isAdmin && (
 								<Button
 									variant="outline"
-									className="max-sm:size-7 max-sm:p-0 lg:hidden"
+									className="max-sm:size-8 max-sm:p-0 lg:hidden"
 									nativeButton={false}
 									render={<Link to="/admin" />}
 								>
@@ -342,7 +342,7 @@ function RootComponent() {
 										to="/"
 										search={{ folder: id ?? undefined }}
 										{...getDropTargetProps(id)}
-										className="truncate rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary/10 data-[drop-active=true]:text-primary data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
+										className="truncate rounded-sm hover:text-foreground hover:underline data-[drop-active=true]:bg-primary-soft data-[drop-active=true]:text-primary-text data-[drop-active=true]:ring-2 data-[drop-active=true]:ring-primary"
 									>
 										{name}
 									</Link>
@@ -362,15 +362,17 @@ function RootComponent() {
 						/>
 					)}
 					{hasContent ? (
-						<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-							<h2 className="text-base font-semibold tracking-tight">
+						<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+							<h2 className="text-base leading-6 font-semibold tracking-[-0.01em]">
 								{hasQuery
 									? "Search results"
 									: scope === "starred"
 										? "Starred"
 										: folder
 											? "In this folder"
-											: "Library"}
+											: visibleProjects.length > 0 && (visibleFolders.length > 0 || showShared)
+												? "My presentations"
+												: "Library"}
 							</h2>
 							<div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
 								<Select
@@ -401,6 +403,7 @@ function RootComponent() {
 									</SelectContent>
 								</Select>
 								<ToggleGroup
+									variant="segmented"
 									value={[view]}
 									onValueChange={(value) => {
 										const nextView = value[0];
@@ -408,8 +411,6 @@ function RootComponent() {
 											updateLibrary({ view: nextView });
 										}
 									}}
-									className="bg-muted p-0.5 [&_button[aria-pressed=true]]:bg-card [&_button[aria-pressed=true]]:shadow-sm"
-
 									aria-label="Presentation view"
 								>
 									<ToggleGroupItem value="grid" aria-label="Grid view">
@@ -422,9 +423,11 @@ function RootComponent() {
 							</div>
 						</div>
 					) : null}
-					{visibleProjects.length > 0 && (visibleFolders.length > 0 || showShared) && (
-						<h2 className="text-sm font-medium text-muted-foreground">My presentations</h2>
-					)}
+					{visibleProjects.length > 0 &&
+						(hasQuery || scope === "starred" || Boolean(folder)) &&
+						(visibleFolders.length > 0 || showShared) && (
+							<h2 className="text-sm font-medium text-muted-foreground">My presentations</h2>
+						)}
 					{visibleProjects.length === 0 ? (
 						emptyMessage && <p className="text-muted-foreground text-sm">{emptyMessage}</p>
 					) : view === "table" ? (
@@ -539,28 +542,28 @@ function ProjectCard({
 	return (
 		<Card
 			data-project-drag-preview
-			className="group relative h-full gap-0 rounded-xl py-0 shadow-xs transition-shadow hover:shadow-md hover:ring-foreground/25"
+			className="group relative h-full gap-0 rounded-lg py-0 shadow-xs transition-[box-shadow,transform] duration-150 ease-ui hover:shadow-sm hover:ring-foreground/20"
 		>
 			<Link
 				to="/presentations/$id"
 				params={{ id: project.id }}
 				aria-label={`Open ${project.name}`}
 				{...dragProps}
-				className="absolute inset-0 z-10 rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none [&[draggable=true]:active]:cursor-grabbing"
+				className="absolute inset-0 z-10 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none [&[draggable=true]:active]:cursor-grabbing"
 			/>
 			<PresentationCover projectId={project.id} name={project.name} className="rounded-b-none" />
 			{owned && (
-				<div className="absolute top-2 right-2 z-20 rounded-lg border bg-card p-1 shadow-sm transition-opacity pointer-fine:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+				<div className="absolute top-2 right-2 z-20 rounded-md border bg-card/90 p-1 shadow-sm backdrop-blur-xs transition-opacity duration-150 ease-ui pointer-fine:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
 					<ProjectOverviewActions {...owned} />
 				</div>
 			)}
-			<div className="flex items-center justify-between gap-2 border-t px-3 py-3">
+			<div className="flex items-center justify-between gap-2 border-t p-3">
 				<div className="min-w-0">
-					<h3 className="truncate text-sm font-medium">{project.name}</h3>
+					<h3 className="truncate text-sm leading-5 font-medium">{project.name}</h3>
 					{project.folderName && (
-						<p className="truncate text-muted-foreground">{project.folderName}</p>
+						<p className="truncate text-xs leading-4 text-muted-foreground">{project.folderName}</p>
 					)}
-					<p className="truncate text-muted-foreground tabular-nums">
+					<p className="truncate text-xs leading-4 text-muted-foreground tabular-nums">
 						{owner ? (
 							<span>Shared by {owner}</span>
 						) : isOpened ? (
@@ -574,7 +577,7 @@ function ProjectCard({
 						{formatProjectDate(date)}
 					</p>
 				</div>
-				<div className="relative z-20">
+				<div className="relative z-20 shrink-0">
 					<StarButton name={project.name} starred={starred} onToggle={() => onStar(project.id)} />
 				</div>
 			</div>

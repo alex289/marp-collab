@@ -167,14 +167,14 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 		<Dialog open={open} onOpenChange={handleOpenChange}>
 			<DialogTrigger
 				render={
-					<Button size="lg" className="bg-foreground text-background hover:bg-foreground/85">
+					<Button>
 						<PlusIcon /> Create presentation
 					</Button>
 				}
 			/>
 			<DialogContent className="sm:max-w-md">
 				{step === "name" ? (
-					<form onSubmit={handleContinue} className="flex flex-col gap-3">
+					<form onSubmit={handleContinue} className="flex flex-col gap-4">
 						<DialogHeader>
 							<DialogTitle>Create presentation</DialogTitle>
 							<DialogDescription>Enter a name for your new presentation</DialogDescription>
@@ -207,7 +207,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 						</DialogFooter>
 					</form>
 				) : step === "template" ? (
-					<form onSubmit={handleSubmit} className="flex flex-col gap-3">
+					<form onSubmit={handleSubmit} className="flex flex-col gap-4">
 						<DialogHeader>
 							<DialogTitle>Choose a theme</DialogTitle>
 							<DialogDescription>Pick a starting theme for "{name}"</DialogDescription>
@@ -226,10 +226,10 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 										}
 									}}
 									className={cn(
-										"cursor-pointer items-center gap-2 px-3 py-3 text-center ring-1 transition-colors",
+										"cursor-pointer items-center gap-2 p-3 text-center ring-1 transition-colors duration-150 ease-ui",
 										template === id
-											? "ring-2 ring-primary"
-											: "ring-foreground/10 hover:ring-foreground/20",
+											? "bg-primary-soft ring-2 ring-primary"
+											: "ring-border hover:ring-foreground/25",
 									)}
 								>
 									{TEMPLATE_OPTIONS[id].preview}
@@ -257,7 +257,7 @@ export function CreatePresentationDialog({ folderId }: { folderId?: string }) {
 						</DialogFooter>
 					</form>
 				) : (
-					<form onSubmit={handleImportSubmit} className="flex flex-col gap-3">
+					<form onSubmit={handleImportSubmit} className="flex flex-col gap-4">
 						<DialogHeader>
 							<DialogTitle>Import from ZIP</DialogTitle>
 							<DialogDescription>

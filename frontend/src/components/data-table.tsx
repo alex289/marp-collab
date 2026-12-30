@@ -75,7 +75,7 @@ export function DataTable<TData extends RowData>({
 	});
 
 	return (
-		<div className={cn("overflow-hidden border", comfortable ? "rounded-xl" : "rounded-md")}>
+		<div className="overflow-hidden rounded-lg border bg-card shadow-xs">
 			<Table aria-label={label}>
 				<TableHeader>
 					{table.getHeaderGroups().map((headerGroup) => (
@@ -87,7 +87,7 @@ export function DataTable<TData extends RowData>({
 								return (
 									<TableHead
 										key={header.id}
-										className={canSort ? "p-0" : cn(comfortable && "px-4")}
+										className={cn(comfortable && "h-12", canSort ? "p-0" : comfortable && "px-4")}
 										aria-sort={
 											canSort
 												? sortDirection === "asc"
@@ -102,7 +102,7 @@ export function DataTable<TData extends RowData>({
 											<button
 												type="button"
 												className={cn(
-													"flex h-10 w-full items-center gap-1.5 px-2 text-left outline-none transition-colors duration-150 ease-ui hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+													"flex h-full w-full items-center gap-2 px-3 text-left outline-none transition-colors duration-150 ease-ui hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
 													sortDirection ? "text-foreground" : "hover:text-foreground",
 													comfortable && "px-4",
 												)}
@@ -110,12 +110,12 @@ export function DataTable<TData extends RowData>({
 											>
 												{flexRender(header.column.columnDef.header, header.getContext())}
 												{sortDirection === "asc" ? (
-													<ArrowUpIcon className="size-3.5" aria-hidden="true" />
+													<ArrowUpIcon className="size-3" aria-hidden="true" />
 												) : sortDirection === "desc" ? (
-													<ArrowDownIcon className="size-3.5" aria-hidden="true" />
+													<ArrowDownIcon className="size-3" aria-hidden="true" />
 												) : (
 													<ArrowUpDownIcon
-														className="size-3.5 text-muted-foreground"
+														className="size-3 text-muted-foreground"
 														aria-hidden="true"
 													/>
 												)}
@@ -142,7 +142,10 @@ export function DataTable<TData extends RowData>({
 						))
 					) : (
 						<TableRow>
-							<TableCell colSpan={columns.length} className="h-24 text-center">
+							<TableCell
+								colSpan={columns.length}
+								className="h-24 text-center text-muted-foreground"
+							>
 								{emptyMessage}
 							</TableCell>
 						</TableRow>

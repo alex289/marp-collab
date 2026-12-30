@@ -142,7 +142,8 @@ function loadPrettierModules() {
 const editorTheme = EditorView.theme({
 	// Inherit the editor font instead of the plain monospace from CodeMirror's base theme.
 	".cm-scroller": { fontFamily: "inherit", lineHeight: "1.65" },
-	".cm-content": { padding: "16px 10px" },
+	".cm-content": { padding: "16px 12px 16px 0" },
+	".cm-line": { padding: "0 4px 0 6px" },
 	".cm-slide-divider": {
 		color: "var(--muted-foreground)",
 		backgroundImage: "linear-gradient(var(--border), var(--border))",
@@ -153,7 +154,7 @@ const editorTheme = EditorView.theme({
 	".cm-slide-divider::after": {
 		content: "attr(data-slide)",
 		float: "right",
-		fontSize: "11px",
+		fontSize: "12px",
 		lineHeight: "23px",
 		color: "var(--muted-foreground)",
 		pointerEvents: "none",
@@ -169,7 +170,28 @@ const editorTheme = EditorView.theme({
 		borderRight: "none",
 		background: "transparent",
 		color: "color-mix(in oklab, var(--muted-foreground) 70%, transparent)",
-		paddingRight: "6px",
+		paddingLeft: "4px",
+		paddingRight: "0",
+	},
+	".cm-lineNumbers .cm-gutterElement": {
+		padding: "0 4px 0 6px",
+		minWidth: "20px",
+	},
+	".cm-foldGutter .cm-gutterElement": {
+		padding: "0 2px",
+	},
+	".cm-gutter-lint": {
+		width: "12px",
+	},
+	".cm-gutter-lint .cm-gutterElement": {
+		padding: "0",
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	".cm-lint-marker": {
+		width: "10px",
+		height: "10px",
 	},
 	".cm-activeLine": {
 		backgroundColor: "color-mix(in oklab, var(--primary) 7%, transparent)",
@@ -210,7 +232,7 @@ const editorTheme = EditorView.theme({
 		borderTop: "1px solid var(--border)",
 	},
 	".cm-panel.cm-search": {
-		padding: "8px 10px",
+		padding: "8px 12px",
 		fontFamily: "'Geist Variable', sans-serif",
 		fontSize: "12px",
 	},
@@ -824,7 +846,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				) : (
 					<div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
 						<div className="flex size-12 items-center justify-center rounded-md border border-dashed border-border bg-muted/40">
-							<FileText className="size-5" />
+							<FileText className="size-6" />
 						</div>
 						<span>Choose a file on the left to get started</span>
 					</div>
@@ -832,10 +854,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 			</CardContent>
 
 			<Separator />
-			<CardFooter className="h-8 shrink-0 gap-3 bg-background px-2 py-1">
+			<CardFooter className="h-8 shrink-0 gap-3 bg-background px-3 py-0">
 				<div
 					className={cn(
-						"min-w-0 flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground tabular-nums",
+						"min-w-0 flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums",
 						isFocused ? "flex" : "hidden 2xl:flex",
 					)}
 				>
@@ -845,7 +867,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 				</div>
 				<div className="ml-auto flex shrink-0 items-center gap-1">
 					{readOnly ? <Badge variant="outline">Read-only</Badge> : null}
-					<span className="mr-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+					<span className="mr-2 font-mono text-xs text-muted-foreground tabular-nums">
 						Ln {stats.cursorLine}, Col {stats.cursorColumn}
 					</span>
 					<Tooltip>
@@ -854,7 +876,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 								<Button
 									type="button"
 									variant="ghost"
-									size="icon-sm"
+									size="icon-xs"
 									aria-label="Format document"
 									disabled={!yText || !label || readOnly || fileKind === "No file" || isFormatting}
 									onClick={() => void handleFormat()}
@@ -873,7 +895,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 								<Button
 									type="button"
 									variant={wrapEnabled ? "secondary" : "ghost"}
-									size="icon-sm"
+									size="icon-xs"
+									aria-pressed={wrapEnabled}
 									aria-label={wrapEnabled ? "Disable line wrapping" : "Enable line wrapping"}
 									onClick={() => setWrapEnabled((current) => !current)}
 								>
@@ -891,7 +914,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
 								<Button
 									type="button"
 									variant={isFocused ? "secondary" : "ghost"}
-									size="icon-sm"
+									size="icon-xs"
+									aria-pressed={isFocused}
 									aria-label={isFocused ? "Exit focus mode" : "Enter focus mode"}
 									onClick={() => setIsFocused((current) => !current)}
 								>

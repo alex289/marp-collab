@@ -65,6 +65,7 @@ export function PresentationTimer() {
 						<Button
 							type="button"
 							variant="secondary"
+							size="icon-sm"
 							aria-label={isPaused ? "Resume timer" : "Pause timer"}
 							onClick={isPaused ? resumeTimer : pauseTimer}
 						>
@@ -80,6 +81,7 @@ export function PresentationTimer() {
 						<Button
 							type="button"
 							variant="secondary"
+							size="sm"
 							className="font-mono tabular-nums"
 							aria-label="Reset timer"
 							onClick={resetTimer}

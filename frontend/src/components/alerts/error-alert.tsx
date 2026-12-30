@@ -12,10 +12,7 @@ export default function ErrorAlert({
 	onDismiss?: () => void;
 }) {
 	return (
-		<Alert
-			variant="destructive"
-			className="mt-2 border-destructive/30 bg-destructive/10 text-destructive"
-		>
+		<Alert variant="destructive">
 			<AlertTriangleIcon />
 			<AlertTitle>{title}</AlertTitle>
 			{description && (
@@ -28,7 +25,7 @@ export default function ErrorAlert({
 					<Button
 						type="button"
 						variant="ghost"
-						size="icon-sm"
+						size="icon-xs"
 						aria-label="Dismiss error"
 						onClick={onDismiss}
 					>

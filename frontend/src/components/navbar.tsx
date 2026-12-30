@@ -35,10 +35,10 @@ type NavbarProps = {
 };
 
 const STATUS_DOT: Record<CollabStatus, string> = {
-	connected: "bg-emerald-500",
-	connecting: "animate-pulse bg-amber-500",
-	disconnected: "bg-red-500",
-	syncing: "animate-pulse bg-amber-500",
+	connected: "bg-status-success",
+	connecting: "animate-pulse bg-status-warning",
+	disconnected: "bg-destructive",
+	syncing: "animate-pulse bg-status-warning",
 };
 
 const STATUS_LABEL: Record<CollabStatus, string> = {
@@ -83,7 +83,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 	return (
 		<header
 			className={cn(
-				"flex h-11 shrink-0 items-center gap-1 bg-background px-2 sm:gap-2",
+				"flex h-12 shrink-0 items-center gap-2 bg-background px-3",
 				breadcrumb ? "border-b" : "border-b lg:border-t lg:border-b-0",
 			)}
 		>
@@ -92,18 +92,18 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 				search={{ folder: breadcrumb?.folderId }}
 				aria-label={breadcrumb ? "Back to presentations" : "Marp Collab"}
 				className={cn(
-					"flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
+					"flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-sm font-medium transition-colors duration-150 ease-ui hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
 					!breadcrumb && "lg:hidden",
 				)}
 			>
 				{breadcrumb && <ChevronLeft className="size-4" />}
-				<img src="/logo.svg" alt="" className="size-5" />
+				<img src="/logo.svg" alt="" className="size-4" />
 				<span className={cn("hidden sm:inline", !breadcrumb && "lg:hidden")}>Marp Collab</span>
 			</Link>
 			{breadcrumb ? (
 				<nav
 					aria-label="Breadcrumb"
-					className="flex min-w-0 flex-1 items-center gap-1.5 text-sm sm:border-l sm:pl-3"
+					className="flex min-w-0 flex-1 items-center gap-2 text-sm sm:border-l sm:pl-3"
 				>
 					<Link
 						to="/"
@@ -114,7 +114,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 					</Link>
 					{breadcrumb.fileName && (
 						<>
-							<ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground lg:block" />
+							<ChevronRight className="hidden size-3 shrink-0 text-muted-foreground lg:block" />
 							<span className="hidden max-w-48 truncate text-muted-foreground lg:block">
 								{breadcrumb.fileName}
 							</span>
@@ -126,10 +126,7 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 								render={
 									<span
 										aria-label={STATUS_LABEL[breadcrumb.status]}
-										className={cn(
-											"ml-1 size-2 shrink-0 rounded-full",
-											STATUS_DOT[breadcrumb.status],
-										)}
+										className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[breadcrumb.status])}
 									/>
 								}
 							/>
@@ -161,12 +158,12 @@ export default function Navbar({ breadcrumb, actions }: NavbarProps) {
 				</>
 			)}
 
-			<div className="flex items-center gap-1 justify-self-end">
+			<div className="flex items-center gap-2 justify-self-end">
 				{actions}
 				<div
 					className={cn(
 						"hidden items-center gap-1 sm:flex sm:border-l sm:pl-2",
-						!breadcrumb && "lg:gap-0.5 lg:border-l-0 lg:pl-0",
+						!breadcrumb && "lg:border-l-0 lg:pl-0",
 					)}
 				>
 					<HelpDialog />

@@ -132,7 +132,7 @@ export function ProjectGitControls({
 
 	return (
 		<>
-			<ButtonGroup className="mr-2">
+			<ButtonGroup>
 				<Tooltip>
 					<TooltipTrigger
 						render={
@@ -346,17 +346,14 @@ export function ProjectGitSetting({
 	const showSummary = data?.configured && !editing;
 
 	return (
-		<div className="space-y-2">
-			<div className="px-1 text-xs font-medium">Git sync</div>
+		<div className="flex flex-col gap-2">
+			<div className="text-xs font-medium">Git sync</div>
 			{showSummary ? (
 				<>
-					<p
-						className="truncate px-1 text-xs text-muted-foreground"
-						title={data.remoteUrl ?? undefined}
-					>
+					<p className="truncate text-xs text-muted-foreground" title={data.remoteUrl ?? undefined}>
 						{data.remoteUrl}
 					</p>
-					<div className="flex min-w-0 items-center justify-between gap-2 px-1">
+					<div className="flex min-w-0 items-center justify-between gap-2">
 						<p className="truncate text-xs text-muted-foreground">
 							{data.branch}
 							{data.folder ? ` / ${data.folder}` : ""}
@@ -451,9 +448,9 @@ export function ProjectGitSetting({
 							Disconnect Git sync
 						</Button>
 					)}
-					<p className="px-1 text-xs text-muted-foreground">
+					<p className="text-xs text-muted-foreground">
 						{isOwner
-							? "The access token is encrypted and saved for future syncs"
+							? "Access tokens are encrypted and stored for future syncs"
 							: "Only the project owner can configure Git sync"}
 					</p>
 				</>

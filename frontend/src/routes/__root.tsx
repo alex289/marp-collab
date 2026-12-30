@@ -44,12 +44,12 @@ export const Route = createRootRoute({
 	pendingComponent: () => <LoadingScreen />,
 	notFoundComponent: () => (
 		<div className="flex min-h-svh items-center justify-center p-6">
-			<div className="text-center">
-				<h1 className="text-2xl font-medium">Page not found</h1>
+			<div className="flex flex-col items-center text-center">
+				<h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">Page not found</h1>
 				<p className="mt-2 text-sm text-muted-foreground">
 					The page you are looking for does not exist
 				</p>
-				<Button className="mt-6 px-4" size="lg" onClick={() => (window.location.href = "/")}>
+				<Button className="mt-6" onClick={() => (window.location.href = "/")}>
 					<HomeIcon />
 					Back to presentations
 				</Button>
@@ -58,12 +58,14 @@ export const Route = createRootRoute({
 	),
 	errorComponent: ({ error }: ErrorComponentProps) => (
 		<div className="flex min-h-svh items-center justify-center p-6">
-			<div className="text-center">
-				<h1 className="text-2xl font-medium">Something went wrong</h1>
-				<p className="mt-2 mx-auto max-w-md text-sm text-muted-foreground">
+			<div className="flex flex-col items-center text-center">
+				<h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em]">
+					Something went wrong
+				</h1>
+				<p className="mt-2 max-w-md text-sm text-muted-foreground">
 					{error instanceof Error ? error.message : "An unexpected error occurred"}
 				</p>
-				<Button className="mt-6 px-4" size="lg" onClick={() => (window.location.href = "/")}>
+				<Button className="mt-6" onClick={() => (window.location.href = "/")}>
 					<HomeIcon />
 					Back to presentations
 				</Button>

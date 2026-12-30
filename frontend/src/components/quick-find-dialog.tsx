@@ -125,11 +125,11 @@ function QuickFindList({
 						id={`jump-${index}`}
 						tabIndex={-1}
 						onClick={run}
-						className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-muted aria-selected:bg-primary/10 aria-selected:text-primary dark:aria-selected:text-sky-300"
+						className="flex min-h-8 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors duration-150 ease-ui hover:bg-accent aria-selected:bg-primary-soft aria-selected:text-primary-text"
 					>
 						<Icon className="size-4 shrink-0" />
 						<span className="min-w-0 flex-1 truncate">{label}</span>
-						<span className="text-xs tabular-nums">{detail}</span>
+						<span className="text-xs text-muted-foreground tabular-nums">{detail}</span>
 					</button>
 				))}
 			</div>

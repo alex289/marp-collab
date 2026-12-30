@@ -70,7 +70,12 @@ export function ProjectFolderDialog({ action, folder, parentId }: ProjectFolderD
 						<Button
 							type="button"
 							variant="ghost"
-							size="icon-sm"
+							size="icon-xs"
+							className={
+								isDelete
+									? "hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
+									: undefined
+							}
 							aria-label={`${label} ${folder.name}`}
 							title={label}
 						>
@@ -84,7 +89,7 @@ export function ProjectFolderDialog({ action, folder, parentId }: ProjectFolderD
 				}
 			/>
 			<DialogContent className="sm:max-w-md">
-				<form onSubmit={handleSubmit} className="flex flex-col gap-3">
+				<form onSubmit={handleSubmit} className="flex flex-col gap-4">
 					<DialogHeader>
 						<DialogTitle>{label}</DialogTitle>
 						{isDelete && (

@@ -113,7 +113,7 @@ function SplitPresentersForm({
 					{rows.map((row, index) => {
 						const part = row.included ? parts?.[included.indexOf(row)] : undefined;
 						return (
-							<li key={row.name} className="flex min-h-9 items-center gap-2">
+							<li key={row.name} className="flex min-h-8 items-center gap-2">
 								<Checkbox
 									aria-label={`Include ${row.name}`}
 									checked={row.included}
@@ -121,9 +121,9 @@ function SplitPresentersForm({
 								/>
 								<UserAvatar name={row.name} image={row.image} size="sm" />
 								<div className={cn("min-w-0 flex-1", !row.included && "opacity-60")}>
-									<p className="truncate font-medium">{row.name}</p>
+									<p className="truncate text-sm font-medium">{row.name}</p>
 									{part && (
-										<p className="truncate text-muted-foreground tabular-nums">
+										<p className="truncate text-xs text-muted-foreground tabular-nums">
 											{describePart(part, totalSeconds)}
 										</p>
 									)}
@@ -131,7 +131,7 @@ function SplitPresentersForm({
 								<Button
 									type="button"
 									variant="ghost"
-									size="icon-sm"
+									size="icon-xs"
 									aria-label={`Move ${row.name} up`}
 									disabled={index === 0}
 									onClick={() => moveRow(index, -1)}
@@ -141,14 +141,14 @@ function SplitPresentersForm({
 								<Button
 									type="button"
 									variant="ghost"
-									size="icon-sm"
+									size="icon-xs"
 									aria-label={`Move ${row.name} down`}
 									disabled={index === rows.length - 1}
 									onClick={() => moveRow(index, 1)}
 								>
 									<ArrowDown />
 								</Button>
-								<div className="flex w-18 shrink-0 items-center gap-1">
+								<div className="flex w-20 shrink-0 items-center gap-1">
 									<Input
 										type="number"
 										min={1}

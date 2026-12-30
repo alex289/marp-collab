@@ -59,7 +59,7 @@ export function ConnectAiAssistantDialog({
 			<DialogTrigger
 				render={
 					trigger ?? (
-						<Button variant="outline" className="max-sm:size-7 max-sm:p-0">
+						<Button variant="outline" className="max-sm:size-8 max-sm:p-0">
 							<PlugIcon />
 							<span className="max-sm:sr-only">Connect AI</span>
 						</Button>
@@ -88,9 +88,7 @@ export function ConnectAiAssistantDialog({
 									setClient(next);
 								}
 							}}
-							variant="outline"
-							size="sm"
-							spacing={0}
+							variant="segmented"
 							aria-label="AI client"
 						>
 							{CLIENT_OPTIONS.map((option) => (
@@ -183,7 +181,7 @@ export function AiBadgeIcon({ className }: { className?: string }) {
 	return (
 		<div
 			className={cn(
-				"flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground",
+				"flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground",
 				className,
 			)}
 		>
@@ -203,11 +201,11 @@ function Step({
 }) {
 	return (
 		<li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
-			<span className="flex size-5 items-center justify-center rounded-full border border-border bg-muted font-mono text-xs font-medium text-foreground tabular-nums">
+			<span className="flex size-6 items-center justify-center rounded-full border border-border bg-muted font-mono text-xs font-medium text-foreground tabular-nums">
 				{number}
 			</span>
 			<div className="flex flex-col gap-2">
-				<p className="leading-5 font-medium">{title}</p>
+				<p className="text-sm leading-6 font-medium">{title}</p>
 				{children}
 			</div>
 		</li>
@@ -246,11 +244,11 @@ function CopyField({ value, label }: { value: string; label: string }) {
 			<Button
 				type="button"
 				variant="ghost"
-				size="icon-sm"
+				size="icon-xs"
 				aria-label={`Copy ${label}`}
 				onClick={() => void copy(value)}
 			>
-				{copied ? <CheckIcon className="text-emerald-500" /> : <CopyIcon />}
+				{copied ? <CheckIcon className="text-status-success" /> : <CopyIcon />}
 			</Button>
 		</div>
 	);
@@ -263,13 +261,13 @@ function ExamplePrompt({ prompt }: { prompt: string }) {
 		<button
 			type="button"
 			onClick={() => void copy(prompt)}
-			className="group flex w-full items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/50"
+			className="group flex w-full items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-left text-xs transition-colors duration-150 ease-ui hover:bg-accent/50"
 		>
 			<span className="flex-1">“{prompt}”</span>
 			{copied ? (
-				<CheckIcon className="mt-0.5 size-3 shrink-0 text-emerald-500" />
+				<CheckIcon className="mt-0.5 size-3 shrink-0 text-status-success" />
 			) : (
-				<CopyIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+				<CopyIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-150 ease-ui group-hover:opacity-100 group-focus-visible:opacity-100" />
 			)}
 			<span className="sr-only">Copy prompt</span>
 		</button>

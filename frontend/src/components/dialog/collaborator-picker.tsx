@@ -106,7 +106,7 @@ export function CollaboratorPicker({
 			/>
 			<Autocomplete.Portal>
 				<Autocomplete.Positioner sideOffset={4} align="start" className="isolate z-50">
-					<Autocomplete.Popup className="w-(--anchor-width) max-h-(--available-height) min-w-52 max-w-(--available-width) overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
+					<Autocomplete.Popup className="w-(--anchor-width) max-h-(--available-height) min-w-52 max-w-(--available-width) overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-border">
 						<Autocomplete.Status className="sr-only">
 							{candidates.length > 0 ? `${candidates.length} matching accounts` : null}
 						</Autocomplete.Status>
@@ -118,10 +118,10 @@ export function CollaboratorPicker({
 								<Autocomplete.Item
 									key={candidate.email}
 									value={candidate}
-									className="flex cursor-default flex-col rounded-md px-2 py-1.5 text-xs select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+									className="flex cursor-default flex-col rounded-sm px-2 py-2 text-sm select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
 								>
 									<span className="truncate font-medium">{candidate.name}</span>
-									<span className="truncate text-muted-foreground">{candidate.email}</span>
+									<span className="truncate text-xs text-muted-foreground">{candidate.email}</span>
 								</Autocomplete.Item>
 							)}
 						</Autocomplete.List>

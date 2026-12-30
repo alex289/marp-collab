@@ -233,9 +233,9 @@ export const PreviewPane = ({
 		prevFileKeyRef.current = fileKey;
 
 		// Match --canvas in index.css because srcDoc cannot read the parent's custom properties.
-		const bg = resolvedTheme === "dark" ? "oklch(0.14 0 0)" : "oklch(0.92 0 0)";
+		const bg = resolvedTheme === "dark" ? "oklch(0.13 0 0)" : "oklch(0.925 0 0)";
 		const pageShadow =
-			resolvedTheme === "dark" ? "0 2px 12px rgb(0 0 0 / 0.55)" : "0 1px 6px rgb(0 0 0 / 0.18)";
+			resolvedTheme === "dark" ? "0 4px 16px rgb(0 0 0 / 0.5)" : "0 2px 8px rgb(0 0 0 / 0.14)";
 		const fullCss = `
       html, body {
         margin: 0;
@@ -251,10 +251,10 @@ export const PreviewPane = ({
       div.marpit {
         display: flex;
         flex-direction: column;
-        gap: 28px;
+        gap: 24px;
         align-items: center;
         width: 100%;
-        padding: 24px 20px;
+        padding: 24px;
         box-sizing: border-box;
       }
       div.marpit > svg[data-marpit-svg],
@@ -262,15 +262,15 @@ export const PreviewPane = ({
         flex: 0 0 auto;
         border: 0;
         border-radius: 4px;
-        scroll-margin-top: 20px;
+        scroll-margin-top: 24px;
         box-shadow: ${pageShadow};
         height: auto !important;
         max-width: 100%;
         width: 100% !important;
       }
       div.marpit > svg[data-current-slide], body > section[data-current-slide] {
-        outline: 2px solid ${resolvedTheme === "dark" ? "#82c5fc" : "#0069a8"};
-        outline-offset: 3px;
+        outline: 2px solid ${resolvedTheme === "dark" ? "oklch(0.78 0.115 242)" : "oklch(0.49 0.13 242)"};
+        outline-offset: 4px;
       }
     `;
 		const shouldSendCss =
@@ -298,24 +298,33 @@ export const PreviewPane = ({
 	return (
 		<div className="relative flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-canvas">
 			<div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3">
-				<div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-					<span className="truncate">{label ? `Active file: ${label}` : "No file selected"}</span>
-					<Tooltip>
-						<TooltipTrigger
-							render={
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-xs"
-									aria-label="Copy file name"
-									onClick={copyLabel}
-								>
-									{copiedLabel ? <Check /> : <Copy />}
-								</Button>
-							}
-						/>
-						<TooltipContent>{copiedLabel ? "Copied" : "Copy file name"}</TooltipContent>
-					</Tooltip>
+				<div className="flex min-w-0 items-center gap-1 text-xs">
+					{label ? (
+						<span className="truncate font-medium text-foreground">
+							<span className="sr-only">Active file: </span>
+							{label}
+						</span>
+					) : (
+						<span className="truncate text-muted-foreground">No file selected</span>
+					)}
+					{label && (
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-xs"
+										aria-label="Copy file name"
+										onClick={copyLabel}
+									>
+										{copiedLabel ? <Check className="text-status-success" /> : <Copy />}
+									</Button>
+								}
+							/>
+							<TooltipContent>{copiedLabel ? "Copied" : "Copy file name"}</TooltipContent>
+						</Tooltip>
+					)}
 				</div>
 				<div className="flex shrink-0 items-center gap-1">
 					<Tooltip>

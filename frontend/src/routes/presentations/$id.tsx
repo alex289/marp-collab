@@ -1535,7 +1535,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 				ref={presentationContainerRef}
 				className="grid h-svh w-svw grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-background"
 			>
-				<div className="flex items-center justify-between gap-2 overflow-x-auto px-4 py-3 md:gap-3">
+				<div className="flex h-12 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-4">
 					<Tooltip>
 						<TooltipTrigger
 							render={
@@ -1554,15 +1554,15 @@ function PresentationWorkspace({ id }: { id: string }) {
 					<div className="flex items-center gap-1 md:gap-2">
 						<HelpDialog triggerClassName="max-md:hidden" />
 						<PresentationTimer />
-						<Separator orientation="vertical" />
+						<Separator orientation="vertical" className="h-4" />
 						<Tooltip>
 							<TooltipTrigger
 								render={
 									<Button
 										type="button"
 										variant={isBlanked ? "default" : "secondary"}
-										size="icon"
-										className="md:h-7 md:w-auto md:gap-1 md:px-2 md:text-xs/relaxed"
+										size="sm"
+										className="max-md:size-8 max-md:p-0"
 										aria-label={isBlanked ? "Resume audience screen" : "Blank audience screen"}
 										onClick={toggleBlanked}
 									>
@@ -1583,8 +1583,8 @@ function PresentationWorkspace({ id }: { id: string }) {
 									<Button
 										type="button"
 										variant={isDemo ? "default" : "secondary"}
-										size="icon"
-										className="md:h-7 md:w-auto md:gap-1 md:px-2 md:text-xs/relaxed"
+										size="sm"
+										className="max-md:size-8 max-md:p-0"
 										aria-label={isDemo ? "End live demo" : "Start live demo"}
 										onClick={toggleDemo}
 									>
@@ -1600,8 +1600,8 @@ function PresentationWorkspace({ id }: { id: string }) {
 						<Button
 							type="button"
 							variant="secondary"
-							size="icon"
-							className="md:h-7 md:w-auto md:gap-1 md:px-2 md:text-xs/relaxed"
+							size="sm"
+							className="max-md:size-8 max-md:p-0"
 							aria-label="Open clean screen"
 							onClick={() => window.open(viewerUrl, "_blank", "popup")}
 						>
@@ -1628,8 +1628,8 @@ function PresentationWorkspace({ id }: { id: string }) {
 						<Button
 							type="button"
 							variant="secondary"
-							size="icon"
-							className="md:h-7 md:w-auto md:gap-1 md:px-2 md:text-xs/relaxed"
+							size="sm"
+							className="max-md:size-8 max-md:p-0"
 							aria-label="End presentation"
 							onClick={() =>
 								void navigate({
@@ -1649,7 +1649,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 					{frame}
 					{isBlanked ? (
 						<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-							<span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-black/85 px-3 py-1.5 text-xs font-medium text-white">
+							<span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-black/85 px-3 py-2 text-xs font-medium text-white shadow-md">
 								Audience screen is blanked — press{" "}
 								<Kbd className="border-white/20 bg-white/15 text-white shadow-none">B</Kbd> to
 								resume
@@ -1658,7 +1658,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 					) : (
 						isDemo && (
 							<div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-								<span className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive px-3 py-1.5 text-xs font-medium text-white">
+								<span className="inline-flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive px-3 py-2 text-xs font-medium text-white shadow-md">
 									{isSharingDemo
 										? "Demo shared to the audience screen — stop sharing or press L to return"
 										: "Live demo running — press L to return"}
@@ -1668,11 +1668,11 @@ function PresentationWorkspace({ id }: { id: string }) {
 					)}
 				</div>
 
-				<div className="flex justify-between gap-3 px-4 py-3">
+				<div className="flex items-center justify-between gap-3 border-t px-4 py-3">
 					<Button
 						type="button"
 						variant="secondary"
-						className="max-md:h-14 max-md:flex-1 max-md:text-base"
+						className="max-md:h-12 max-md:flex-1 max-md:text-sm"
 						onClick={() => stepLocalSlide(-1)}
 						disabled={displaySlideIndex <= 0}
 					>
@@ -1682,7 +1682,7 @@ function PresentationWorkspace({ id }: { id: string }) {
 					<Button
 						type="button"
 						variant="secondary"
-						className="max-md:h-14 max-md:flex-1 max-md:text-base"
+						className="max-md:h-12 max-md:flex-1 max-md:text-sm"
 						onClick={() => stepLocalSlide(1)}
 						disabled={displaySlideIndex >= maxSlideIndex}
 					>

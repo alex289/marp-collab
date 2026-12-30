@@ -178,15 +178,13 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 							setTab(next);
 						}
 					}}
-					variant="outline"
-					size="sm"
-					spacing={0}
+					variant="segmented"
 					aria-label="Help section"
 				>
 					<ToggleGroupItem value="shortcuts">Keyboard shortcuts</ToggleGroupItem>
 					<ToggleGroupItem value="syntax">Deck syntax</ToggleGroupItem>
 				</ToggleGroup>
-				<div className="-mx-4 min-h-0 overflow-y-auto px-4">
+				<div className="-mx-6 min-h-0 overflow-y-auto px-6">
 					{tab === "shortcuts" ? (
 						<div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
 							{shortcutGroups(isMac).map((group) => (
@@ -235,8 +233,8 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 											</a>
 										) : null}
 									</div>
-									<p className="text-muted-foreground">{tip.description}</p>
-									<code className="mt-auto truncate rounded-md bg-muted px-2 py-1 font-mono text-[0.6875rem]">
+									<p className="text-xs text-muted-foreground">{tip.description}</p>
+									<code className="mt-auto truncate rounded-sm bg-muted px-2 py-1 font-mono text-xs">
 										{tip.code}
 									</code>
 								</li>
@@ -251,10 +249,10 @@ export function HelpDialog({ triggerClassName }: { triggerClassName?: string }) 
 
 function ShortcutKeys({ keys }: { keys: string[][] }) {
 	return (
-		<span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+		<span className="flex shrink-0 items-center gap-2 text-muted-foreground">
 			{keys.map((combo, index) => (
 				<Fragment key={combo.join("+")}>
-					{index > 0 ? <span className="text-[11px]">or</span> : null}
+					{index > 0 ? <span className="text-xs">or</span> : null}
 					<KbdGroup>
 						{combo.map((key) => (
 							<Kbd key={key}>{key}</Kbd>

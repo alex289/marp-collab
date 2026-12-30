@@ -4,7 +4,6 @@ import {
 	useSlideFrameBridge,
 } from "@/hooks/use-slide-frame-bridge";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LayoutGrid } from "lucide-react";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent } from "@/components/ui/tooltip";
 import type { SlideChecks, SlideDisplay } from "@/lib/marp";
@@ -801,10 +800,10 @@ export const SlideOverviewPanel = ({
 		// Match index.css because srcDoc cannot read the parent's custom properties.
 		// The frame needs the page's color scheme for its background to stay transparent.
 		const isDark = resolvedTheme === "dark";
-		const pageShadow = isDark ? "0 1px 6px rgb(0 0 0 / 0.55)" : "0 1px 4px rgb(0 0 0 / 0.18)";
-		const liftShadow = isDark ? "0 10px 24px rgb(0 0 0 / 0.7)" : "0 10px 24px rgb(0 0 0 / 0.35)";
-		const accent = isDark ? "oklch(0.72 0.15 250)" : "oklch(0.52 0.18 255)";
-		const muted = isDark ? "oklch(0.65 0 0)" : "oklch(0.45 0 0)";
+		const pageShadow = isDark ? "0 1px 6px rgb(0 0 0 / 0.5)" : "0 1px 4px rgb(0 0 0 / 0.14)";
+		const liftShadow = isDark ? "0 12px 28px rgb(0 0 0 / 0.65)" : "0 12px 28px rgb(0 0 0 / 0.28)";
+		const accent = isDark ? "oklch(0.78 0.115 242)" : "oklch(0.49 0.13 242)";
+		const muted = isDark ? "oklch(0.66 0 0)" : "oklch(0.48 0 0)";
 		const badgeRing = isDark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.12)";
 		const {
 			activeIndex: frameActiveIndex,
@@ -835,11 +834,11 @@ export const SlideOverviewPanel = ({
       ${rendered.css}
       .thumb-grid {
         display: grid;
-        grid-template-columns: 1.6rem minmax(0, 1fr);
+        grid-template-columns: 1.5rem minmax(0, 1fr);
         align-items: start;
-        gap: 10px 6px;
+        gap: 12px 8px;
         width: 100%;
-        padding: 10px 12px 28px 8px;
+        padding: 12px 12px 32px 8px;
       }
       .thumb-grid > .thumb-slide {
         /* Slide artwork renders as in the preview, whatever the app theme. */
@@ -849,7 +848,7 @@ export const SlideOverviewPanel = ({
         height: auto !important;
         max-width: 100%;
         border: 0;
-        border-radius: 3px;
+        border-radius: 4px;
         box-shadow: ${pageShadow};
         outline: 2px solid transparent;
         outline-offset: 2px;
@@ -893,10 +892,10 @@ export const SlideOverviewPanel = ({
       }
       .section-header {
         grid-column: 1 / -1;
-        padding: 6px 4px 5px;
+        padding: 8px 4px 4px;
         border-bottom: 1px solid color-mix(in srgb, ${muted} 35%, transparent);
         text-align: left;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         overflow-wrap: anywhere;
       }
@@ -915,19 +914,19 @@ export const SlideOverviewPanel = ({
         width: 100%;
         padding: 0;
         border-radius: 4px;
-        font-size: 10px;
+        font-size: 12px;
         font-variant-numeric: tabular-nums;
       }
       .thumb-presenter {
         position: relative;
         display: grid;
         place-items: center;
-        width: 20px;
-        height: 20px;
+        width: 16px;
+        height: 16px;
         border-radius: 9999px;
         overflow: hidden;
         color: #fff;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 600;
         line-height: 1;
         cursor: pointer;
@@ -1019,13 +1018,12 @@ export const SlideOverviewPanel = ({
 
 	return (
 		<SidebarGroup className="h-full min-h-0">
-			<SidebarGroupLabel className="flex shrink-0 items-center gap-2 pb-2 pl-0">
+			<SidebarGroupLabel className="gap-2 pr-2">
 				{!selected && (
 					<>
-						<LayoutGrid className="size-4" />
 						<span>Slides</span>
 						{isMarkdown ? (
-							<span className="text-muted-foreground tabular-nums">{slideCount}</span>
+							<span className="font-normal text-muted-foreground tabular-nums">{slideCount}</span>
 						) : null}
 					</>
 				)}
@@ -1075,11 +1073,11 @@ export const SlideOverviewPanel = ({
 			)}
 			<SidebarGroupContent className="flex min-h-0 flex-1 flex-col">
 				{!isMarkdown ? (
-					<p className="px-2 text-xs text-muted-foreground">
+					<p className="p-3 text-xs text-muted-foreground">
 						Slides are available for Markdown decks
 					</p>
 				) : !rendered ? (
-					<p className="px-2 text-xs text-muted-foreground">
+					<p className="p-3 text-xs text-muted-foreground">
 						This deck can&apos;t be rendered right now. Fix the Marp error in the preview to see
 						thumbnails.
 					</p>
@@ -1107,13 +1105,13 @@ export const SlideOverviewPanel = ({
 									anchor={presenterTooltipAnchor}
 									side="bottom"
 									align="start"
-									sideOffset={6}
+									sideOffset={4}
 								>
 									Presenter: {currentPresenterTooltip.name}
 								</TooltipContent>
 							) : null}
 						</Tooltip>
-						<p className="shrink-0 px-2 pt-2 text-xs text-center text-muted-foreground">
+						<p className="shrink-0 border-t border-sidebar-border px-3 py-2 text-center text-xs text-muted-foreground">
 							{!canEdit
 								? editHint
 								: !editable

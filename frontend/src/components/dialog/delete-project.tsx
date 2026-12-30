@@ -74,8 +74,9 @@ export function DeleteProjectDialog({ project, trigger, onDeleted }: DeleteProje
 								render={
 									<Button
 										type="button"
-										size="icon-sm"
+										size="icon-xs"
 										variant="ghost"
+										className="hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
 										onClick={(e) => {
 											e.preventDefault();
 											e.stopPropagation();
