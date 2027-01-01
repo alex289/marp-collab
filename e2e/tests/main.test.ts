@@ -1470,6 +1470,34 @@ test.describe("Editor: content editing", () => {
 			.toBe(true);
 	});
 
+	test("renders diagrams, highlighted code and math in the preview", async ({ page }) => {
+		await openNewPresentation(page, "Diagram Test");
+
+		const editor = page.locator(".cm-content");
+		await expect(editor).toBeVisible({ timeout: 10_000 });
+		await editor.click();
+		await page.keyboard.press("ControlOrMeta+A");
+		await page.keyboard.insertText(
+			[
+				"---\nmarp: true\ntailwind: true\n---",
+				'<p class="bg-sky-500">Tailwind box</p>',
+				"```mermaid\ngraph LR\n  Draft --> Publish\n```",
+				"```js {1}\nconst answer = 42;\n```",
+				String.raw`$\mathcal{L}$`,
+			].join("\n\n"),
+		);
+
+		const preview = page.frameLocator('iframe[title="Marp preview"]');
+		await expect(preview.locator("svg.pele").getByText("Publish")).toBeVisible({ timeout: 10_000 });
+		// Tailwind, Shiki and the script letters of MathJax load on demand, in any order.
+		await expect(preview.locator("pre .line.highlighted")).toContainText("const answer");
+		await expect(preview.locator("mjx-container path").first()).toBeVisible();
+		await expect(preview.getByText("Tailwind box")).toHaveCSS(
+			"background-color",
+			"oklch(0.685 0.169 237.323)",
+		);
+	});
+
 	test("styles slides with Tailwind classes and completes them in the editor", async ({ page }) => {
 		await openNewPresentation(page, "Tailwind Test");
 

@@ -71,6 +71,41 @@ section { background-image: url("../assets/local.png"); }
 		ok(rendered?.html.includes("Live included"));
 	});
 
+	test("renders math glyphs, also from an escaped header", async () => {
+		const rendered = await renderMarkdownForPdf("pdf-math", "deck.md", (name) =>
+			Promise.resolve(
+				name.endsWith("/deck.md")
+					? [
+							"---",
+							String.raw`header: "\x24\\mathcal{L}\x24"`,
+							"---",
+							String.raw`$\mathcal{L}$`,
+						].join("\n")
+					: undefined,
+			),
+		);
+		equal(rendered?.html.match(/<mjx-container/g)?.length, 2, rendered?.html);
+	});
+
+	test("adds images in Mermaid diagrams to the PDF assets", async () => {
+		const image = (src: string) => `A@{ img: "${src}", label: "A", w: 60, h: 60 }`;
+		const rendered = await renderMarkdownForPdf("pdf-diagram", "decks/deck.md", (name) =>
+			Promise.resolve(
+				name.endsWith("/deck.md")
+					? [
+							"```mermaid",
+							"graph LR",
+							`  ${image("../assets/logo.png")} --> ${image("https://example.com/external.png").replace("A@", "B@")}`,
+							"```",
+						].join("\n")
+					: undefined,
+			),
+		);
+		equal(rendered?.assets.get("assets/logo.png"), "asset0.png");
+		ok(rendered?.html.includes('<image href="asset0.png"'), rendered?.html);
+		ok(!rendered?.html.includes("external.png"), rendered?.html);
+	});
+
 	test("preserves included slides after a YAML end marker", async () => {
 		const rendered = await renderMarkdownForPdf("pdf-yaml", "deck.md", (name) =>
 			Promise.resolve(

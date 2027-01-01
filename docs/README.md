@@ -13,6 +13,7 @@
 
 - [Slide overview](slide-overview.md) – navigate, reorder and group slides
 - [Markdown includes](markdown-includes.md) – reuse slides from other files
+- [Diagrams, code and math](diagrams-code-math.md) – draw Mermaid diagrams, highlight code and write formulas
 - [Tailwind CSS](tailwind.md) – style slides with utility classes
 - [Slide transitions](slide-transitions.md) – animate slide changes
 - [Live demos](live-demos.md) – switch between slides and a demo while presenting

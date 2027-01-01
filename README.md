@@ -14,6 +14,7 @@ Realtime collaborative editor for <a href="https://marp.app/">Marp</a> presentat
 
 - Edit Markdown slides together with live preview
 - Present with speaker notes, a timer, synced audience windows and [live demos](docs/live-demos.md)
+- Add [Mermaid diagrams, highlighted code and math](docs/diagrams-code-math.md) to slides
 - Style slides with custom themes, [Tailwind CSS](docs/tailwind.md) and [transitions](docs/slide-transitions.md)
 - Reuse slides across decks with [Markdown includes](docs/markdown-includes.md)
 - Sync projects with Git and export to PDF
