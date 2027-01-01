@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { createRequire } from "node:module";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { TeX } from "@mathjax/src/mjs/input/tex.js";
 import {
 	installMathSanitizer,
 	prepareMarpTheme,
@@ -308,4 +311,28 @@ test("replaces math with unexpected markup by its escaped source", () => {
 	equal(sanitizeMathMarkup("<g class='x'></g>"), null);
 	equal(sanitizeMathMarkup('<a href="javascript:x">y</a>'), "<a>y</a>");
 	equal(sanitizeMathMarkup('<a href="https://x/">y</a>'), '<a href="https://x/">y</a>');
+});
+
+test("frees MathJax instances after rendering", async () => {
+	setFlagsFromString("--expose-gc");
+	const collectGarbage = runInNewContext("gc") as () => void;
+	const instances: WeakRef<object>[] = [];
+	const tex = TeX as unknown as { tags: (options: object, configuration: object) => void };
+	const { tags } = tex;
+	tex.tags = (options, configuration) => {
+		instances.push(new WeakRef(options));
+		tags(options, configuration);
+	};
+	try {
+		for (let render = 0; render < 5; render++) {
+			renderMath("mathjax", "$x$");
+		}
+	} finally {
+		tex.tags = tags;
+	}
+	await new Promise((resolve) => setImmediate(resolve));
+	collectGarbage();
+	equal(instances.length, 5);
+	// The last one may still be in use.
+	ok(instances.filter((instance) => instance.deref()).length <= 1);
 });

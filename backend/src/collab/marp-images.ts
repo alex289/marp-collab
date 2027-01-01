@@ -1,4 +1,6 @@
 import { Marp } from "@marp-team/marp-core/full";
+import { TeX } from "@mathjax/src/mjs/input/tex.js";
+import { TagsFactory } from "@mathjax/src/mjs/input/tex/Tags.js";
 // Glyphs missing during a render would reject a promise nobody handles, which ends the process.
 import "./mathjax-fonts.ts";
 import {
@@ -8,6 +10,9 @@ import {
 	installMathSanitizer,
 	rewriteMarpImages,
 } from "../../../shared/marp-dialect.ts";
+import { releaseMathTags } from "../../../shared/mathjax-tags.ts";
+
+releaseMathTags(TeX, TagsFactory);
 
 export function createMarpWithImageRewriter(
 	rewrite: (src: string) => string,

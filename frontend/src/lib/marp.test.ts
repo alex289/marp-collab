@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { TeX } from "@mathjax/src/mjs/input/tex.js";
 import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/mjs/svg.js";
 import {
 	createMarpRenderer,
@@ -114,4 +117,29 @@ test("resolves images in Mermaid diagrams like other slide images", () => {
 		"t",
 	);
 	assert.ok(html.includes(`<image href="${files}/decks/logo.png?v=2&amp;token=t"`), html);
+});
+
+test("frees MathJax instances after rendering", async () => {
+	setFlagsFromString("--expose-gc");
+	const collectGarbage = runInNewContext("gc") as () => void;
+	const instances: WeakRef<object>[] = [];
+	const tex = TeX as unknown as { tags: (options: object, configuration: object) => void };
+	const { tags } = tex;
+	tex.tags = (options, configuration) => {
+		instances.push(new WeakRef(options));
+		tags(options, configuration);
+	};
+	const renderer = createMarpRenderer("p");
+	try {
+		for (let render = 0; render < 5; render++) {
+			renderer.render(`$x_${render}$`, "deck.md", 0);
+		}
+	} finally {
+		tex.tags = tags;
+	}
+	await new Promise((resolve) => setImmediate(resolve));
+	collectGarbage();
+	assert.equal(instances.length, 5);
+	// The last one may still be in use.
+	assert.ok(instances.filter((instance) => instance.deref()).length <= 1);
 });

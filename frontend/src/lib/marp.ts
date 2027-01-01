@@ -4,6 +4,8 @@ import mathjaxPlugin from "@marp-team/marp-core/plugins/mathjax";
 import mermaidPlugin from "@marp-team/marp-core/plugins/mermaid";
 import type shikiPlugin from "@marp-team/marp-core/plugins/shiki";
 import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/mjs/svg.js";
+import { TeX } from "@mathjax/src/mjs/input/tex.js";
+import { TagsFactory } from "@mathjax/src/mjs/input/tex/Tags.js";
 import { mathjax } from "@mathjax/src/mjs/mathjax.js";
 import { resolveProjectFilePath } from "./project-file-path.ts";
 import { projectFilesUrl } from "./project-file-url.ts";
@@ -17,6 +19,7 @@ import {
 } from "../../../shared/marp-dialect.ts";
 import { replaceCssUrls, splitUrlSuffix } from "../../../shared/css-urls.ts";
 import { installMathGlyphs, resetMathGlyphs } from "../../../shared/mathjax-fonts.ts";
+import { releaseMathTags } from "../../../shared/mathjax-tags.ts";
 import { TAILWIND_DIRECTIVE, type SlideTailwind } from "../../../shared/slide-tailwind.ts";
 import type { TailwindCatalog } from "../features/editor/completions.ts";
 import type { SlideSource } from "./slide-blocks.ts";
@@ -107,6 +110,8 @@ function requestShiki() {
 		shikiPlugin: (await import("@marp-team/marp-core/plugins/shiki")).default,
 	}));
 }
+
+releaseMathTags(TeX, TagsFactory);
 
 // MathJax asks for glyph files while it renders. Marp cannot wait for them, so the formula shows its
 // TeX source until the file is loaded and the slides render again. The returned promise stays pending
