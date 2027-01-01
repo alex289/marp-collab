@@ -3,7 +3,7 @@ import { prepareMarpTheme } from "../../../shared/marp-dialect.ts";
 import { replaceCssUrls, splitUrlSuffix } from "../../../shared/css-urls.ts";
 import { createMarpWithImageRewriter } from "./marp-images.ts";
 import { TAILWIND_DIRECTIVE } from "../../../shared/slide-tailwind.ts";
-import { Marp } from "@marp-team/marp-core";
+import { Marp } from "@marp-team/marp-core/full";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import {

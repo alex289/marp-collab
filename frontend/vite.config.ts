@@ -100,7 +100,8 @@ export default defineConfig(({ mode }) => ({
 					groups: [
 						{
 							name: "vendor-marp",
-							test: /\/node_modules\/(?:@marp-team|highlight\.js|katex|mathjax-full|markdown-it|postcss|css-what|domutils|htmlparser2)\//,
+							// Shiki and MathJax's dynamic glyphs stay out, so they only load when a deck needs them.
+							test: /\/node_modules\/(?:@marp-team(?!\/marp-core\/lib\/(?:internals\/|plugins\/)?shiki)|@mathjax(?!\/mathjax-newcm-font\/mjs\/svg\/dynamic)|katex|pele|markdown-it|postcss|css-what|domutils|htmlparser2)\//,
 							priority: 30,
 						},
 						{

@@ -4,9 +4,9 @@ import { isCssDeckFile } from "@/lib/file-types";
 import { useAssetToken } from "@/lib/asset-token";
 import {
 	createMarpRenderer,
-	getSlideTailwindCompiler,
+	getSlideAddons,
 	rewriteCssUrls,
-	subscribeSlideTailwind,
+	subscribeSlideAddons,
 	type SlideDisplay,
 } from "@/lib/marp";
 import { projectFileUrl } from "@/lib/project-file-url";
@@ -206,11 +206,11 @@ export function useProjectRendering({
 		};
 	}, [stylesheetId, stylesheetText, prepareStylesheet, themes]);
 
-	const compileTailwind = useSyncExternalStore(subscribeSlideTailwind, getSlideTailwindCompiler);
+	const addons = useSyncExternalStore(subscribeSlideAddons, getSlideAddons);
 	const rendering = useMemo(() => {
 		let slides: SlideDisplay;
 		try {
-			slides = renderer.render(markdown, deckFileId, assets.version, assetToken, compileTailwind);
+			slides = renderer.render(markdown, deckFileId, assets.version, assetToken, addons);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : "Unknown error";
 			slides = {
@@ -220,7 +220,7 @@ export function useProjectRendering({
 			};
 		}
 		return { projectThemes: themeSnapshot.themes, themeNames: themeSnapshot.names, slides };
-	}, [renderer, markdown, deckFileId, assets.version, assetToken, themeSnapshot, compileTailwind]);
+	}, [renderer, markdown, deckFileId, assets.version, assetToken, themeSnapshot, addons]);
 
 	return {
 		...rendering,

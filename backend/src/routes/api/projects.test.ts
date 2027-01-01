@@ -163,7 +163,7 @@ describe("projects routes", () => {
 					});
 				},
 			);
-			const { Marp } = await import("@marp-team/marp-core");
+			const { Marp } = await import("@marp-team/marp-core/full");
 			const marp = t.mock.method(Marp.prototype, "render");
 			const [result, duplicate] = await Promise.all([read("user-1"), read("route-reader")]);
 			equal(await duplicate.text(), "cover");
@@ -231,7 +231,7 @@ describe("projects routes", () => {
 		const render = t.mock.method(globalThis, "fetch", () =>
 			Promise.resolve(new Response("jpeg", { headers: { "Content-Type": "image/jpeg" } })),
 		);
-		const { Marp } = await import("@marp-team/marp-core");
+		const { Marp } = await import("@marp-team/marp-core/full");
 		const marp = t.mock.method(Marp.prototype, "render");
 		let instance = 0;
 		const readCold = async () => {

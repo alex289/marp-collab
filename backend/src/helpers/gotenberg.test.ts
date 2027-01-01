@@ -94,7 +94,7 @@ describe("Gotenberg PDF request", () => {
 	});
 
 	test("allows exactly Marp's own inline script in the PDF policy", async () => {
-		const { Marp } = await import("@marp-team/marp-core");
+		const { Marp } = await import("@marp-team/marp-core/full");
 		const { createHash } = await import("node:crypto");
 		const { PDF_CONTENT_SECURITY_POLICY } = await import("./gotenberg.ts");
 		const html = new Marp().render("# Deck").html;
