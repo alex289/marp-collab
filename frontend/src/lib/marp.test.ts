@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/mjs/svg.js";
-import { createMarpRenderer, rewriteCssUrls, subscribeSlideAddons } from "./marp.ts";
+import {
+	createMarpRenderer,
+	getSlideAddons,
+	rewriteCssUrls,
+	subscribeSlideAddons,
+} from "./marp.ts";
 import { mathGlyphFiles } from "./math-glyphs.ts";
 
 const files = "/api/v1/projects/p/files";
@@ -73,13 +78,27 @@ test("asks for glyphs again after they failed to load", { timeout: 10_000 }, asy
 	assert.ok(!last.includes("mathcal"));
 });
 
-test("loads highlighting and glyphs a deck needs at once", { timeout: 10_000 }, async () => {
+test("keeps every add-on a deck needs at once", { timeout: 10_000 }, async () => {
+	// Both are requested together; finish the glyphs after Shiki.
+	const load = mathGlyphFiles.fraktur!;
+	mathGlyphFiles.fraktur = async () => {
+		await new Promise<void>((resolve) => {
+			const unsubscribe = subscribeSlideAddons(() => {
+				if (getSlideAddons().shikiPlugin) {
+					unsubscribe();
+					resolve();
+				}
+			});
+		});
+		return load();
+	};
 	const { first, last } = await renderUntil(
 		["```js\nconst x = 1;\n```", String.raw`$\mathfrak{g}\text{ü}$`].join("\n\n"),
 		["--marp-shiki-token-keyword", "<mjx-container"],
 	);
 	assert.ok(!first.includes("marp-shiki") && !first.includes("<mjx-container"));
 	assert.ok(last.includes("--marp-shiki-token-keyword"));
+	assert.ok(getSlideAddons().shikiPlugin);
 });
 
 test("renders code whose language breaks the highlighter", () => {

@@ -71,11 +71,20 @@ section { background-image: url("../assets/local.png"); }
 		ok(rendered?.html.includes("Live included"));
 	});
 
-	test("loads MathJax glyph files for decks with math", async () => {
+	test("renders math glyphs, also from an escaped header", async () => {
 		const rendered = await renderMarkdownForPdf("pdf-math", "deck.md", (name) =>
-			Promise.resolve(name.endsWith("/deck.md") ? String.raw`$\mathcal{L}$` : undefined),
+			Promise.resolve(
+				name.endsWith("/deck.md")
+					? [
+							"---",
+							String.raw`header: "\x24\\mathcal{L}\x24"`,
+							"---",
+							String.raw`$\mathcal{L}$`,
+						].join("\n")
+					: undefined,
+			),
 		);
-		ok(rendered?.html.includes("<mjx-container"), rendered?.html);
+		equal(rendered?.html.match(/<mjx-container/g)?.length, 2, rendered?.html);
 	});
 
 	test("adds images in Mermaid diagrams to the PDF assets", async () => {

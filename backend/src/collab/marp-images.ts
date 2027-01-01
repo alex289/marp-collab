@@ -1,4 +1,6 @@
 import { Marp } from "@marp-team/marp-core/full";
+// Glyphs missing during a render would reject a promise nobody handles, which ends the process.
+import "./mathjax-fonts.ts";
 import {
 	MARP_IMAGE_RULE,
 	guardHighlighter,

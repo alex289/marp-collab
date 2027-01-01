@@ -1,4 +1,4 @@
-// Loaded on demand by marp-render.ts. Every glyph file is listed so the bundle includes it.
+// Every glyph file is listed so the bundle includes it.
 import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/mjs/svg.js";
 import "@mathjax/mathjax-newcm-font/mjs/svg/dynamic/PUA.js";
 import "@mathjax/mathjax-newcm-font/mjs/svg/dynamic/accents-b-i.js";

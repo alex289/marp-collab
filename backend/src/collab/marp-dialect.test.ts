@@ -206,6 +206,7 @@ test("still renders ordinary math links", () => {
 test("renders the markup MathJax uses for line breaks, shapes and proofs", () => {
 	for (const math of [
 		"x = y + z",
+		String.raw`a\\b`,
 		String.raw`\enclose{circle}{x}`,
 		String.raw`\cancel{x}`,
 		String.raw`\begin{prooftree}\AxiomC{A}\UnaryInfC{B}\end{prooftree}`,
@@ -214,11 +215,11 @@ test("renders the markup MathJax uses for line breaks, shapes and proofs", () =>
 		ok(html.includes("<mjx-container"), math);
 		ok(!html.includes("marp-math-rejected"), math);
 	}
+	ok(!renderMath("katex", String.raw`$a\\b$`).includes("marp-math-rejected"));
 });
 
 test("renders glyphs from MathJax's separate font files in every render", async () => {
-	await import("./mathjax-fonts.ts");
-	for (let render = 0; render < 2; render++) {
+	for (let render = 0; render < 3; render++) {
 		for (const math of [
 			String.raw`\mathcal{L}\mathfrak{g}\mathscr{F}`,
 			String.raw`\mathsf{x}\mathtt{x}`,
@@ -226,6 +227,8 @@ test("renders glyphs from MathJax's separate font files in every render", async 
 		]) {
 			ok(renderMath("mathjax", `$${math}$`).includes("<mjx-container"), math);
 		}
+		// Lets a rejected glyph request surface, which would end the server process.
+		await new Promise((resolve) => setImmediate(resolve));
 	}
 });
 

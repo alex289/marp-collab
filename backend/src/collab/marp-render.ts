@@ -174,10 +174,6 @@ async function prepareMarpRenderContext(
 			: Promise.resolve(undefined),
 	);
 
-	if (markdown.includes("$")) {
-		await import("./mathjax-fonts.ts");
-	}
-
 	const assets = new Map<string, string>();
 	let assetCounter = 0;
 
