@@ -95,7 +95,7 @@ section { background-image: url("../assets/local.png"); }
 					? [
 							"```mermaid",
 							"graph LR",
-							`  ${image("../assets/logo.png")} --> ${image("https://example.com/a.png").replace("A@", "B@")}`,
+							`  ${image("../assets/logo.png")} --> ${image("https://example.com/external.png").replace("A@", "B@")}`,
 							"```",
 						].join("\n")
 					: undefined,
@@ -103,7 +103,7 @@ section { background-image: url("../assets/local.png"); }
 		);
 		equal(rendered?.assets.get("assets/logo.png"), "asset0.png");
 		ok(rendered?.html.includes('<image href="asset0.png"'), rendered?.html);
-		ok(!rendered?.html.includes("example.com"), rendered?.html);
+		ok(!rendered?.html.includes("external.png"), rendered?.html);
 	});
 
 	test("preserves included slides after a YAML end marker", async () => {
