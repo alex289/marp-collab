@@ -104,7 +104,17 @@ describe("Gotenberg PDF request", () => {
 		const hash = createHash("sha256").update(script).digest("base64");
 		ok(PDF_CONTENT_SECURITY_POLICY.includes(`script-src 'sha256-${hash}';`));
 		ok(PDF_CONTENT_SECURITY_POLICY.startsWith("default-src 'none'"));
-		ok(PDF_CONTENT_SECURITY_POLICY.includes("img-src file: data:;"));
+	});
+
+	test("allows only local images and Marp's emoji images in the PDF policy", async () => {
+		const { Marp } = await import("@marp-team/marp-core");
+		const { PDF_CONTENT_SECURITY_POLICY } = await import("./gotenberg.ts");
+		const directive = /img-src ([^;]+)/.exec(PDF_CONTENT_SECURITY_POLICY)?.[1];
+		deepEqual(directive?.split(" "), ["file:", "data:", "https://cdn.jsdelivr.net/gh/jdecked/"]);
+		for (const markdown of ["🎉", ":tada:"]) {
+			const { html } = new Marp().render(markdown);
+			ok(html.includes('src="https://cdn.jsdelivr.net/gh/jdecked/'), html);
+		}
 	});
 
 	test("posts single-slide screenshot with CSP, inline script, dimensions, and only referenced assets", async () => {
