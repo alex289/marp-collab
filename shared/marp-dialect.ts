@@ -115,6 +115,47 @@ type MarkdownRenderer = {
 	renderer: { rules: Record<string, ((...args: never[]) => string) | undefined> };
 };
 
+const diagramImage = /<image href="([^"]*)"/g;
+const htmlReferences: Record<string, string> = {
+	"&amp;": "&",
+	"&lt;": "<",
+	"&gt;": ">",
+	"&quot;": '"',
+	"&#39;": "'",
+};
+
+/** Marp plugin: gives images in Mermaid diagrams the same URLs as other slide images. */
+export function installDiagramImageRewriter(
+	md: MarkdownRenderer,
+	rewrite: (src: string) => string,
+) {
+	const render = md.renderer.rules.marp_mermaid;
+	if (render) {
+		md.renderer.rules.marp_mermaid = (...args) =>
+			render(...args).replace(diagramImage, (_match, href: string) => {
+				const src = href.replace(/&(?:amp|lt|gt|quot|#39);/g, (name) => htmlReferences[name]!);
+				return `<image href="${escapeHtml(rewrite(src))}"`;
+			});
+	}
+}
+
+/**
+ * Shows code without highlighting if the highlighter fails, for example on a language named
+ * `constructor`, which Marp's lookup finds on the object prototype. Call it after adding Shiki.
+ */
+export function guardHighlighter(marp: {
+	highlighter(code: string, language: string, attributes: string): string;
+}) {
+	const highlight = marp.highlighter.bind(marp);
+	marp.highlighter = (...args) => {
+		try {
+			return highlight(...args);
+		} catch {
+			return "";
+		}
+	};
+}
+
 /** Marp Core's math renderers. Their output bypasses markdown-it's HTML allowlist. */
 const MATH_RENDER_RULES = ["marp_math_inline", "marp_math_block"];
 

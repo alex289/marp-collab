@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/mjs/svg.js";
 import { createMarpRenderer, rewriteCssUrls, subscribeSlideAddons } from "./marp.ts";
+import { mathGlyphFiles } from "./math-glyphs.ts";
 
 const files = "/api/v1/projects/p/files";
 
@@ -21,19 +23,76 @@ test("puts the query of slide images before the fragment", () => {
 	assert.ok(html.includes(`${files}/icons.svg?v=2#home`), html);
 });
 
-test("highlights code once Shiki is loaded", async () => {
+/** Renders again after each loaded add-on until the slides contain everything expected. */
+async function renderUntil(markdown: string, expected: string[]) {
 	const renderer = createMarpRenderer("p");
-	const markdown = "```js\nconst x = 1;\n```";
-	const loaded = new Promise<void>((resolve) => {
-		const unsubscribe = subscribeSlideAddons(() => {
-			unsubscribe();
-			resolve();
-		});
+	const first = renderer.render(markdown, "deck.md", 0).html;
+	let resolve!: (html: string) => void;
+	const complete = new Promise<string>((done) => {
+		resolve = done;
 	});
-
-	assert.ok(!renderer.render(markdown, "deck.md", 0).html.includes("marp-shiki"));
-	await loaded;
-	for (const current of [renderer, createMarpRenderer("p")]) {
-		assert.ok(current.render(markdown, "deck.md", 0).html.includes("--marp-shiki-token-keyword"));
+	const unsubscribe = subscribeSlideAddons(() => {
+		const { html } = renderer.render(markdown, "deck.md", 0);
+		if (expected.every((part) => html.includes(part))) {
+			resolve(html);
+		}
+	});
+	try {
+		return { first, last: await complete };
+	} finally {
+		unsubscribe();
 	}
+}
+
+test("knows every glyph file MathJax can ask for", () => {
+	const { dynamicFiles } = MathJaxNewcmFont as unknown as { dynamicFiles: object };
+	assert.deepEqual(Object.keys(mathGlyphFiles).sort(), Object.keys(dynamicFiles).sort());
+});
+
+test("asks for glyphs again after they failed to load", { timeout: 10_000 }, async () => {
+	const load = mathGlyphFiles.calligraphic!;
+	let attempts = 0;
+	let resolve!: () => void;
+	const failed = new Promise<void>((done) => {
+		resolve = done;
+	});
+	mathGlyphFiles.calligraphic = () => {
+		attempts++;
+		resolve();
+		return Promise.reject(new Error("offline"));
+	};
+	const renderer = createMarpRenderer("p");
+	const markdown = String.raw`$\mathcal{L}$`;
+	assert.ok(!renderer.render(markdown, "deck.md", 0).html.includes("<mjx-container"));
+	await failed;
+	await new Promise((done) => setTimeout(done));
+
+	mathGlyphFiles.calligraphic = load;
+	const { last } = await renderUntil(markdown, ["<mjx-container"]);
+	assert.equal(attempts, 1);
+	assert.ok(!last.includes("mathcal"));
+});
+
+test("loads highlighting and glyphs a deck needs at once", { timeout: 10_000 }, async () => {
+	const { first, last } = await renderUntil(
+		["```js\nconst x = 1;\n```", String.raw`$\mathfrak{g}\text{ü}$`].join("\n\n"),
+		["--marp-shiki-token-keyword", "<mjx-container"],
+	);
+	assert.ok(!first.includes("marp-shiki") && !first.includes("<mjx-container"));
+	assert.ok(last.includes("--marp-shiki-token-keyword"));
+});
+
+test("renders code whose language breaks the highlighter", () => {
+	const { html } = createMarpRenderer("p").render("```constructor\na < b\n```", "deck.md", 0);
+	assert.ok(html.includes("a &lt; b"), html);
+});
+
+test("resolves images in Mermaid diagrams like other slide images", () => {
+	const { html } = createMarpRenderer("p").render(
+		'```mermaid\ngraph LR\n  A@{ img: "logo.png", label: "A", w: 60, h: 60 } --> B\n```',
+		"decks/deck.md",
+		2,
+		"t",
+	);
+	assert.ok(html.includes(`<image href="${files}/decks/logo.png?v=2&amp;token=t"`), html);
 });

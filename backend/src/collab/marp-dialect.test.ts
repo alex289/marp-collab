@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { equal, ok } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
 import { createRequire } from "node:module";
 import {
 	installMathSanitizer,
@@ -268,6 +268,27 @@ test("highlights code without letting its content through as markup", () => {
 	ok(html.includes("--marp-shiki-token-keyword"), html);
 	ok(html.includes("highlighted"), html);
 	ok(!html.includes("<script"), html);
+});
+
+test("renders code without highlighting when its language breaks the highlighter", () => {
+	for (const language of ["constructor", "toString", "__proto__"]) {
+		ok(renderFence(language, "a < b").includes("a &lt; b"), language);
+	}
+});
+
+test("rewrites images in Mermaid diagrams", () => {
+	const seen: string[] = [];
+	const marp = createMarpWithImageRewriter(
+		(src) => {
+			seen.push(src);
+			return 'x"><script>&';
+		},
+		{ script: false },
+	);
+	const diagram = 'graph LR\n  A@{ img: "../a&b.png?x=1#f", label: "A", w: 60, h: 60 } --> B';
+	const { html } = marp.render(["```mermaid", diagram, "```"].join("\n"));
+	deepEqual(seen, ["../a&b.png?x=1#f"]);
+	ok(html.includes('<image href="x&quot;&gt;&lt;script&gt;&amp;"'), html);
 });
 
 test("replaces math with unexpected markup by its escaped source", () => {

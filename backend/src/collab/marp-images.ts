@@ -1,6 +1,8 @@
 import { Marp } from "@marp-team/marp-core/full";
 import {
 	MARP_IMAGE_RULE,
+	guardHighlighter,
+	installDiagramImageRewriter,
 	installMathSanitizer,
 	rewriteMarpImages,
 } from "../../../shared/marp-dialect.ts";
@@ -22,6 +24,8 @@ export function createMarpWithImageRewriter(
 	marp.use((md) => {
 		md.inline.ruler2.after(MARP_IMAGE_RULE, "rewrite_image_urls", rewriteMarpImages(rewrite));
 	});
+	marp.use(installDiagramImageRewriter, rewrite);
 	marp.use(installMathSanitizer);
+	guardHighlighter(marp);
 	return marp;
 }
