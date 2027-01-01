@@ -27,12 +27,14 @@ test("reads visible slide content without headers, comments and backgrounds", ()
 	const { slideContents } = render(
 		"<!-- header: Company -->\n\n# Plan **B**\n\nText `code` <!-- a note --> end\n\n![bg](bg.png)",
 		"## Chart\n\n![](chart.png)",
+		"## Flow\n\n```mermaid\ngraph LR\n  A --> B\n```",
 		'<!-- _class: title-page -->\n\n<div class="title">Hello</div>',
 	);
 
 	assert.deepEqual(slideContents, [
 		{ headings: ["Plan B"], body: "Text code  end", hasMedia: false, hasTitleClass: false },
 		{ headings: ["Chart"], body: "", hasMedia: true, hasTitleClass: false },
+		{ headings: ["Flow"], body: "", hasMedia: true, hasTitleClass: false },
 		{ headings: [], body: "Hello", hasMedia: false, hasTitleClass: true },
 	] satisfies SlideContent[]);
 });

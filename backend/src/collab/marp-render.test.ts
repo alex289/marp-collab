@@ -71,6 +71,13 @@ section { background-image: url("../assets/local.png"); }
 		ok(rendered?.html.includes("Live included"));
 	});
 
+	test("loads MathJax glyph files for decks with math", async () => {
+		const rendered = await renderMarkdownForPdf("pdf-math", "deck.md", (name) =>
+			Promise.resolve(name.endsWith("/deck.md") ? String.raw`$\mathcal{L}$` : undefined),
+		);
+		ok(rendered?.html.includes("<mjx-container"), rendered?.html);
+	});
+
 	test("preserves included slides after a YAML end marker", async () => {
 		const rendered = await renderMarkdownForPdf("pdf-yaml", "deck.md", (name) =>
 			Promise.resolve(

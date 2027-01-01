@@ -67,7 +67,7 @@ export function readSlideContent(tokens: readonly SlideToken[]): SlideContent {
 		if (type === "inline") {
 			return (children ?? []).map(readText).join("");
 		}
-		if (type === "image") {
+		if (type === "image" || type === "marp_mermaid") {
 			hasMedia = true;
 			return "";
 		}

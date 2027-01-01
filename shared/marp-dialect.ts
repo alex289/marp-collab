@@ -123,10 +123,12 @@ const MATH_ELEMENTS = new Set([
 	"p",
 	"span",
 	"mjx-container",
+	"mjx-break",
 	"svg",
 	"g",
 	"path",
 	"rect",
+	"ellipse",
 	"polygon",
 	"line",
 	"text",
@@ -173,12 +175,16 @@ const MATH_ATTRIBUTES = new Set(
 		"style",
 		"title",
 		"role",
+		"size",
 		"focusable",
 		"aria-hidden",
 		"aria-label",
 		"is",
 		"jax",
 		"display",
+		"justify",
+		"overflow",
+		"semantics",
 		"xmlns",
 		"xmlns:xlink",
 		"viewBox",
@@ -191,6 +197,10 @@ const MATH_ATTRIBUTES = new Set(
 		"y1",
 		"x2",
 		"y2",
+		"cx",
+		"cy",
+		"rx",
+		"ry",
 		"d",
 		"points",
 		"transform",
@@ -198,6 +208,8 @@ const MATH_ATTRIBUTES = new Set(
 		"stroke",
 		"stroke-width",
 		"stroke-dasharray",
+		"stroke-linecap",
+		"stroke-linejoin",
 		"pointer-events",
 		"font-size",
 		"font-family",
@@ -278,6 +290,10 @@ export function sanitizeMathMarkup(html: string): string | null {
 				if (element === "a" && safeLinkTarget.test(value!) && !quoteReference.test(value!)) {
 					kept += ` ${attribute}="${value}"`;
 				}
+				continue;
+			}
+			// MathJax repeats the TeX source on every node, which nothing here reads.
+			if (key.startsWith("data-latex")) {
 				continue;
 			}
 			if (!MATH_ATTRIBUTES.has(key) && !dataAttribute.test(key)) {

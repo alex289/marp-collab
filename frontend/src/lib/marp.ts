@@ -1,4 +1,9 @@
 import { Marp } from "@marp-team/marp-core";
+import katexPlugin from "@marp-team/marp-core/plugins/katex";
+import mathjaxPlugin from "@marp-team/marp-core/plugins/mathjax";
+import mermaidPlugin from "@marp-team/marp-core/plugins/mermaid";
+import type shikiPlugin from "@marp-team/marp-core/plugins/shiki";
+import { mathjax } from "@mathjax/src/mjs/mathjax.js";
 import { resolveProjectFilePath } from "./project-file-path.ts";
 import { projectFilesUrl } from "./project-file-url.ts";
 import {
@@ -42,8 +47,96 @@ export type SlideChecks = {
 type SlideRender = ReturnType<Marp["render"]> &
 	SlideChecks & { slideSource: SlideSource; slideContents: SlideContent[] };
 
+/** Parts of the renderer that are only downloaded for decks that use them. */
+type SlideAddons = {
+	compileTailwind?: SlideTailwind;
+	shikiPlugin?: typeof shikiPlugin;
+	/** Counts the loaded MathJax glyph files. */
+	mathGlyphs: number;
+};
+
+let slideAddons: SlideAddons = { mathGlyphs: 0 };
+const slideAddonListeners = new Set<() => void>();
+const slideAddonRequests = new Map<string, Promise<void>>();
+
+async function loadSlideAddon(name: string, load: () => Promise<Partial<SlideAddons>>) {
+	try {
+		slideAddons = { ...slideAddons, ...(await load()) };
+	} catch {
+		// Slides render without the add-on; the next render tries again.
+		slideAddonRequests.delete(name);
+		return;
+	}
+	for (const listener of slideAddonListeners) {
+		listener();
+	}
+}
+
+function requestSlideAddon(name: string, load: () => Promise<Partial<SlideAddons>>) {
+	if (!slideAddonRequests.has(name)) {
+		slideAddonRequests.set(name, loadSlideAddon(name, load));
+	}
+}
+
+/** Notifies once an add-on is loaded, so renders made without it can redo. */
+export const subscribeSlideAddons = (listener: () => void) => {
+	slideAddonListeners.add(listener);
+	return () => {
+		slideAddonListeners.delete(listener);
+	};
+};
+
+export const getSlideAddons = () => slideAddons;
+
+function requestTailwind() {
+	requestSlideAddon("tailwind", async () => {
+		const { loadSlideTailwind } = await import("./slide-tailwind");
+		return { compileTailwind: await loadSlideTailwind() };
+	});
+}
+
+function requestShiki() {
+	requestSlideAddon("shiki", async () => ({
+		shikiPlugin: (await import("@marp-team/marp-core/plugins/shiki")).default,
+	}));
+}
+
+// MathJax asks for glyph files while it renders. Marp cannot wait for them, so the formula shows its
+// TeX source until the file is loaded and the slides render again. The returned promise stays pending
+// because settling it would only update the discarded font of this render.
+mathjax.asyncLoad = (path: string) => {
+	const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.js$/, "");
+	requestSlideAddon(`glyphs:${name}`, async () => {
+		const { loadMathGlyphs } = await import("./math-glyphs");
+		await loadMathGlyphs(name);
+		return { mathGlyphs: slideAddons.mathGlyphs + 1 };
+	});
+	return new Promise(() => undefined);
+};
+
 export class SourceMappedMarp extends Marp {
 	tailwindEnabled = false;
+	private shikiEnabled = false;
+
+	constructor(options?: ConstructorParameters<typeof Marp>[0]) {
+		super(options);
+		this.use(mathjaxPlugin()).use(katexPlugin()).use(mermaidPlugin());
+	}
+
+	/** Shiki's plugin replaces this method on the instance. */
+	override highlighter(_code: string, language: string): string {
+		if (language) {
+			requestShiki();
+		}
+		return "";
+	}
+
+	enableShiki(plugin: typeof shikiPlugin) {
+		if (!this.shikiEnabled) {
+			this.shikiEnabled = true;
+			this.use(plugin());
+		}
+	}
 
 	renderWithSourceMap(markdown: string): SlideRender {
 		const rendered = this.render(markdown);
@@ -76,38 +169,6 @@ export class SourceMappedMarp extends Marp {
 		};
 	}
 }
-
-let slideTailwind: SlideTailwind | undefined;
-let slideTailwindLoading: Promise<void> | undefined;
-const slideTailwindListeners = new Set<() => void>();
-
-async function loadSlideTailwind() {
-	try {
-		const { loadSlideTailwind } = await import("./slide-tailwind");
-		slideTailwind = await loadSlideTailwind();
-	} catch {
-		// Slides render without Tailwind utilities; the next render tries again.
-		slideTailwindLoading = undefined;
-		return;
-	}
-	for (const listener of slideTailwindListeners) {
-		listener();
-	}
-}
-
-function requestSlideTailwind() {
-	slideTailwindLoading ??= loadSlideTailwind();
-}
-
-/** Notifies once the Tailwind compiler is loaded, so renders made without it can redo. */
-export const subscribeSlideTailwind = (listener: () => void) => {
-	slideTailwindListeners.add(listener);
-	return () => {
-		slideTailwindListeners.delete(listener);
-	};
-};
-
-export const getSlideTailwindCompiler = () => slideTailwind;
 
 let tailwindCatalog: Promise<TailwindCatalog> | undefined;
 
@@ -200,18 +261,21 @@ export function createMarpRenderer(projectId: string) {
 			fileId: string | null,
 			assetVersion: number,
 			assetToken = "",
-			compileTailwind = getSlideTailwindCompiler(),
+			{ compileTailwind, shikiPlugin }: SlideAddons = getSlideAddons(),
 		) {
 			const query = assetQuery(assetVersion, assetToken);
 			rewriteImageSrc = (src) => projectAssetUrl(projectId, fileId ?? "", src, query);
 			marp.tailwindEnabled = false;
+			if (shikiPlugin) {
+				marp.enableShiki(shikiPlugin);
+			}
 			try {
 				const rendered = marp.renderWithSourceMap(markdown);
 				if (!marp.tailwindEnabled) {
 					return rendered;
 				}
 				if (!compileTailwind) {
-					requestSlideTailwind();
+					requestTailwind();
 					return rendered;
 				}
 				const css = rewriteCssUrls(

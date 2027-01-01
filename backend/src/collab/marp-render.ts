@@ -3,7 +3,7 @@ import { prepareMarpTheme } from "../../../shared/marp-dialect.ts";
 import { replaceCssUrls, splitUrlSuffix } from "../../../shared/css-urls.ts";
 import { createMarpWithImageRewriter } from "./marp-images.ts";
 import { TAILWIND_DIRECTIVE } from "../../../shared/slide-tailwind.ts";
-import { Marp } from "@marp-team/marp-core";
+import { Marp } from "@marp-team/marp-core/full";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import {
@@ -173,6 +173,10 @@ async function prepareMarpRenderContext(
 			? readDocument(toDocumentName(projectId, fileId))
 			: Promise.resolve(undefined),
 	);
+
+	if (markdown.includes("$")) {
+		await import("./mathjax-fonts.ts");
+	}
 
 	const assets = new Map<string, string>();
 	let assetCounter = 0;

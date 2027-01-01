@@ -1,4 +1,4 @@
-import { Marp } from "@marp-team/marp-core";
+import { Marp } from "@marp-team/marp-core/full";
 import {
 	MARP_IMAGE_RULE,
 	installMathSanitizer,
