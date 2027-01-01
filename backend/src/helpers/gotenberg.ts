@@ -90,14 +90,14 @@ function buildStages(rendered: RenderedPdfInput): string {
 
 /**
  * User-authored CSS can fetch resources even after URL rewriting. Limit PDF rendering to
- * local assets and the font CDNs used by Marp themes and KaTeX.
+ * local assets, Marp's emoji images and the font CDNs used by Marp themes and KaTeX.
  */
 export const PDF_CONTENT_SECURITY_POLICY = [
 	"default-src 'none'",
 	`script-src ${MARP_SCRIPT_CSP_SOURCE}`,
 	"style-src 'unsafe-inline' https://fonts.bunny.net",
 	"font-src file: data: https://fonts.bunny.net https://cdn.jsdelivr.net",
-	"img-src file: data:",
+	"img-src file: data: https://cdn.jsdelivr.net/gh/jdecked/",
 	"media-src file: data:",
 ].join("; ");
 
