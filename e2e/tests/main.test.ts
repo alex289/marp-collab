@@ -2340,6 +2340,35 @@ test.describe("Editor: collaboration", () => {
 		await expect(picker).toHaveValue("");
 	});
 
+	test("undoes only the user's own edits", async ({ page, browser }) => {
+		const editor = page.locator(".cm-content");
+		await editor.fill("# My heading");
+
+		const collaboratorContext = await browser.newContext({
+			storageState: AUTH_STATE_PATH,
+		});
+		const collaboratorPage = await collaboratorContext.newPage();
+		try {
+			await collaboratorPage.goto(page.url());
+			const collaboratorEditor = collaboratorPage.locator(".cm-content");
+			await expect(collaboratorEditor).toContainText("My heading");
+			await collaboratorEditor.press("ControlOrMeta+End");
+			await collaboratorEditor.pressSequentially(" and their text");
+			await expect(editor).toContainText("My heading and their text");
+
+			await editor.press("ControlOrMeta+z");
+			await expect(editor).not.toContainText("My heading");
+			await expect(editor).toContainText("and their text");
+			await expect(collaboratorEditor).not.toContainText("My heading");
+			await expect(collaboratorEditor).toContainText("and their text");
+
+			await editor.press("ControlOrMeta+Shift+Z");
+			await expect(editor).toContainText("My heading and their text");
+		} finally {
+			await collaboratorContext.close();
+		}
+	});
+
 	test("does not show the current user's own file presence in the sidebar", async ({
 		page,
 		browser,

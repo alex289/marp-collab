@@ -13,7 +13,6 @@ import { indentWithTab } from "@codemirror/commands";
 import { css } from "@codemirror/lang-css";
 import { syntaxTree } from "@codemirror/language";
 import { forceLinting, linter, lintGutter, type Diagnostic } from "@codemirror/lint";
-import { basicSetup } from "codemirror";
 import type { Awareness } from "y-protocols/awareness.js";
 import * as Y from "yjs";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
@@ -45,6 +44,7 @@ import {
 	slideDividers,
 	slideDividersMatch,
 } from "@/features/editor/slide-dividers";
+import { basicSetup } from "@/features/editor/basic-setup";
 import { createEditorEnhancements, setFocusDimming } from "@/features/editor/enhancements";
 import { findMarpDiagnostics, toCodeMirrorDiagnostics } from "@/features/editor/marp-diagnostics";
 import { marpMarkdown } from "@/features/editor/language";
