@@ -1,5 +1,27 @@
 # marp-collab
 
+## 0.11.0
+
+### Minor Changes
+
+- [#193](https://github.com/alex289/marp-collab/pull/193) [`be08d0d`](https://github.com/alex289/marp-collab/commit/be08d0dbe771f88a21bdeb5f2cfbbd90b9afc866) Thanks [@alex289](https://github.com/alex289)! - Slides now render with Marp Core v5. Draw Mermaid diagrams with a `mermaid` code fence, and emphasize code lines by adding their numbers after the language, such as `js {2,4-5}`. Code is now highlighted by Shiki and math is rendered by MathJax 4, so both look slightly different. Custom themes that style code through `.hljs-*` classes need to set `--marp-shiki-*` CSS variables instead.
+
+- [#187](https://github.com/alex289/marp-collab/pull/187) [`935ce49`](https://github.com/alex289/marp-collab/commit/935ce49ca0e7731a21890bd759120eba6bc9717b) Thanks [@alex289](https://github.com/alex289)! - You can now split a deck between its presenters. Choose "Split between presenters" in the slide overview, select who presents and adjust how much each person should speak. Everyone gets consecutive slides based on an estimated speaking time, in which title slides count less and demos count more.
+
+- [#189](https://github.com/alex289/marp-collab/pull/189) [`e710131`](https://github.com/alex289/marp-collab/commit/e7101310cb6441400f8f942658755000ce4674e6) Thanks [@alex289](https://github.com/alex289)! - Refined the interface across the library, editor workspace, presentation mode, dialogs, and admin panel with a consistent 4/8pt spacing scale, unified accent and elevation tokens, cleaner panel headers, and simplified visual hierarchy.
+
+### Patch Changes
+
+- [#196](https://github.com/alex289/marp-collab/pull/196) [`65761c5`](https://github.com/alex289/marp-collab/commit/65761c5f8c4d954f22f268d2d5b6c6151c2664a3) Thanks [@alex289](https://github.com/alex289)! - Undo in the editor now only reverses your own edits. Before, it could also remove text written by other people in the same file, or reverse more than the last slide action.
+
+- [#191](https://github.com/alex289/marp-collab/pull/191) [`22792e1`](https://github.com/alex289/marp-collab/commit/22792e13fdfef4d3bed8e7fc941a6ee39749ecca) Thanks [@alex289](https://github.com/alex289)! - Improve backend startup logs with version, runtime mode, public URL, bound host/port, MCP endpoint and client registration mode, configured OAuth/OIDC providers, sign-up and admin policy, auth security settings, storage path and limits, database schema version, and Gotenberg URL.
+
+- [#193](https://github.com/alex289/marp-collab/pull/193) [`be08d0d`](https://github.com/alex289/marp-collab/commit/be08d0dbe771f88a21bdeb5f2cfbbd90b9afc866) Thanks [@alex289](https://github.com/alex289)! - Rendering slides with math no longer uses more and more memory on the server and in the editor.
+
+- [#190](https://github.com/alex289/marp-collab/pull/190) [`eac8bad`](https://github.com/alex289/marp-collab/commit/eac8bade67aa83484f96593fa0fd1883db57d99f) Thanks [@alex289](https://github.com/alex289)! - Show your profile picture or initials avatar instead of your name in the presentation library and admin sidebar footer. Click the avatar to open your Account dialog.
+
+- [#194](https://github.com/alex289/marp-collab/pull/194) [`9f943cf`](https://github.com/alex289/marp-collab/commit/9f943cf5cfb2fb95e8d4565663abe84a739c01c8) Thanks [@alex289](https://github.com/alex289)! - Emojis in PDF exports, project covers and MCP slide previews now look like in the editor. They no longer have a broken image icon next to them.
+
 ## 0.10.0
 
 ### Minor Changes
