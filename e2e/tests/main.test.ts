@@ -2362,7 +2362,7 @@ test.describe("Editor: collaboration", () => {
 			await expect(collaboratorEditor).not.toContainText("My heading");
 			await expect(collaboratorEditor).toContainText("and their text");
 
-			await editor.press("ControlOrMeta+Shift+z");
+			await editor.press("ControlOrMeta+Shift+Z");
 			await expect(editor).toContainText("My heading and their text");
 		} finally {
 			await collaboratorContext.close();
